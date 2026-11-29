@@ -223,6 +223,25 @@ test('over-goal stock preserves uncapped totals and marks all 18-star goals comp
   assert.ok(plan.starryBeeRoadmap.steps.slice(0, 3).every(s => s.done));
 });
 
+test('the full shopping view includes covered ingredients once, even when a finished part needs no ingredients', () => {
+  const plan = buildAtmStarPlan({ counts: {
+    ...counts(),
+    'allthetweaks:dimensional_seed': 1,
+    'minecraft:nether_star': 98415,
+    'allthemodium:piglich_heart_block': 56,
+  }});
+  const ms = plan.milestones['1'];
+  const allItems = [...ms.shoppingList, ...ms.coveredShoppingItems];
+  const keys = new Set(ms.parts.flatMap(part => part.ingredients.map(ing => ing.key)));
+  assert.equal(allItems.length, keys.size);
+  assert.deepEqual(new Set(allItems.map(item => item.key)), keys);
+  assert.ok(ms.shoppingList.every(item => item.missing > 0));
+  assert.ok(ms.coveredShoppingItems.every(item => item.missing === 0 && item.coveragePct === 100));
+  assert.equal(ms.coveredShoppingItems.find(i => i.id === 'allthecompressed:obsidian_5x').totalNeeded, 0);
+  assert.equal(ms.coveredShoppingItems.find(i => i.id === 'allthecompressed:nether_star_block_2x').totalNeeded, 135);
+  assert.equal(ms.shoppingList.find(i => i.id === 'allthemodium:piglich_heart_block').missing, 1);
+});
+
 test('all 12 special-NBT/name rules expose structured requirements and rawRule metadata', () => {
   const plan = buildAtmStarPlan(null);
   const allOptions = plan.groups.flatMap(g => [

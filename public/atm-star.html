@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ATM-Star-Checkliste · ATM10 Campus</title>
-  <link rel="stylesheet" href="/assets/atm-star.css?v=20261125-overhaul-1">
+  <link rel="stylesheet" href="/assets/atm-star.css?v=20261125-overhaul-1&amp;revision=fehlmengen-1">
 </head>
 <body>
   <a href="#main" class="skip-link">Zum Inhalt</a>
@@ -107,6 +107,10 @@
           </div>
         </div>
         <div class="star-view-actions" id="viewActions">
+          <label class="star-missing-toggle" id="missingToggle">
+            <input type="checkbox" id="onlyMissing" checked autocomplete="off">
+            Nur Fehlendes anzeigen
+          </label>
           <button type="button" id="toggleExpandAll" class="c-btn c-btn--sm">Alle aufklappen</button>
           <button type="button" id="copyShopping" class="c-btn c-btn--sm" hidden>Markdown kopieren</button>
           <button type="button" id="downloadShoppingCsv" class="c-btn c-btn--sm" hidden>CSV laden</button>
@@ -150,11 +154,11 @@
 
         <div class="star-ledger" id="ledger">
           <div class="star-columns" aria-hidden="true">
+            <span class="num">Fehlt</span>
             <span>Bauteil &amp; Status</span>
             <span class="num">Bedarf</span>
             <span class="num">Im ME</span>
             <span class="num">Craftbar</span>
-            <span class="num">Fehlt</span>
             <span></span>
           </div>
           <div id="parts"></div>
@@ -226,6 +230,6 @@
     <div class="c-drawer-foot" id="drawerFoot"></div>
   </dialog>
 
-  <script type="module" src="/assets/atm-star.js?v=20261125-overhaul-1"></script>
+  <script type="module" src="/assets/atm-star.js?v=20261125-overhaul-1&amp;revision=fehlmengen-1"></script>
 </body>
 </html>

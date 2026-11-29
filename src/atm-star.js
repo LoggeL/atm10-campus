@@ -584,10 +584,10 @@ function projectMilestone(def, stock, deltas, ratePerHour) {
     };
   });
 
-  // Flat deduplicated shopping list of missing ingredients across all 13 parts.
+  // Keep the shopping list limited to shortages. The full view also includes covered rows.
   const shoppingList = [];
+  const coveredShoppingItems = [];
   for (const entry of usageMap.values()) {
-    if (entry.totalNeeded === 0) continue;
     const primary = entry.options[0];
     const isNether2x = entry.slotKey === NETHER_2X_KEY;
     const directInStock = hasStock
@@ -600,11 +600,12 @@ function projectMilestone(def, stock, deltas, ratePerHour) {
         : directInStock;
     const directMissing = hasStock ? Math.max(0, entry.totalNeeded - directInStock) : entry.totalNeeded;
     const missing = hasStock ? Math.max(0, entry.totalNeeded - effectiveInStock) : entry.totalNeeded;
-    if (hasStock && missing === 0) continue;
 
     let coveragePct = null;
     if (hasStock) {
-      if (isNether2x) {
+      if (entry.totalNeeded === 0) {
+        coveragePct = 100;
+      } else if (isNether2x) {
         const part0Missing = parts[0].missing;
         coveragePct = part0Missing === 0
           ? 100
@@ -620,7 +621,8 @@ function projectMilestone(def, stock, deltas, ratePerHour) {
     const nonNullDeltas = entry.options.map(a => a.delta).filter(d => d !== null);
     const delta = nonNullDeltas.length ? nonNullDeltas.reduce((s, d) => s + d, 0) : null;
 
-    shoppingList.push({
+    const list = hasStock && missing === 0 ? coveredShoppingItems : shoppingList;
+    list.push({
       key: entry.slotKey,
       id: primary.id,
       label: entry.options.map(o => o.label).join(' oder '),
@@ -803,6 +805,7 @@ function projectMilestone(def, stock, deltas, ratePerHour) {
     closestPart,
     bottlenecks,
     shoppingList,
+    coveredShoppingItems,
     sharedPools,
     parts,
   };

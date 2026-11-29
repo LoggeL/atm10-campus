@@ -31,6 +31,8 @@ const els = {
   netherNote: byId('netherNote'),
   explorer: byId('explorer'),
   viewTabs: byId('viewTabs'),
+  missingToggle: byId('missingToggle'),
+  onlyMissing: byId('onlyMissing'),
   tabPartsCount: byId('tabPartsCount'),
   tabShoppingCount: byId('tabShoppingCount'),
   toggleExpandAll: byId('toggleExpandAll'),
@@ -453,6 +455,10 @@ function renderActionDeck() {
       const usedNames = b.usedBy.map((u) => u.partLabel).join(', ');
       return `
         <button type="button" class="star-action-item" data-inspect-shopping="${esc(b.key)}">
+          <span class="star-action-item-end">
+            <span class="star-action-missing">${hasStock ? `−${fmt(b.missing)}` : fmt(b.totalNeeded)}</span>
+            <span class="star-action-pct">${hasStock ? esc(fmtPercent(b.coveragePct)) : esc(b.mod.label)}</span>
+          </span>
           ${iconHtml(b.icon, { size: 'md', title: b.label })}
           <span class="star-action-item-body">
             <span class="star-action-item-title">${esc(b.label)}</span>
@@ -460,10 +466,6 @@ function renderActionDeck() {
               ${chips.join('')}
               <span>${esc(usedNames)}</span>
             </span>
-          </span>
-          <span class="star-action-item-end">
-            <span class="star-action-missing">${hasStock ? `−${fmt(b.missing)}` : fmt(b.totalNeeded)}</span>
-            <span class="star-action-pct">${hasStock ? esc(fmtPercent(b.coveragePct)) : esc(b.mod.label)}</span>
           </span>
         </button>`;
     }).join('');
@@ -561,12 +563,18 @@ function ingredientSearchBlob(ing) {
   return bits.filter(Boolean).join(' ').toLocaleLowerCase('de');
 }
 
-function matchesPartFilter(part, filter) {
+function ingredientsForView(part, hasStock) {
+  return els.onlyMissing.checked && hasStock
+    ? part.ingredients.filter((ing) => ing.effectiveMissing > 0)
+    : part.ingredients;
+}
+
+function matchesPartFilter({ part, ingredients }, filter) {
   if (filter === 'all') return true;
   if (filter === 'open') return part.status !== 'done';
   if (filter === 'craftable') return (part.craftableNow ?? 0) > 0;
   if (filter === 'done') return part.status === 'done';
-  if (filter === 'nbt') return part.hasSpecialRequirements || part.hasSpecialIngredientRequirements;
+  if (filter === 'nbt') return part.hasSpecialRequirements || ingredients.some((ing) => ing.hasSpecialRequirements);
   return true;
 }
 
@@ -579,7 +587,7 @@ function sortParts(parts, sortKey) {
     return list.sort((a, b) => (b.readinessPct ?? -1) - (a.readinessPct ?? -1) || a.missing - b.missing);
   }
   if (sortKey === 'missing-desc') {
-    return list.sort((a, b) => (b.effectiveMissing ?? b.missing) - (a.effectiveMissing ?? a.missing));
+    return list.sort((a, b) => b.missing - a.missing);
   }
   if (sortKey === 'craftable-first') {
     return list.sort((a, b) => (b.craftableNow ?? 0) - (a.craftableNow ?? 0) || (b.readinessPct ?? 0) - (a.readinessPct ?? 0));
@@ -588,6 +596,11 @@ function sortParts(parts, sortKey) {
 }
 
 /* ---------- Render: Zone 4A Parts & Recipe Tree ---------- */
+function missingCellHtml(quantity, hasStock) {
+  const color = hasStock ? (quantity > 0 ? 'warn' : 'ok') : 'muted';
+  return `<span class="star-cell star-missing"><span class="c-sr-only">Fehlt</span><span class="star-cell-label" aria-hidden="true">Fehlt</span><span class="star-val star-val--${color}">${hasStock ? fmt(quantity) : '–'}</span></span>`;
+}
+
 function renderIngredientRow(part, ing, hasStock) {
   const isNbt = ing.hasSpecialRequirements;
   const icons = ing.alternatives
@@ -631,12 +644,6 @@ function renderIngredientRow(part, ing, hasStock) {
     facts.push(`${fmt(ing.allocated)} hier eingeplant`);
   }
 
-  const missingDisplay = !hasStock
-    ? '<span class="star-val star-val--muted">–</span>'
-    : ing.effectiveMissing === 0
-      ? '<span class="c-badge c-badge--ok">Gedeckt</span>'
-      : `<span class="star-val star-val--warn">${fmt(ing.effectiveMissing)}</span>`;
-
   const craftDisplay = hasStock && ing.compressibleFromLower > 0
     ? `<span class="star-val star-val--craft">+${fmt(ing.compressibleFromLower)}</span>`
     : '<span class="star-val star-val--muted">–</span>';
@@ -646,6 +653,7 @@ function renderIngredientRow(part, ing, hasStock) {
 
   return `
     <li class="star-ing-row" data-ing-key="${esc(ing.key)}">
+      ${missingCellHtml(ing.effectiveMissing, hasStock)}
       <div class="star-ing-main">
         <div class="star-ing-icons">${icons}</div>
         <div class="star-ing-copy">
@@ -659,7 +667,6 @@ function renderIngredientRow(part, ing, hasStock) {
       <div class="star-cell"><span class="star-cell-label">Bedarf</span><span class="star-val">${fmt(ing.needed)}</span></div>
       <div class="star-cell"><span class="star-cell-label">Im ME</span><span class="${meClass}">${esc(meVal)}</span></div>
       <div class="star-cell"><span class="star-cell-label">Craftbar</span>${craftDisplay}</div>
-      <div class="star-cell"><span class="star-cell-label">Fehlt</span>${missingDisplay}</div>
       <div class="star-row-end">
         <button type="button" class="c-btn c-btn--ghost c-btn--sm star-detail-btn" data-inspect-ing="${esc(ing.key)}" data-inspect-part="${esc(part.key)}"${isNbt ? ' title="NBT-Bedingungen und Item-ID anzeigen"' : ''}>Details</button>
       </div>
@@ -680,32 +687,33 @@ function renderPartsView() {
     state.expandedBeforeSearch = null;
   }
 
-  // Update filter pill counts & active state
-  const filterCounts = {
-    all: ms.parts.length,
-    open: ms.parts.filter((p) => p.status !== 'done').length,
-    craftable: ms.parts.filter((p) => (p.craftableNow ?? 0) > 0).length,
-    done: ms.parts.filter((p) => p.status === 'done').length,
-    nbt: ms.parts.filter((p) => p.hasSpecialRequirements || p.hasSpecialIngredientRequirements).length,
-  };
+  const onlyMissing = els.onlyMissing.checked;
+  const entries = sortParts(ms.parts, state.partsSort)
+    .filter((part) => !onlyMissing || !hasStock || part.missing > 0)
+    .map((part) => ({
+      part,
+      ingredients: ingredientsForView(part, hasStock),
+    }));
+  els.tabPartsCount.textContent = fmt(entries.length);
   for (const btn of els.partsFilterGroup.querySelectorAll('button[data-filter]')) {
     const f = btn.dataset.filter;
+    btn.hidden = onlyMissing && (f === 'done' || f === 'open');
     btn.setAttribute('aria-pressed', String(f === state.partsFilter));
     const baseLabel = { all: 'Alle', open: 'Offen', craftable: 'Craftbar', done: 'Gedeckt', nbt: 'Sonder-NBT' }[f];
-    btn.textContent = `${baseLabel} (${filterCounts[f]})`;
+    btn.textContent = `${baseLabel} (${entries.filter((entry) => matchesPartFilter(entry, f)).length})`;
   }
 
-  const sorted = sortParts(ms.parts, state.partsSort);
   const visibleEntries = [];
-  for (const part of sorted) {
-    if (!matchesPartFilter(part, state.partsFilter)) continue;
+  for (const entry of entries) {
+    if (!matchesPartFilter(entry, state.partsFilter)) continue;
+    const { part, ingredients } = entry;
     const parentMatches = !term || partSearchBlob(part).includes(term);
-    let visibleIngredients = part.ingredients;
+    let visibleIngredients = state.partsFilter === 'nbt' && !part.hasSpecialRequirements
+      ? ingredients.filter((ing) => ing.hasSpecialRequirements)
+      : ingredients;
     if (term && !parentMatches) {
-      visibleIngredients = part.ingredients.filter((ing) => ingredientSearchBlob(ing).includes(term));
+      visibleIngredients = visibleIngredients.filter((ing) => ingredientSearchBlob(ing).includes(term));
       if (!visibleIngredients.length) continue;
-    } else if (state.partsFilter === 'nbt' && !part.hasSpecialRequirements) {
-      visibleIngredients = part.ingredients.filter((ing) => ing.hasSpecialRequirements);
     }
     const autoOpen = Boolean(term && !parentMatches);
     visibleEntries.push({ part, visibleIngredients, autoOpen });
@@ -720,7 +728,7 @@ function renderPartsView() {
     els.partsEmpty.hidden = false;
     els.partsEmpty.textContent = term
       ? `Kein Bauteil und keine Zutat für „${state.partsSearch.trim()}“ gefunden.`
-      : 'Keine Bauteile passen zum gewählten Filter.';
+      : entries.length === 0 ? `Alle Bauteile für „${ms.label}“ sind gedeckt.` : 'Keine Bauteile passen zum gewählten Filter.';
     updateExpandAllButton();
     return;
   }
@@ -739,14 +747,6 @@ function renderPartsView() {
         ? `<span class="star-val star-val--craft">+${fmt(part.craftableNow)}</span>`
         : '<span class="star-val star-val--muted">0</span>';
 
-    const missingCell = !hasStock
-      ? '<span class="star-val star-val--muted">–</span>'
-      : part.missing === 0
-        ? '<span class="c-badge c-badge--ok">Gedeckt</span>'
-        : part.fullyCraftable
-          ? '<span class="c-badge c-badge--craftable">Craftbar</span>'
-          : `<span class="star-val star-val--warn">${fmt(part.missing)}</span>${part.craftableNow > 0 ? `<span class="star-cell-sub">eff. ${fmt(part.effectiveMissing)}</span>` : ''}`;
-
     const meClass = hasStock ? (state.flashedKeys.has(part.key) ? 'star-val star-flash' : 'star-val') : 'star-val star-val--muted';
     const partPartialPct = hasStock
       ? Math.max(0, Math.round(((part.readinessPct ?? 0) - (part.directPct ?? 0) - (part.craftablePct ?? 0)) * 10) / 10)
@@ -755,6 +755,7 @@ function renderPartsView() {
     return `
       <details class="star-part" data-part-key="${esc(part.key)}" data-status="${esc(part.status)}"${isOpen ? ' open' : ''}>
         <summary class="star-part-summary">
+          ${missingCellHtml(part.missing, hasStock)}
           <div class="star-part-main">
             ${iconHtml(part.icon, { size: 'lg', title: part.label, badge: iconBadge })}
             <div class="star-part-copy">
@@ -776,15 +777,14 @@ function renderPartsView() {
           <div class="star-cell"><span class="star-cell-label">Bedarf</span><span class="star-val">${fmt(part.needed)}</span></div>
           <div class="star-cell"><span class="star-cell-label">Im ME</span><span class="${meClass}">${hasStock ? fmt(part.inMe) : '–'}</span></div>
           <div class="star-cell"><span class="star-cell-label">Craftbar</span>${craftCell}</div>
-          <div class="star-cell"><span class="star-cell-label">Fehlt</span>${missingCell}</div>
           <div class="star-row-end">
             <button type="button" class="c-btn c-btn--ghost c-btn--sm star-detail-btn" data-inspect-part="${esc(part.key)}">Details</button>
             <span class="star-chevron" aria-hidden="true"></span>
           </div>
         </summary>
-        <ul class="star-ingredients">
-          ${visibleIngredients.map((ing) => renderIngredientRow(part, ing, hasStock)).join('')}
-        </ul>
+        ${visibleIngredients.length
+          ? `<ul class="star-ingredients">${visibleIngredients.map((ing) => renderIngredientRow(part, ing, hasStock)).join('')}</ul>`
+          : '<p class="star-empty">Alle Zutaten für dieses Bauteil sind gedeckt.</p>'}
       </details>`;
   }).join('');
 
@@ -799,11 +799,14 @@ function updateExpandAllButton() {
 }
 
 /* ---------- Render: Zone 4B Shopping List View ---------- */
-function filteredShoppingItems() {
-  const ms = activeMilestone();
+function shoppingItems(ms) {
   if (!ms) return [];
+  return els.onlyMissing.checked ? ms.shoppingList : ms.shoppingList.concat(ms.coveredShoppingItems || []);
+}
+
+function filteredShoppingItems(source = shoppingItems(activeMilestone())) {
   const term = state.shoppingSearch.trim().toLocaleLowerCase('de');
-  let items = [...(ms.shoppingList || [])];
+  let items = [...source];
 
   if (state.shoppingFilter === 'shared') items = items.filter((i) => i.shared);
   else if (state.shoppingFilter === 'nbt') items = items.filter((i) => i.hasSpecialRequirements);
@@ -851,6 +854,7 @@ function renderShoppingRow(item, hasStock) {
 
   return `
     <div class="star-shop-row">
+      ${missingCellHtml(item.missing, hasStock)}
       <div class="star-shop-item">
         ${iconHtml(item.icon, { size: 'md', title: item.label })}
         <div class="star-shop-item-copy">
@@ -865,7 +869,6 @@ function renderShoppingRow(item, hasStock) {
       <div class="star-used-by">${usedByHtml}</div>
       <div class="star-cell"><span class="star-cell-label">Bedarf</span><span class="star-val">${fmt(item.totalNeeded)}</span></div>
       <div class="star-cell"><span class="star-cell-label">Im ME</span><span class="${hasStock ? 'star-val' : 'star-val star-val--muted'}">${hasStock ? fmt(item.inStock) : '–'}</span></div>
-      <div class="star-cell"><span class="star-cell-label">Fehlt</span><span class="star-val ${hasStock ? 'star-val--warn' : 'star-val--muted'}">${hasStock ? fmt(item.missing) : fmt(item.totalNeeded)}</span></div>
       <div class="star-row-end">
         <button type="button" class="c-btn c-btn--ghost c-btn--sm star-detail-btn" data-inspect-shopping="${esc(item.key)}">Details</button>
       </div>
@@ -877,8 +880,10 @@ function renderShoppingView() {
   const ms = activeMilestone();
   if (!plan || !ms) return;
   const hasStock = plan.stock !== null;
-  const items = filteredShoppingItems();
-  const totalCount = (ms.shoppingList || []).length;
+  const allItems = shoppingItems(ms);
+  const items = filteredShoppingItems(allItems);
+  const totalCount = allItems.length;
+  els.tabShoppingCount.textContent = fmt(totalCount);
 
   for (const btn of els.shoppingGroupToggle.querySelectorAll('button[data-group]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.group === state.shoppingGroup));
@@ -895,7 +900,7 @@ function renderShoppingView() {
   const totalMissingUnits = items.reduce((sum, i) => sum + i.missing, 0);
   els.shoppingMeta.textContent = totalCount === 0
     ? `Alle Zutaten für „${ms.label}“ sind gedeckt!`
-    : `${fmt(items.length)} von ${fmt(totalCount)} fehlenden Positionen · ${fmt(totalMissingUnits)} Stück gesamt offen`;
+    : `${fmt(items.length)} von ${fmt(totalCount)} Positionen · ${hasStock ? `${fmt(totalMissingUnits)} Stück fehlen` : 'ME-Bestand ausstehend'}`;
 
   if (!items.length) {
     els.shoppingContent.innerHTML = '';
@@ -909,11 +914,11 @@ function renderShoppingView() {
   els.shoppingEmpty.hidden = true;
   const headerHtml = `
     <div class="star-shop-head" aria-hidden="true">
+      <span class="num">Fehlt</span>
       <span>Item &amp; Bedingungen</span>
       <span>Verwendet in</span>
       <span class="num">Bedarf</span>
       <span class="num">Im ME</span>
-      <span class="num">Fehlt</span>
       <span></span>
     </div>`;
 
@@ -1050,32 +1055,34 @@ function renderInspector() {
         <div class="star-m-card${active}">
           <div class="star-m-card-label">${esc(m.shortLabel)}</div>
           <dl>
+            <dt>Fehlt</dt><dd>${hasStock ? fmt(mp?.missing) : '–'}</dd>
             <dt>Bedarf</dt><dd>${fmt(mp?.needed)}</dd>
             <dt>Im ME</dt><dd>${hasStock ? fmt(mp?.inMe) : '–'}</dd>
             <dt>Craftbar</dt><dd>${hasStock ? `+${fmt(mp?.craftableNow)}` : '–'}</dd>
-            <dt>Fehlt</dt><dd>${hasStock ? fmt(mp?.missing) : '–'}</dd>
           </dl>
         </div>`;
     }).join('');
 
+    const ingredients = ingredientsForView(part, hasStock);
     relationsHtml = `
       <div class="star-drawer-section">
-        <h3>Direkte Zutaten (${fmt(part.ingredients.length)})</h3>
+        <h3>Direkte Zutaten (${fmt(ingredients.length)})</h3>
         <div class="star-drawer-list">
-          ${part.ingredients.map((ing) => `
+          ${ingredients.length === 0 ? '<p>Alle Zutaten für dieses Bauteil sind gedeckt.</p>' : ''}
+          ${ingredients.map((ing) => `
             <button type="button" class="star-drawer-link-row" data-inspect-ing="${esc(ing.key)}" data-inspect-part="${esc(part.key)}">
+              ${missingCellHtml(ing.effectiveMissing, hasStock)}
               <span class="star-drawer-link-left">
                 ${iconHtml(ing.icon, { size: 'sm', title: ing.label })}
                 <span>${esc(ing.label)}</span>
               </span>
-              <span class="star-drawer-link-meta">${hasStock ? (ing.effectiveMissing === 0 ? 'Gedeckt' : `−${fmt(ing.effectiveMissing)}`) : `${fmt(ing.needed)} Bedarf`}</span>
             </button>`).join('')}
         </div>
       </div>`;
   } else if (target.type === 'ingredient' || target.type === 'shopping') {
     const curMs = activeMilestone();
     const found = findIngredientAcrossMilestone(curMs, target.key, target.partKey);
-    const shopItem = curMs?.shoppingList?.find((s) => s.key === target.key);
+    const shopItem = shoppingItems(curMs).find((s) => s.key === target.key);
     const ing = found?.ing;
     if (!ing && !shopItem) return;
 
@@ -1103,9 +1110,9 @@ function renderInspector() {
         <div class="star-m-card${active}">
           <div class="star-m-card-label">${esc(m.shortLabel)}</div>
           <dl>
+            <dt>Fehlt</dt><dd>${hasStock ? fmt(missing) : '–'}</dd>
             <dt>${mPool ? 'Gesamtbedarf' : 'Bedarf'}</dt><dd>${fmt(needed)}</dd>
             <dt>Im ME</dt><dd>${hasStock ? fmt(inStock) : '–'}</dd>
-            <dt>Fehlt</dt><dd>${hasStock ? fmt(missing) : '–'}</dd>
           </dl>
         </div>`;
     }).join('');
@@ -1248,6 +1255,7 @@ function setView(nextView) {
   els.panelParts.hidden = nextView !== 'parts';
   els.panelShopping.hidden = nextView !== 'shopping';
   els.panelRoadmap.hidden = nextView !== 'roadmap';
+  els.missingToggle.hidden = nextView === 'roadmap';
   els.toggleExpandAll.hidden = nextView !== 'parts';
   els.copyShopping.hidden = nextView !== 'shopping';
   els.downloadShoppingCsv.hidden = nextView !== 'shopping';
@@ -1256,6 +1264,10 @@ function setView(nextView) {
 function jumpToPart(partKey) {
   closeInspector();
   if (state.view !== 'parts') setView('parts');
+  if (els.onlyMissing.checked && findPart(activeMilestone(), partKey)?.status === 'done') {
+    els.onlyMissing.checked = false;
+    renderShoppingView();
+  }
   if (state.partsFilter !== 'all' || state.partsSearch.trim()) {
     state.partsFilter = 'all';
     state.partsSearch = '';
@@ -1289,7 +1301,8 @@ async function handleCopyShopping() {
     ].filter(Boolean);
     const qty = hasStock ? fmt(item.missing) : fmt(item.totalNeeded);
     const stockNote = hasStock ? ` (${fmt(item.inStock)} im ME)` : '';
-    return `- [ ] ${qty}× ${item.label} (\`${item.id}\`)${stockNote}${tags.length ? ` — ${tags.join(', ')}` : ''}`;
+    const mark = hasStock && item.missing === 0 ? 'x' : ' ';
+    return `- [${mark}] ${qty}× ${item.label} (\`${item.id}\`)${stockNote}${tags.length ? ` — ${tags.join(', ')}` : ''}`;
   });
   const text = `${header}\n\n${lines.join('\n')}`;
   try {
@@ -1354,9 +1367,6 @@ function renderAll() {
     state.openParts = new Set(firstIncomplete ? [firstIncomplete.key] : []);
   }
 
-  els.tabPartsCount.textContent = fmt(ms.parts.length);
-  els.tabShoppingCount.textContent = fmt((ms.shoppingList || []).length);
-
   renderHero();
   renderActionDeck();
   renderNetherBar();
@@ -1385,6 +1395,12 @@ els.viewTabs.addEventListener('click', (event) => {
   const tab = event.target.closest('button[data-view]');
   if (!tab) return;
   setView(tab.dataset.view);
+});
+
+els.onlyMissing.addEventListener('change', () => {
+  if (els.onlyMissing.checked && ['done', 'open'].includes(state.partsFilter)) state.partsFilter = 'all';
+  renderPartsView();
+  renderShoppingView();
 });
 
 els.partsFilterGroup.addEventListener('click', (event) => {
