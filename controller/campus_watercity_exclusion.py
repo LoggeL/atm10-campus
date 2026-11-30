@@ -2,7 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
-CONFIG_SHA256='05d064f4851fc4d0873af8a4d87c782fa915036e6a940c8a0c73d059572a2372'
+CONFIG_SHA256='86d115892219d4d97ab6678f631dc47161f97214cb3a29ce51efe00ac647441f'
 def _facts():
     path=Path(__file__).with_name('watercity-r010-exclusion.json')
     loader=globals().get('__loader__')

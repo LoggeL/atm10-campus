@@ -14,6 +14,10 @@ class Bridge(CannonBridge):
  def inspect(self,_): raise NativeReached('native inspect reached')
  def file_hash(self,_o,_f): return None
 class Exclusion(unittest.TestCase):
+ def test_fifth_headroom_original_is_denied_by_host(self):
+  import campus_watercity_exclusion as m
+  with self.assertRaisesRegex(ValueError,'R0-10.*excluded'):
+   m.assert_allowed({'blueprint':'renamed','sha256':'4c1ad4332cc8a0595e55baeee59c0389629d23461cda28d2f23fe1d038ef09d1'})
  def test_all_legacy_entrypoints_reject_before_native_or_payload_work(self):
   for e in FACTS['exclusions']:
    d=dict(file='campus_00000000-0000-0000-0000-000000000000.nbt',sha256=e['sha256'],blueprint=e['id'],version=12,owner='Erebor',anchor=e['origin'],rotation='none',mirror='none')
@@ -35,7 +39,11 @@ class Exclusion(unittest.TestCase):
 sys.path.insert(0,sys.argv[1])
 import campus_watercity_exclusion as m
 assert type(m.__loader__).__name__=='zipimporter'
-assert m._facts()['id']=='watercity-r010-legacy-exclusion-v12-r5'
+assert m._facts()['id']=='watercity-r010-legacy-exclusion-v12-r5-v2'
+assert len(m._facts()['exclusions'])==5
+try:m.assert_allowed({'sha256':'4c1ad4332cc8a0595e55baeee59c0389629d23461cda28d2f23fe1d038ef09d1'})
+except ValueError as e:assert 'excluded' in str(e)
+else:raise AssertionError('packaged fifth-file bypass')
 m.assert_allowed({'blueprint':'unrelated'})
 try:m.assert_allowed({'sha256':'14de5902d192e1678a15b2a787c886956c99d272c2c5209b1fa618fc3778f8a1'})
 except ValueError as e:assert 'excluded' in str(e)

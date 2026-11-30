@@ -27,7 +27,7 @@ local('independent SQLite processes race to exactly one durable initial exclusio
 local('partial trigger installation rolls back without changing originals',()=>{
  const f=fixture();try{
   const proof=reviewR010(f.db,root),before=sha(f.db.prepare('SELECT * FROM erebor_selections ORDER BY id').all());
-  const db={prepare:sql=>f.db.prepare(sql),exec(sql){if(sql.includes('CREATE TRIGGER watercity_r010_erebor_helpers_insert'))throw Error('injected disk/DDL failure');return f.db.exec(sql);}};
+  const db={prepare:sql=>f.db.prepare(sql),exec(sql){if(sql.includes('CREATE TRIGGER watercity_r010_v2_erebor_helpers_insert'))throw Error('injected disk/DDL failure');return f.db.exec(sql);}};
   assert.throws(()=>stageR010(db,root,{expectedRevision:0,expectedProofSHA256:sha(proof)}),/injected/);
   assert.equal(hasR010(f.db),false);assert.equal(sha(f.db.prepare('SELECT * FROM erebor_selections ORDER BY id').all()),before);
  }finally{f.close();}

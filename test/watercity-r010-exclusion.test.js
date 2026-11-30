@@ -9,9 +9,9 @@ import {DatabaseSync} from 'node:sqlite';
 import * as ledger from '../src/watercity-r010-ledger.js';
 import {ereborUploadName} from '../src/erebor-file.js';
 const local=(n,f)=>test(n,{skip:!input},f);
-local('real R5 cached production catalogs exclude exactly the four R0-10 legacy files',()=>{
+local('real R5 cached production catalogs exclude exactly the five R0-10 legacy files',()=>{
  const f=fixture();try{
-  const production=productionStore(f.db),sites=['AP1040_M9200','AP1200_M9200'];
+  const production=productionStore(f.db),sites=['AP1040_M9200','AP1200_M9200','AP1040_M9040'];
   for(let i=0;i<2;i++){
    const names=sites.flatMap(s=>production.catalog(f.s.project,s).map(f=>f.name));
    for(const id of ids)assert.ok(!names.includes(id),'unsafe future legacy admission: '+id);
@@ -22,9 +22,8 @@ local('real R5 cached production catalogs exclude exactly the four R0-10 legacy 
 local('real originals cannot enter published resolution or durable selection, but downloads remain intact',()=>{
 const f=fixture();try{
  const store=selectionStore(f.db),p=f.s.packs.find(p=>p.package_id==='E25_008');
- const files=JSON.parse(p.report_json).files;
  for(const e of R010.exclusions){
-  const file=files.find(f=>f.id===e.id);
+  const file=JSON.parse(f.s.packs.find(p=>p.package_id===e.part).report_json).files.find(f=>f.id===e.id);
   assert.throws(()=>publishedPlan(f.db,f.s.project,{version:12,sourceVersion:12,revision:5,part:e.part,site:file.cannon,file:e.fileName,sha256:e.sha256}),/R0-10.*excluded/);
   assert.throws(()=>store.add(12,file.cannon,{desired:{blueprint:e.id,sha256:e.sha256}},null,null),/R0-10.*excluded/);
  }
@@ -45,12 +44,13 @@ local('independent original NBT collision review covers the whole current catalo
   const proof=m.reviewR010(f.db,root);
   assert.equal(proof.catalogFiles,11580);assert.equal(proof.catalogPackages,311);
   assert.equal(proof.houseTargets,1150);assert.equal(proof.starterHouseTargets,320);assert.equal(proof.remainingHouseTargets,830);
-  assert.equal(proof.exclusions.length,4);assert.equal(proof.remainingOverlap,830);
+  assert.equal(proof.exclusions.length,5);assert.equal(proof.remainingOverlap,830);
   assert.equal(proof.paddingOnly,0,'legacy air writes to clearance are actual writes, not void padding');
   assert.equal(proof.clearanceOnly.length,2);
   assert.deepEqual(new Set(proof.exclusions.map(e=>e.id)),new Set(ids));
   assert.equal(proof.permission,false);assert.equal(proof.nativeReady,false);assert.equal(proof.job,null);
-  assert.ok(proof.accessThreats.some(t=>!t.excluded),'unrelated unfinished access overlap must not be hidden');
+  assert.equal(proof.accessThreats.filter(t=>!t.excluded&&!t.finished).length,0);
+  assert.ok(proof.accessThreats.some(t=>!t.excluded&&t.finished),'completed original is audited, never silently retired');
  }finally{f.close();}
 });
 local('insert-only retirement is durable, preserves all original rows, and blocks direct SQL reservations',()=>{
@@ -73,7 +73,7 @@ local('insert-only retirement is durable, preserves all original rows, and block
   }
   assert.throws(()=>ledger.stageR010(f.db,root,{expectedRevision:0,expectedProofSHA256:ledger.sha(proof)}),/CAS|already/);
   const reopened=new DatabaseSync(f.path);try{assert.equal(ledger.readR010(reopened).proofSHA256,ledger.sha(proof));}finally{reopened.close();}
-  f.db.exec('DROP TRIGGER watercity_r010_erebor_selections_insert');
+  f.db.exec('DROP TRIGGER watercity_r010_v2_erebor_selections_insert');
   assert.throws(()=>ledger.readR010(f.db),/missing.*trigger/);
   assert.throws(()=>productionStore(f.db).catalog(f.s.project,'AP1040_M9200'),/missing.*trigger/);
  }finally{f.close();}

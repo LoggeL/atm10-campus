@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "id": "watercity-r010-legacy-exclusion-v12-r5",
+  "id": "watercity-r010-legacy-exclusion-v12-r5-v2",
   "version": 12,
   "revision": 5,
   "parcel": "R0-10",
@@ -87,6 +87,31 @@
       ],
       "zipSHA": "a75997c969ba88f65eac44b633e8c0340e6269b64af3d53d666e81ad072306d8",
       "reportSHA": "055a7ff748b678fe4c64a05aa5e1cf11cc2817226362ea5b579f1ba866873af4"
+    },
+    {
+      "part": "E25_009",
+      "id": "EREBOR_E25_BAU_AP1040_M9040_X1088_Y64_Z-9120_R5",
+      "fileName": "EREBOR_E25_BAU_AP1040_M9040_X1088_Y64_Z-9120_R5.nbt",
+      "sha256": "4c1ad4332cc8a0595e55baeee59c0389629d23461cda28d2f23fe1d038ef09d1",
+      "kind": "build",
+      "origin": [
+        1088,
+        64,
+        -9120
+      ],
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "zipSHA": "56a0e4dd0f861bab94be91b09903905dd9ca9925f049a77138aec086263e5225",
+      "reportSHA": "0016efc56fa82c58cdb07f62e5640a83e7e19d40488ac3700c003b51ff26806d"
     }
-  ]
+  ],
+  "policyRevision": 2,
+  "supersedes": {
+    "id": "watercity-r010-legacy-exclusion-v12-r5",
+    "policySHA256": "b768fcd47e6bdeb2cb59149d0b441318f64bf9c8a90e16c5ccd08cce5cb1272c",
+    "exclusions": 4
+  }
 }

@@ -1,4 +1,4 @@
-// Fixed, monotone retirement of four ORIGINAL files. Never a native grant.
+// Fixed, monotone retirement of five ORIGINAL files. Never a native grant.
 import facts from './watercity-r010-exclusion.json' with {type:'json'};
 import {ereborUploadName} from './erebor-file.js';
 import {HttpError} from './auth.js';

@@ -10,6 +10,11 @@ PINS={'campus_cannon.py':'10354c2baf8c878cbc351914230ea9fdd4eee9325d221a18d3698d
       'campus_schematic.py':'6d87ed57e08d7ace6e4a601e70417013b6db3fdaa44bbbff295802c0fe92ba6f'}
 NEW={'campus_watercity_exclusion.py':REPO/'controller/campus_watercity_exclusion.py','watercity-r010-exclusion.json':REPO/'src/watercity-r010-exclusion.json'}
 ENDINGS={'campus_cannon.py':b'\r\n','campus_start.py':b'\n','campus_schematic.py':b'\n'}
+PREVIOUS={'campus_cannon.py':'f65edc2e55663765868ace94f6d75c3ff95624cfa52deb5463b42d0ef31547c2',
+          'campus_start.py':'e57e950dc4edd4cdc27747a5b9c10624183d40ae27dae3092fed683699bf4dc5',
+          'campus_schematic.py':'d656fbee4e2f0b068b2111d1bc2bc663656c23e175cd0e6cc8187bcd859cc787',
+          'campus_watercity_exclusion.py':'1f6ef8673768f05cc5d8afde4bec3a2e13f95aef230ac6250399f9dcb9a8f22f',
+          'watercity-r010-exclusion.json':'05d064f4851fc4d0873af8a4d87c782fa915036e6a940c8a0c73d059572a2372'}
 SHA=lambda b:hashlib.sha256(b).hexdigest()
 def regular(p):
     s=p.lstat()
@@ -23,14 +28,18 @@ def expected():
 def plan(directory):
     root=Path(directory).absolute()
     if root.resolve()!=root or root.is_symlink() or not root.is_dir():raise ValueError('Controller must be a real directory')
+    upgrade=any((root/n).exists() or (root/n).is_symlink() for n in NEW)
+    pins=PREVIOUS if upgrade else PINS
     before={}
-    for n,pin in PINS.items():
+    for n,pin in pins.items():
         regular(root/n);raw=(root/n).read_bytes()
         if SHA(raw)!=pin:raise ValueError('Pinned controller source drift or already installed: '+n)
         before[n]=raw
-    for n in NEW:
-        if (root/n).exists() or (root/n).is_symlink():raise ValueError('New module already exists: '+n)
     after=expected()
+    if upgrade:
+        for n in PINS:
+            if after[n]!=before[n]:raise ValueError('Unrelated guarded controller change refused: '+n)
+        return root,before,after
     # Assert the reviewed upstream edit is only the intended added guards.
     additions={
       'campus_cannon.py':[b"            if action in ('apply','prepare','start','erebor-prepare','erebor-start'):\n                from campus_watercity_exclusion import assert_allowed\n                assert_allowed(obj)\n",b'        from campus_watercity_exclusion import assert_allowed\n        assert_allowed(d)\n'],
@@ -74,7 +83,7 @@ def install(directory,*,apply=False):
         # Module and fixed config precede every imported guard. No activation.
         for n in [*NEW,*PINS]:
             if n in before and (root/n).read_bytes()!=before[n]:raise ValueError('Concurrent controller edit refused: '+n)
-            if n in NEW and (root/n).exists():raise ValueError('Concurrent module install refused: '+n)
+            if n not in before and ((root/n).exists() or (root/n).is_symlink()):raise ValueError('Concurrent module install refused: '+n)
             write_atomic(root/n,after[n],regular(root/n) if n in before else reference);written.append(n)
         report.update(verify(root),applied=True,backup=str(backup));return report
     except Exception:
