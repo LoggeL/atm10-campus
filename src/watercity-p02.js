@@ -4,6 +4,7 @@ import {tx} from './db.js';
 import {publishedPlan} from './erebor-selection.js';
 import {DESIGN_REVISION} from './erebor-design.js';
 import {inRange} from './erebor-interior.js';
+import {assertR010Context} from './watercity-r010-ledger.js';
 
 // Three western pier sections. Coordinates here are cannon positions and tile origins respectively.
 export const P02 = [
@@ -62,14 +63,17 @@ export function registerP02(app,campus,checkTerrain=terrain) {
           const {job,bytes}=publishedPlan(db,project(),{version:baseVersion,sourceVersion:baseVersion,site:f.cannon,part,revision:DESIGN_REVISION,file:f.fileName,sha256:f.sha256});
           const check={bytes,anchor,kind:phase,watercity:true,details:true};
           const result=await checkTerrain(campus.config.worldSources.live,check);
+          assertR010Context(db,job);
           if(result!==true)reject('P02'+slot+' '+phase+' · '+(typeof result==='string'?result:'Ziel enthält fremde Blöcke oder ist nicht lesbar.'));
           const done=await checkTerrain(campus.config.worldSources.live,{...check,completed:true,details:false});
+          assertR010Context(db,job);
           rows.push({slot,position,part,phase,job,source:f.cannon,worldComplete:done===true});
         }
       }
       tx(db,()=>{
         if(project()?.current_version!==baseVersion)reject('Projektversion geändert.');
         for(const r of rows){
+          assertR010Context(db,r.job);
           const d=r.job.desired, key='P02'+r.slot;
           const records=db.prepare('SELECT id,name,sha,job,status FROM erebor_selections WHERE version=? AND (name=? OR (json_extract(job,\'$.p02.slot\')=? AND json_extract(job,\'$.phase\')=?))').all(baseVersion,d.blueprint,key,r.phase);
           const own=records.length===1&&records[0].name===d.blueprint&&records[0].sha===d.sha256&&JSON.parse(records[0].job).p02?.slot===key;

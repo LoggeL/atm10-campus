@@ -8,9 +8,11 @@ import { cannonRange } from './cannon-range.js';
 import { createCannonDiscovery } from './cannon-discovery.js';
 import { createCannonProgress } from './cannon-progress.js';
 import { createCannonReads } from './cannon-reads.js';
+import {assertR010Allowed} from './watercity-r010-exclusion.js';
 
 export function bridgeClient(config) {
   return async (action, obj) => {
+    if(['apply','prepare','start','erebor-prepare','erebor-start'].includes(action))assertR010Allowed(obj);
     if (!config.cannonBridgeUrl || !config.cannonBridgeSecret || config.cannonBridgeSecret.length < 32) throw new HttpError(503,'Live-Bridge nicht konfiguriert; keine Materialfreigabe.');
     const path='/campus/'+action, body=JSON.stringify(obj), stamp=String(Math.floor(Date.now()/1000)), nonce=randomBytes(24).toString('base64url');
     const signature=createHmac('sha256',config.cannonBridgeSecret).update(path+'\n'+stamp+'\n'+nonce+'\n'+body).digest('hex');

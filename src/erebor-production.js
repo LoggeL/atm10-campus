@@ -3,6 +3,7 @@ import {DESIGN_REVISION} from './erebor-design.js';
 import {tx} from './db.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {replacementParents} from './erebor-dispatch-repair.js';
+import {filterR010Catalog} from './watercity-r010-ledger.js';
 
 const phaseOrder = {stone: 0, clear: 1, build: 2};
 
@@ -48,7 +49,7 @@ export function productionStore(db) {
   function catalog(project,site) {
     const version=project.current_version, key=version+':'+site, previous=cache.get(key);
     const architecture=architectureBySite(version);
-    if(previous && previous.at===architecture.at) return previous.files;
+    if(previous && previous.at===architecture.at) return filterR010Catalog(db,previous.files);
     const rows=db.prepare("SELECT version,part,report_json FROM project_stone_packages WHERE project_id='erebor' AND version=? AND cannon=? ORDER BY part");
     const packages=rows.all(version,site);
     const configuration=JSON.parse(project.plan_json), base=configuration.stoneStart?.preparedBaseVersion;
@@ -68,7 +69,7 @@ export function productionStore(db) {
     }
     files.push(...(architecture.bySite.get(site)??[]));
     cache.set(key,{at:architecture.at,files});
-    return files;
+    return filterR010Catalog(db,files);
   }
 
   const finished=(version,site)=>new Map(finishedRows.all(version,site).map(r=>[r.name,r.finished_at]));
@@ -119,7 +120,7 @@ export function productionStore(db) {
   }
   migrate();
   return {
-    catalog, finished, architecture:v=>architectureBySite(v).bySite,
+    catalog, finished, architecture:v=>new Map([...architectureBySite(v).bySite].map(([s,f])=>[s,filterR010Catalog(db,f)])),
     invalidate(){architectureIndex=null;cache.clear();},
     ordered,
     done:(v,site,name)=>!!db.prepare('SELECT 1 FROM erebor_finished_plans WHERE version=? AND site=? AND name=?').get(v,site,name),

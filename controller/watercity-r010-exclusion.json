@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "id": "watercity-r010-legacy-exclusion-v12-r5-v2",
+  "version": 12,
+  "revision": 5,
+  "parcel": "R0-10",
+  "manifestSHA256": "61123a51aeb158fde0c00ad932f6e357e45c1d21b5e9c7be7780eba41eb553ce",
+  "plotSHA256": "b688405242e6c696f57e2e4e315e015ba74ce4d62f3108f05df7232a3498bdd2",
+  "starterSHA256": "67bd9f2bd31873b597efca47b0b710c242a7c86701966064f5572f467ebe25a8",
+  "planSHA256": "250f701d2cf140b191a03006bd77b32674770517d68a849e249906c8b3762886",
+  "houseTargets": 1150,
+  "starterHouseTargets": 320,
+  "remainingHouseTargets": 830,
+  "exclusions": [
+    {
+      "part": "E25_008",
+      "id": "EREBOR_E25_BAU_AP1040_M9200_X1088_Y64_Z-9152_R5",
+      "fileName": "EREBOR_E25_BAU_AP1040_M9200_X1088_Y64_Z-9152_R5.nbt",
+      "sha256": "14de5902d192e1678a15b2a787c886956c99d272c2c5209b1fa618fc3778f8a1",
+      "kind": "build",
+      "origin": [
+        1088,
+        64,
+        -9152
+      ],
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "zipSHA": "a75997c969ba88f65eac44b633e8c0340e6269b64af3d53d666e81ad072306d8",
+      "reportSHA": "055a7ff748b678fe4c64a05aa5e1cf11cc2817226362ea5b579f1ba866873af4"
+    },
+    {
+      "part": "E25_008",
+      "id": "EREBOR_E25_AUSHUB_AP1040_M9200_X1088_Y64_Z-9152_R5",
+      "fileName": "EREBOR_E25_AUSHUB_AP1040_M9200_X1088_Y64_Z-9152_R5.nbt",
+      "sha256": "a73de42f571e2dcafced8b5a0b8f3dede7636483729a25d8d186da1667f115ed",
+      "kind": "clear",
+      "origin": [
+        1088,
+        64,
+        -9152
+      ],
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "zipSHA": "a75997c969ba88f65eac44b633e8c0340e6269b64af3d53d666e81ad072306d8",
+      "reportSHA": "055a7ff748b678fe4c64a05aa5e1cf11cc2817226362ea5b579f1ba866873af4"
+    },
+    {
+      "part": "E25_008",
+      "id": "EREBOR_E25_BAU_AP1200_M9200_X1120_Y64_Z-9152_R5",
+      "fileName": "EREBOR_E25_BAU_AP1200_M9200_X1120_Y64_Z-9152_R5.nbt",
+      "sha256": "5298ab352d63b660bf87c7e3b14186a0d78207da19b94d0a20ee05be698769f6",
+      "kind": "build",
+      "origin": [
+        1120,
+        64,
+        -9152
+      ],
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "zipSHA": "a75997c969ba88f65eac44b633e8c0340e6269b64af3d53d666e81ad072306d8",
+      "reportSHA": "055a7ff748b678fe4c64a05aa5e1cf11cc2817226362ea5b579f1ba866873af4"
+    },
+    {
+      "part": "E25_008",
+      "id": "EREBOR_E25_AUSHUB_AP1200_M9200_X1120_Y64_Z-9152_R5",
+      "fileName": "EREBOR_E25_AUSHUB_AP1200_M9200_X1120_Y64_Z-9152_R5.nbt",
+      "sha256": "e9025ab39ae2f0065b1666e5ad634bc4770857c0b385544585708bc9480e0acf",
+      "kind": "clear",
+      "origin": [
+        1120,
+        64,
+        -9152
+      ],
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "zipSHA": "a75997c969ba88f65eac44b633e8c0340e6269b64af3d53d666e81ad072306d8",
+      "reportSHA": "055a7ff748b678fe4c64a05aa5e1cf11cc2817226362ea5b579f1ba866873af4"
+    },
+    {
+      "part": "E25_009",
+      "id": "EREBOR_E25_BAU_AP1040_M9040_X1088_Y64_Z-9120_R5",
+      "fileName": "EREBOR_E25_BAU_AP1040_M9040_X1088_Y64_Z-9120_R5.nbt",
+      "sha256": "4c1ad4332cc8a0595e55baeee59c0389629d23461cda28d2f23fe1d038ef09d1",
+      "kind": "build",
+      "origin": [
+        1088,
+        64,
+        -9120
+      ],
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "zipSHA": "56a0e4dd0f861bab94be91b09903905dd9ca9925f049a77138aec086263e5225",
+      "reportSHA": "0016efc56fa82c58cdb07f62e5640a83e7e19d40488ac3700c003b51ff26806d"
+    }
+  ],
+  "policyRevision": 2,
+  "supersedes": {
+    "id": "watercity-r010-legacy-exclusion-v12-r5",
+    "policySHA256": "b768fcd47e6bdeb2cb59149d0b441318f64bf9c8a90e16c5ccd08cce5cb1272c",
+    "exclusions": 4
+  }
+}

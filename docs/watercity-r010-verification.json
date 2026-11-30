@@ -1,0 +1,23 @@
+{
+  "scope": "five-original prospective exclusion only",
+  "policyId": "watercity-r010-legacy-exclusion-v12-r5-v2",
+  "policyRevision": 2,
+  "exclusions": 5,
+  "historicalReviewedTests": {
+    "node": {
+      "tests": 423,
+      "pass": 423,
+      "fail": 0,
+      "skipped": 0
+    },
+    "python": {
+      "tests": 110,
+      "ok": true
+    }
+  },
+  "privateFixturesIncluded": false,
+  "liveAcceptance": "Recorded privately; no deployment permission is encoded here.",
+  "permission": false,
+  "nativeReady": false,
+  "job": null
+}

@@ -4,6 +4,7 @@ import {DESIGN_REVISION} from './erebor-design.js';
 import {HttpError} from './auth.js';
 import {storedZipEntry} from './zip.js';
 import {ereborUploadName} from './erebor-file.js';
+import {assertR010Context} from './watercity-r010-ledger.js';
 
 export function publishedPlan(db,p,b){
  if(!b||p.current_version!==b.version||!Number.isSafeInteger(b.sourceVersion)||!/^EREBOR_[A-Za-z0-9_-]+\.nbt$/.test(b.file||'')||!/^([a-f0-9]{64})$/.test(b.sha256||''))throw new HttpError(409,'Die Bauplanliste hat sich geändert. Bitte neu laden.');
@@ -20,6 +21,7 @@ export function publishedPlan(db,p,b){
  }
  const f=row&&JSON.parse(row.report_json).files.find(f=>f.fileName===b.file&&f.cannon===b.site&&f.sha256===b.sha256);
  if(!f)throw new HttpError(409,'Diese Datei ist für die ausgewählte Kanone nicht veröffentlicht.');
+ assertR010Context(db,{...f,part:b.part});
  const bytes=storedZipEntry(row.zip,f.fileName);
  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==f.sha256)throw new HttpError(503,'Bauplandatei konnte nicht geprüft werden.');
  const phase=f.kind||'stone',mode=b.part==='E01_901'&&phase==='build'?0:{stone:2,build:2,clear:3}[phase];
@@ -41,6 +43,7 @@ export function selectionStore(db){
  CREATE UNIQUE INDEX IF NOT EXISTS erebor_selection_pending ON erebor_selections(version,site,name,sha) WHERE status='waiting';`);
  return {
   add(v,site,job,bytes,previous){
+   assertR010Context(db,job);
    const key=[v,site,job.desired.blueprint,job.desired.sha256];
    const existing=db.prepare("SELECT id,status FROM erebor_selections WHERE version=? AND site=? AND name=? AND sha=? AND status='waiting'").get(...key);
    if(existing)return existing;
