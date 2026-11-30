@@ -21,6 +21,7 @@ from host import Console, power_command, world_directory, write_file
 from campus_cannon import CannonBridge
 from campus_start import start, verify
 from campus_schematic import prepare_schematic
+from campus_watercity_exclusion import assert_allowed
 
 BASE = "/api/projects/erebor/wasserstadt/betrieb"
 SITES = {
@@ -93,7 +94,7 @@ class Tickets:
                 if self.console.success("forceload remove "+at) or not self.console.success("forceload query "+at):
                     self.owned.remove(at);jsonwrite(self.path,sorted(self.owned))
 
-def refill(disks):
+def refill(token,disks):
     while not STOP.is_set():
         stamp=time.time()
         with LOCK: entries=dict(BUDGET)
@@ -101,6 +102,13 @@ def refill(disks):
         generations={site:[] for site in disks}
         for slot,(at,row) in entries.items():
             if stamp-at>90: continue
+            try:
+                assert_allowed(row['job'])
+                fresh=checked(api(token,slot,'plan',dryRun=True),slot)
+                if any(fresh.get(k)!=row.get(k) for k in ('id','part','job')):raise ValueError('Cached supply assignment changed')
+            except Exception:
+                with LOCK:BUDGET.pop(slot,None)
+                continue
             site=slot[:3]
             generations[site].append(str(row["id"]))
             stock=desired[site];stock["minecraft:gunpowder"]=64
@@ -131,6 +139,7 @@ def refill(disks):
         STOP.wait(2)
 
 def checked(row,slot):
+    assert_allowed(row.get('job',{}))
     job=row["job"];d=job["desired"];phase=job["phase"]
     pos=SITES[slot[:3]][4][ord(slot[-1])-65]
     if (phase not in ("clear","build") or not re.fullmatch(r'E2[56]_\d{3}',row["part"])
@@ -142,6 +151,16 @@ def checked(row,slot):
     return row
 
 def service_slot(token,slot,bridge,tickets,rec,rows):
+    if slot in rows:
+        try:
+            assert_allowed(rows[slot]['job'])
+            fresh=checked(api(token,slot,'plan',dryRun=True),slot)
+            if any(fresh.get(k)!=rows[slot].get(k) for k in ('id','part','job')):raise ValueError('Cached assignment changed; no native authority')
+        except Exception:
+            rows.pop(slot,None)
+            with LOCK:BUDGET.pop(slot,None)
+            # Existing tickets are NOT drained/released on an ambiguous reply.
+            raise
     site=slot[:3]; pos=SITES[site][4][ord(slot[-1])-65]
     binding=dict(zip(("x","y","z"),pos),dimension="minecraft:overworld",owner="Erebor")
     o=bridge.inspect(binding)
@@ -231,7 +250,7 @@ def daemon(token):
             for site in SITES: disks[site]=setup_pc(console,root,site)
             workers=[threading.Thread(target=site_loop,args=(token,s,container,base,tickets),daemon=True) for s in SITES]
             for w in workers:w.start()
-            try: refill(disks)
+            try: refill(token,disks)
             finally:
                 STOP.set()
                 for w in workers:w.join(35)

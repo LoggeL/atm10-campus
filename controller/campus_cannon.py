@@ -161,6 +161,9 @@ class CannonBridge:
 
     def handle(self, action, obj):
         with self.lock:
+            if action in ('apply','prepare','start','erebor-prepare','erebor-start'):
+                from campus_watercity_exclusion import assert_allowed
+                assert_allowed(obj)
             if action in ('erebor-inspect', 'erebor-prepare', 'erebor-supply', 'erebor-start', 'erebor-live'):
                 from campus_erebor import handle
                 return handle(self, action, obj)
@@ -205,6 +208,8 @@ class CannonBridge:
             return self.apply(b, obj['desired'], observed)
 
     def apply(self, b, d, o):
+        from campus_watercity_exclusion import assert_allowed
+        assert_allowed(d)
         fields = {'file','sha256','owner','anchor','rotation','mirror','blueprint','version'}
         if not isinstance(d, dict) or set(d) != fields:
             raise ValueError('Ungültige gewünschte Revision.')

@@ -156,6 +156,8 @@ def staging_commands(block, job, payload):
 
 
 def prepare_schematic(bridge, binding, desired, encoded, cannon_options, size, *, erebor_kind=None, previous=None):
+    from campus_watercity_exclusion import assert_allowed
+    assert_allowed(desired)
     import base64
     import secrets
     fields = {'file', 'sha256', 'owner', 'anchor', 'rotation', 'mirror', 'blueprint', 'version'}

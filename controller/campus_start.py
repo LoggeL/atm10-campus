@@ -88,6 +88,8 @@ def start_command(binding, desired, options, observed, bounds=None):
 
 
 def start(bridge, binding, desired, options, observed, *, erebor_clear=False, bounds=None):
+    from campus_watercity_exclusion import assert_allowed
+    assert_allowed(desired)
     validate_target(binding, desired, options, erebor_clear=erebor_clear)
     verify(bridge, binding, desired, options, observed)
     if observed['state'] == 'RUNNING':

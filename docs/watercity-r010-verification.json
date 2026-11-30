@@ -1,0 +1,12 @@
+{
+  "scope": "historical four-file supersession predecessor only",
+  "standaloneDeploymentApproved": false,
+  "historicalTests": {
+    "node": {"tests": 414, "pass": 414, "fail": 0, "skipped": 0},
+    "python": {"tests": 108, "ok": true}
+  },
+  "privateFixturesIncluded": false,
+  "permission": false,
+  "nativeReady": false,
+  "job": null
+}

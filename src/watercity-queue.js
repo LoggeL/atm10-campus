@@ -7,6 +7,8 @@ import {terrain,P02} from './watercity-p02.js';
 import {WATER_GROUPS} from './watercity.js';
 import {Worker} from 'node:worker_threads';
 import {ereborUploadName} from './erebor-file.js';
+import {r010Excluded} from './watercity-r010-exclusion.js';
+import {assertR010Context} from './watercity-r010-ledger.js';
 
 export const positions=Object.fromEntries([
   ...WATER_GROUPS.filter(g=>g.positions).flatMap(g=>Object.entries(g.positions).map(([s,p])=>[g.id+s,p])),
@@ -36,6 +38,7 @@ export function registerWaterQueue(app,campus,check=terrain){
     const tiles=new Map(),byName=new Map();
     const stmt=db.prepare("SELECT report_json FROM project_architecture_packages WHERE project_id='erebor' AND base_version=? AND revision=? AND package_id=?");
     for(const p of packs)for(const f of JSON.parse(stmt.get(version,revision,p.package_id).report_json).files){
+      if(r010Excluded(f))continue;
       if(!['E25','E26'].includes(f.group)||!['clear','build'].includes(f.kind))continue;
       const key=tileKey(f), t=tiles.get(key)??{};
       t[f.kind]={...f,part:p.package_id}; tiles.set(key,t);byName.set(f.id,t[f.kind]);
@@ -44,6 +47,7 @@ export function registerWaterQueue(app,campus,check=terrain){
     skipped.clear();cache={stamp,tiles,byName};return cache;
   }
   function valid(slot,b){
+    assertR010Context(db,{group:'E25'});
     if(!Object.hasOwn(positions,slot)||b.baseVersion!==version||DESIGN_REVISION!==revision||current()?.current_version!==version||
       b.computer!==computer[slot.slice(0,3)])fail('Standort, Computer oder Projektversion abweichend.');
   }
@@ -120,6 +124,7 @@ export function registerWaterQueue(app,campus,check=terrain){
         if(!b.dryRun&&b.expect!==f.id)fail('Vergabe geändert. Vorprüfung wiederholen.');
         const {job,bytes}=desc(f);
         const approved=await check(world,{bytes,anchor:f.origin,kind:f.kind,watercity:true});
+        valid(slot,b);
         if(approved!==true){skipped.set(f.id,Date.now()+1800000);continue;}
         if(b.dryRun)return {id:null,part:f.part,job};
         return tx(db,()=>{
@@ -145,6 +150,7 @@ export function registerWaterQueue(app,campus,check=terrain){
     if(b.state==='CHECK'||b.state==='FINISHED'){
       const f=index().byName.get(stored.name),{bytes}=desc(f);
       finished=await check(world,{bytes,anchor:f.origin,kind:f.kind,watercity:true,completed:true})===true;
+      valid(slot,b);
       if(!finished&&b.state==='FINISHED'&&['RUNNING','LOADED','PAUSED'].includes(last.state)&&
          b.witness===true&&Number.isSafeInteger(b.outputBefore)&&b.outputBefore>=0&&b.outputAfter===b.outputBefore+1&&b.placed>=last.placed)finished=true;
       if(!finished)return {closed:false};
