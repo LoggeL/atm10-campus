@@ -7,7 +7,7 @@ import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.23';
+export const goldVersion = '1.4.24';
 export const essenceNames = ['air', 'earth', 'fire', 'water'];
 const fixtures = [[49,65,87,'imbuement_chamber'],[49,64,86,'arcane_pedestal'],
   [50,64,87,'arcane_pedestal'],[48,65,87,'arcane_pedestal']];
@@ -131,7 +131,9 @@ export function registerGoldArs(app, campus) {
         tickets=goldChunkTickets(worldData(root,'data/chunks.dat')?.data,worldData(root,'level.dat')?.Data);
         ticketsAt=time;
       }
-      cached = {...readGoldJars(region,time), fixtures:built,apparatus:readGoldApparatus(region),tickets};
+      const installed=(x,id)=>local?.block_entities?.some(b=>b.x===x && b.y===63 && b.z===87 && b.id===id) || false;
+      const orders={provider:installed(48,'ae2:pattern_provider'),barrel:installed(49,'minecraft:barrel')};
+      cached = {...readGoldJars(region,time), fixtures:built,orders,apparatus:readGoldApparatus(region),tickets};
       sampled = time;
     }
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);

@@ -28,6 +28,98 @@ local function goldArsWorker()
     for _,recipe in pairs(recipes) do if recipe[pos]==item then return true end end
     return false
   end
+  -- A real processing pattern places one lapis and its specific pedestal
+  -- catalyst in the barrel beneath this computer. The first local pedestal
+  -- holds that physical ticket until the finished essence has gone into AE2.
+  local ticket=path..".request"
+  local loaded=ticket..".loaded"
+  local finishing=ticket..".return"
+  local function mark(file,body)
+    local f=assert(fs.open(file..".tmp","w")); f.write(body or "1"); f.close()
+    fs.move(file..".tmp",file)
+  end
+  local function readTicket()
+    local f=assert(fs.open(ticket,"r")); local k=f.readAll(); f.close()
+    assert(recipes[k],"Unbekannter Essenzauftrag"); return k
+  end
+  local function localPads()
+    local p={}
+    for _,side in ipairs({"left","right","front","back"}) do
+      if peripheral.getType(side)=="ars_nouveau:arcane_pedestal" then p[#p+1]=side end
+    end
+    return p
+  end
+  local function clearPad(side)
+    local id=current(side)
+    if not id then return true end
+    if not (isCatalyst(1,id) or isCatalyst(2,id) or isCatalyst(3,id)) then return false end
+    return transfer(bridge.importItem,side,id)
+  end
+  local function remotePad(item)
+    if item and remoteCatalyst==item then return true end
+    local reclaimed={}
+    for _,r in pairs(recipes) do
+      for i=2,3 do
+        if not reclaimed[r[i]] then transfer(bridge.importItem,"@up",r[i]); reclaimed[r[i]]=true end
+      end
+    end
+    remoteCatalyst=nil
+    if not item then return true end
+    if not transfer(bridge.exportItem,"@up",item) then return false end
+    remoteCatalyst=item; return true
+  end
+  local function serveOrder()
+    local active=fs.exists(ticket)
+    if peripheral.getType("bottom")~="minecraft:barrel" then
+      if active then return "Auftragsfass am Goldturm fehlt" end
+      return
+    end
+    local pads=localPads()
+    if #pads~=2 or not peripheral.hasType("top","inventory") then return "Kammer oder Podeste fehlen" end
+    local slots={}
+    for slot,it in pairs(peripheral.call("bottom","list")) do slots[it.name]=slot end
+    local inside=current("top")
+    local kind
+    if active then kind=readTicket()
+    elseif not inside and not fs.exists(makingGem) and slots[lapis] then
+      for _,k in ipairs(kinds) do if slots[recipes[k][3]] then kind=k; break end end
+      if not kind then return end
+      if not clearPad(pads[1]) then return "Belegtes Auftragspodest prüfen" end
+      if fs.exists(loaded) then fs.delete(loaded) end
+      if fs.exists(finishing) then fs.delete(finishing) end
+      mark(ticket,kind)
+    else return end
+    local recipe=recipes[kind]
+    local marker,raw=recipe[3],"ars_nouveau:"..kind.."_essence"
+    if fs.exists(finishing) then
+      if inside==raw then
+        if not transfer(bridge.importItem,"top",raw) then return "Rückgabe an AE2 wartet: "..kind end
+      elseif inside then return "Unerwartetes Item bei der Auftragsrückgabe" end
+      if current(pads[1]) and (current(pads[1])~=marker or not clearPad(pads[1])) then return "Auftragsmarker belegt" end
+      if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrückgabe wartet" end
+      fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
+      return "Einzelauftrag ins ME geliefert: "..kind
+    end
+    if not fs.exists(loaded) then
+      local first=current(pads[1])
+      if first~=marker then
+        if first or not slots[marker] or peripheral.call("bottom","pushItems",pads[1],slots[marker],1)~=1 then
+          return "Auftragsmarker fehlt: "..marker
+        end
+      end
+      if current(pads[2])~=recipe[1] then
+        if not clearPad(pads[2]) or not transfer(bridge.exportItem,pads[2],recipe[1]) then return "Katalysator fehlt: "..recipe[1] end
+      end
+      if not remotePad(recipe[2]) then return "Katalysator fehlt: "..recipe[2] end
+      if not inside then
+        if not slots[lapis] or peripheral.call("bottom","pushItems","top",slots[lapis],1)~=1 then return "Lapis im Auftragsfass fehlt" end
+      elseif inside~=lapis and inside~=gem and inside~=raw then return "Kammer durch fremdes Item belegt" end
+      mark(loaded); return "Verarbeite bestellten "..kind.." Essence"
+    end
+    if inside==raw then mark(finishing); return "Bestellte Essenz fertig: "..kind end
+    if inside~=gem and inside~=lapis then return "Bestellte Essenz: Kammerinhalt prüfen" end
+    return "Verarbeite "..inside.." für "..kind.." Essence"
+  end
   local function imbue(report,amounts)
     if not lastProbe or now()-lastProbe>90 then
       local probe=request("GET","/api/goldturm/ars")
@@ -40,10 +132,7 @@ local function goldArsWorker()
     if not peripheral.hasType(chamber,"inventory") then return "Kammer oben am Computer liefert kein Inventar" end
     -- The three different faces belong exclusively to the small Ars module.
     -- Two are local CC peripherals. The third sits directly above the ME Bridge.
-    local pads={}
-    for _,side in ipairs({"left","right","front","back"}) do
-      if peripheral.getType(side)=="ars_nouveau:arcane_pedestal" then pads[#pads+1]=side end
-    end
+    local pads=localPads()
     if #pads~=2 then return "Warte auf zwei direkt erkannte Arcane Pedestals" end
     local inside=current(chamber)
     if inside then
@@ -63,7 +152,7 @@ local function goldArsWorker()
     local blocked={}
     for _,kind in ipairs(kinds) do
       local v,recipe=report.essences[kind],recipes[kind]
-      if v.stock==0 and v.raw<9 and not v.rawPattern then
+      if v.stock==0 and v.raw<9 then
         local available=true
         for i,item in ipairs(recipe) do
           if held[i]~=item and (amounts[item] or 0)<1 then
@@ -146,6 +235,10 @@ local function goldArsWorker()
     for _,recipe in pairs(recipes) do
       for _,item in ipairs(recipe) do report.materials[item]=amounts[item] or 0 end
     end
+    if plan and plan.goldturmArs and not plan.options.paused and now()-planReceivedAt<120 then
+      local status=serveOrder()
+      if status then return waitFor("essence_order",status) end
+    end
     if marker then
       if report.stock >= 3 then return waitFor("received","ME-Bestand von 2 auf mindestens 3 gestiegen") end
       if receipt and receipt.isCraftingStarted() then report.accepted=true end
@@ -189,7 +282,7 @@ local function goldArsWorker()
     end
     for _,kind in ipairs(kinds) do
       local v=report.essences[kind]
-      if v.stock==0 and not v.rawPattern then
+      if v.stock==0 then
         if not blockOrders[kind] and v.raw<9 then return waitFor("ingredients",imbue(report,amounts)) end
         return waitFor("blockcraft","Warte auf Wareneingang: "..kind.." Essence Block")
       end
@@ -219,6 +312,7 @@ local function goldArsWorker()
   while true do
     local ok,err = pcall(inspect)
     if not ok then view.goldturmArs={stage="error",detail=tostring(err)} end
-    sleep(view.goldturmArs.stage=="ingredients" and 15 or 45)
+    local stage=view.goldturmArs.stage
+    sleep(stage=="essence_order" and 3 or stage=="ingredients" and 15 or 45)
   end
 end

@@ -5,12 +5,77 @@ from lupa import LuaRuntime
 
 
 class GoldturmTest(unittest.TestCase):
+    def test_barrel_orders_use_one_lapis_and_return_all_three_catalysts(self):
+        worker = (Path(__file__).resolve().parents[1] / "public/cc/goldturm-ars.lua").read_text()
+        test = LuaRuntime().execute("""
+          view={}; fsdata={}; pads={}; barrel={}; storage={}; outputs=0; used=0
+          plan={goldturmArs=true,options={}}; planReceivedAt=1; now=function() return 1 end
+          local lapis="minecraft:lapis_lazuli"
+          local gem="ars_nouveau:source_gem"
+          local marker={air="arrow",earth="dirt",fire="gunpowder",water="kelp"}
+          local other={air={"minecraft:feather","ars_nouveau:wilden_wing"},
+            earth={"minecraft:iron_ingot","minecraft:wheat_seeds"},
+            fire={"minecraft:flint_and_steel","minecraft:torch"},
+            water={"minecraft:water_bucket","minecraft:snow_block"}}
+          fs={exists=function(k) return fsdata[k]~=nil end,delete=function(k) fsdata[k]=nil end,
+            move=function(a,b) assert(not fsdata[b]); fsdata[b]=assert(fsdata[a]); fsdata[a]=nil end,
+            open=function(k) return {readAll=function() return fsdata[k] end,
+              write=function(s) fsdata[k]=s end,close=function()end} end}
+          peripheral={getType=function(s)
+              if s=="bottom" then return "minecraft:barrel" end
+              if s=="left" or s=="right" then return "ars_nouveau:arcane_pedestal" end end,
+            hasType=function(s,t) return s=="top" and t=="inventory" end,
+            call=function(s,op,dest,slot,n)
+              if op=="list" then
+                if s=="bottom" then return barrel end
+                return pads[s] and {{name=pads[s]}} or {} end
+              assert(s=="bottom" and op=="pushItems" and n==1)
+              local it=barrel[slot]; if pads[dest] or not it then return 0 end
+              pads[dest]=it.name; barrel[slot]=nil
+              if it.name==lapis then used=used+1 end
+              return 1 end}
+          moved=function(n) return n end
+          bridge={getItems=function()return {}end,getCraftableItems=function()return {}end,
+            exportItem=function(s,it)
+              if pads[s] or (storage[it.name] or 0)<1 then return 0 end
+              storage[it.name]=storage[it.name]-1; pads[s]=it.name; return 1 end,
+            importItem=function(s,it)
+              if pads[s]~=it.name then return 0 end
+              storage[it.name]=(storage[it.name] or 0)+1; pads[s]=nil
+              if s=="top" then outputs=outputs+1 end; return 1 end}
+          sleep=coroutine.yield
+        """ + worker + """
+          local function tick()
+            local co=coroutine.create(goldArsWorker)
+            assert(coroutine.resume(co)); assert(view.goldturmArs.stage~="error", view.goldturmArs.detail)
+            return view.goldturmArs.stage end
+          return function()
+            for i,k in ipairs({"air","air","earth","fire","water"}) do
+              local m="minecraft:"..marker[k]; local r=other[k]
+              local old=storage[m] or 0
+              storage[r[1]]=1; storage[r[2]]=1
+              barrel[1]={name=lapis}; barrel[2]={name=m}
+              assert(tick()=="essence_order")
+              assert(pads.left==m and pads.right==r[1] and pads["@up"]==r[2] and pads.top==lapis)
+              pads.top=gem; assert(tick()=="essence_order")
+              pads.top="ars_nouveau:"..k.."_essence"; assert(tick()=="essence_order")
+              assert(tick()=="essence_order")
+              assert(not next(pads) and not next(barrel) and not next(fsdata))
+              assert(storage[m]==old+1 and storage[r[1]]==1 and storage[r[2]]==1)
+              assert(used==i and outputs==i)
+            end
+            assert(tick()=="baseline")
+            return outputs end
+        """)
+        self.assertEqual(test(), 5)
+
     def test_one_craft_after_all_checks(self):
         worker = (Path(__file__).resolve().parents[1] / "public/cc/goldturm-ars.lua").read_text()
         lua = LuaRuntime()
         tick = lua.execute("""
           view={}; files={}; orders=0; blocks={}; blockOrders=0; count=2; patterns=false; total=89999
           plan={goldturmArs=true,options={}}; planReceivedAt=10; now=function() return 10 end
+          peripheral={getType=function() return nil end}
           local alloy="allthemodium:unobtainium_allthemodium_alloy_block"
           local function items()
             local a={{name=alloy,count=count}}
