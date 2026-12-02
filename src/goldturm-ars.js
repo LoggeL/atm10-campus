@@ -57,7 +57,10 @@ export function readGoldApparatus(region) {
     if (!b) return null;
     return {eject:!!b.eject,roundRobin:!!b.round_robin,single:!!b.single_item,
       filters:Array.isArray(b.filters) ? b.filters.slice(0,16).map(f=>({
-        item:item(f.target_stack)?.id || null,enabled:f.enabled!==0
+        item:item(f.target_stack)?.id || null,
+        mod:typeof f.modid==='string' && /^[a-z0-9_*.-]{1,80}$/.test(f.modid) ? f.modid : null,
+        tag:typeof f.tag==='string' && /^[a-z0-9_*:/.-]{1,120}$/.test(f.tag) ? f.tag : null,
+        enabled:f.enabled!==0
       })) : []};
   };
   const app=at(73,166,37,'ars_nouveau:enchanting_apparatus');

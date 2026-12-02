@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readGoldJars, readGoldApparatus } from '../src/goldturm-ars.js';
+import { goldVersion, readGoldJars, readGoldApparatus } from '../src/goldturm-ars.js';
+import { hasFeederPatch, supportsAlignment } from '../src/feeder-version.js';
 import { stationSource } from '../src/erebor-me-order.js';
 
 test('count all nine saved jars across the two tower chunks and refuse incomplete or stale readings', () => {
@@ -23,6 +24,8 @@ test('Goldturm extension is included in the validated download, without changing
   const script=stationSource();
   assert.equal(/local VERSION = "([^"]+)"/.exec(script)[1], '1.4.19');
   assert.match(script,/local VERSION = "1\.4\.22"/);
+  assert.ok(hasFeederPatch(goldVersion,17));
+  assert.ok(supportsAlignment(goldVersion));
   assert.match(script,/local function goldArsWorker\(\)/);
   assert.doesNotMatch(script,/-- EMBED_GOLDTURM_ARS/);
 });
@@ -36,7 +39,7 @@ test('Goldturm machine inspection only returns the selected components and item 
   ];
   const report=readGoldApparatus({chunk:(x,z)=>({block_entities:entities.filter(b=>(b.x>>4)===x && (b.z>>4)===z)})});
   assert.deepEqual(report.chest,[{id:item.id,count:1}]);
-  assert.deepEqual(report.east.filters,[{item:item.id,enabled:true}]);
+  assert.deepEqual(report.east.filters,[{item:item.id,mod:null,tag:null,enabled:true}]);
   assert.equal(report.returnEast,2);
   assert.equal(report.south,null);
   assert.equal(report.pads.length,8);
