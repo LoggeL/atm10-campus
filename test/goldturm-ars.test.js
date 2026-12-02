@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readGoldJars } from '../src/goldturm-ars.js';
+import { readGoldJars, readGoldApparatus } from '../src/goldturm-ars.js';
 import { stationSource } from '../src/erebor-me-order.js';
 
 test('count all nine saved jars across the two tower chunks and refuse incomplete or stale readings', () => {
@@ -25,4 +25,20 @@ test('Goldturm extension is included in the validated download, without changing
   assert.match(script,/local VERSION = "1\.4\.22"/);
   assert.match(script,/local function goldArsWorker\(\)/);
   assert.doesNotMatch(script,/-- EMBED_GOLDTURM_ARS/);
+});
+
+test('Goldturm machine inspection only returns the selected components and item counts', () => {
+  const item={id:'kubejs:air_essence_block',count:1,components:{private:'private-data'}};
+  const entities=[
+    {x:73,y:166,z:31,id:'minecraft:chest',Items:[item]},
+    {x:74,y:166,z:31,id:'mekanism:logistical_sorter',single_item:1,filters:[{target_stack:item,enabled:1}]},
+    {x:72,y:166,z:37,id:'mekanism:ultimate_logistical_transporter',connection:Int32Array.of(0,0,0,0,0,2)}
+  ];
+  const report=readGoldApparatus({chunk:(x,z)=>({block_entities:entities.filter(b=>(b.x>>4)===x && (b.z>>4)===z)})});
+  assert.deepEqual(report.chest,[{id:item.id,count:1}]);
+  assert.deepEqual(report.east.filters,[{item:item.id,enabled:true}]);
+  assert.equal(report.returnEast,2);
+  assert.equal(report.south,null);
+  assert.equal(report.pads.length,8);
+  assert.ok(!JSON.stringify(report).includes('private-data'));
 });

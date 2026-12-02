@@ -45,6 +45,35 @@ export function goldReport(value) {
        raw:num(value.essences?.[k]?.raw), rawPattern:value.essences?.[k]?.rawPattern === true}]))};
 }
 
+// Only read the machines belonging to blueprint 46. Send item IDs and counts
+// without player data, item components or unrestricted block-entity NBT.
+export function readGoldApparatus(region) {
+  const machines=[1,2].flatMap(z=>region?.chunk(4,z)?.block_entities || []);
+  const at=(x,y,z,id)=>machines.find(b=>b.x===x && b.y===y && b.z===z && b.id===id);
+  const item=s=>typeof s?.id==='string' && /^[a-z0-9_]+:[a-z0-9_]+$/.test(s.id)
+    ? {id:s.id,count:Number.isInteger(s.count) ? s.count : 1} : null;
+  const sorter=(x,z)=>{
+    const b=at(x,166,z,'mekanism:logistical_sorter');
+    if (!b) return null;
+    return {eject:!!b.eject,roundRobin:!!b.round_robin,single:!!b.single_item,
+      filters:Array.isArray(b.filters) ? b.filters.slice(0,16).map(f=>({
+        item:item(f.target_stack)?.id || null,enabled:f.enabled!==0
+      })) : []};
+  };
+  const app=at(73,166,37,'ars_nouveau:enchanting_apparatus');
+  const chest=at(73,166,31,'minecraft:chest');
+  const pipe=at(72,166,37,'mekanism:ultimate_logistical_transporter');
+  const sides=pipe?.connection;
+  const pads=[35,36,38,39].flatMap(z=>[70,76].map(x=>{
+    const pad=at(x,168,z,'ars_nouveau:arcane_pedestal');
+    return {pos:[x,168,z],present:!!pad,item:item(pad?.itemStack)};
+  }));
+  return {east:sorter(74,31),south:sorter(73,32),pads,
+    chest:chest ? (chest.Items || []).map(item).filter(Boolean) : null,
+    apparatus:app ? {crafting:!!app.is_crafting,counter:app.counter || 0,item:item(app.itemStack)} : null,
+    returnEast:sides?.length===6 && Number.isInteger(sides[5]) ? sides[5] : null};
+}
+
 export function registerGoldArs(app, campus) {
   let cached, sampled = 0;
   app.get('/api/goldturm/ars', async (req, reply) => {
@@ -55,7 +84,7 @@ export function registerGoldArs(app, campus) {
       const local = region?.chunk(3,5);
       const built = fixtures.map(([x,y,z,name])=>local?.block_entities?.some(
         b=>b.x===x && b.y===y && b.z===z && b.id==='ars_nouveau:'+name) || false);
-      cached = {...readGoldJars(region,time), fixtures:built};
+      cached = {...readGoldJars(region,time), fixtures:built,apparatus:readGoldApparatus(region)};
       sampled = time;
     }
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);
