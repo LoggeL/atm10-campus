@@ -248,7 +248,7 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
         const d=job?.desired,row=lookup.get(p.current_version,station.site,slot);
         const recovery=report.ereborProjectWork===1&&report.interiorHelpers===1&&report.surfaceModeTracker===1&&
           (job?.interior===true&&!job.surface||job?.surface===true&&!job.interior)&&!job.massif&&!job.selection&&typeof job.loaded==='boolean'&&
-          (row?.message===ambiguousInspect||surface&&!specialSurface)&&row.name===d?.blueprint&&d?.version===p.current_version&&d.owner==='Erebor'&&
+          (row?.message===ambiguousInspect||row?.message==='ready'&&job.loaded===true||surface&&!specialSurface)&&row.name===d?.blueprint&&d?.version===p.current_version&&d.owner==='Erebor'&&
           d.rotation==='none'&&d.mirror==='none'&&/^[a-f0-9]{64}$/.test(d.sha256)&&
           d.file===ereborUploadName(d.blueprint+'.nbt',d.sha256)&&(job.placed==null||job.placed===0)&&signal.ready===true&&signal.aligned===true&&
           signal.empty===false&&Number.isFinite(signal.fuel)&&signal.fuel>0&&

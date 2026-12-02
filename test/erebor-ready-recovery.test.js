@@ -181,6 +181,13 @@ test('an exact retained lowest surface is checked and first-started without rele
  assert.deepEqual(f.db.prepare('SELECT * FROM erebor_surface_dispatch').all(),before);
 });
 
+test('a loaded interior helper still receives its first start when its last inspection succeeded',async t=>{
+ const f=fixture(t,{loaded:true});
+ f.save(f.job,'ready');
+ await f.run();
+ assert.deepEqual(f.calls.map(([action])=>action),['erebor-inspect','erebor-start']);
+});
+
 test('priority recovery rejects unsafe, manual, new, stale or non-exact retained inputs',async t=>{
  const cases={
   'new reservation':f=>f.save(f.job,'Reserviert'),
