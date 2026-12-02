@@ -79,12 +79,26 @@ class GoldturmTest(unittest.TestCase):
               assert(used==i and outputs==i)
             end
             assert(tick()=="baseline")
+            -- One gem and one essence share the barrel. Serve the pair first,
+            -- finish the remaining lapis as a gem even if a new marker arrives.
+            barrel[1]={name=lapis}; barrel[2]={name=lapis}
+            barrel[3]={name="minecraft:gunpowder"}
+            assert(tick()=="essence_order" and pads.top==lapis)
+            pads.top=gem; assert(tick()=="essence_order" and pads.left=="minecraft:gunpowder")
+            pads.top="ars_nouveau:fire_essence"; tick(); tick()
+            assert(tick()=="essence_order" and pads.top==lapis and not next(barrel))
+            assert(not pads.left and not pads.right and not pads["@up"])
+            barrel[1]={name="minecraft:kelp"}
+            pads.top=gem; assert(tick()=="essence_order")
+            assert(tick()=="essence_order" and storage[gem]==1 and used==7 and outputs==7)
+            assert(not next(fsdata) and barrel[1].name=="minecraft:kelp")
+            barrel[1]=nil
             -- Reboot after supplying the marker but before supplying the lapis.
             fsdata["/.campus-goldturm-ars-v1.prepare"]="fire"
             barrel[1]={name="minecraft:gunpowder"}
             storage[lapis]=1
             assert(tick()=="essence_order")
-            assert(#barrel==2 and storage[lapis]==0 and storage["minecraft:gunpowder"]==1)
+            assert(#barrel==2 and storage[lapis]==0 and storage["minecraft:gunpowder"]==2)
             -- The older release could already have moved its marker to a pad.
             pads.left=barrel[1].name; barrel[1]=nil
             fsdata["/.campus-goldturm-ars-v1.request"]="fire"
@@ -92,7 +106,7 @@ class GoldturmTest(unittest.TestCase):
             assert(next(barrel))
             return outputs end
         """)
-        self.assertEqual(test(), 5)
+        self.assertEqual(test(), 7)
 
     def test_one_craft_after_all_checks(self):
         worker = (Path(__file__).resolve().parents[1] / "public/cc/goldturm-ars.lua").read_text()

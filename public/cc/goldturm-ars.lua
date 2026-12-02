@@ -41,7 +41,7 @@ local function goldArsWorker()
   end
   local function readTicket(file)
     local f=assert(fs.open(file or ticket,"r")); local k=f.readAll(); f.close()
-    assert(recipes[k],"Unbekannter Essenzauftrag"); return k
+    assert(recipes[k] or (k=="source_gem" and (not file or file==ticket)),"Unbekannter Kammerauftrag"); return k
   end
   local function localPads()
     local p={}
@@ -95,14 +95,17 @@ local function goldArsWorker()
     if active then kind=readTicket()
     elseif not inside and not fs.exists(makingGem) and slots[lapis] then
       for _,k in ipairs(kinds) do if slots[recipes[k][3]] then kind=k; break end end
-      if not kind then return end
+      -- Process complete essence pairs first. Each remaining lapis from the
+      -- provider is one standalone gem order; persist its kind before moving it.
+      kind=kind or "source_gem"
       if not clearPad(pads[1]) then return "Belegtes Auftragspodest prüfen" end
       if fs.exists(loaded) then fs.delete(loaded) end
       if fs.exists(finishing) then fs.delete(finishing) end
       mark(ticket,kind)
     else return end
     local recipe=recipes[kind]
-    local marker,raw=recipe[3],"ars_nouveau:"..kind.."_essence"
+    local marker=recipe and recipe[3]
+    local raw=recipe and ("ars_nouveau:"..kind.."_essence") or gem
     if fs.exists(finishing) then
       if inside==raw then
         if not transfer(bridge.importItem,"top",raw) then return "Rückgabe an AE2 wartet: "..kind end
@@ -116,7 +119,7 @@ local function goldArsWorker()
     -- the Source Gem needs exactly three, so stage these recipes separately.
     if not inside or inside==lapis then
       local first=current(pads[1])
-      if first==marker then
+      if first and first==marker then
         if peripheral.call("bottom","pullItems",pads[1],1,1)~=1 then return "Auftragsmarker wartet auf freien Fassplatz" end
       elseif first and not clearPad(pads[1]) then return "Auftragspodest belegt" end
       if not clearPad(pads[2]) or not remotePad(nil) then return "Podeste für Source Gem räumen" end
@@ -128,7 +131,8 @@ local function goldArsWorker()
       if not fs.exists(loaded) then mark(loaded) end
       return "Source Gem aus bestelltem Lapislazuli: "..kind
     end
-    if inside==gem then
+    if inside==raw then mark(finishing); return "Kammerauftrag fertig: "..kind end
+    if inside==gem and recipe then
       local first=current(pads[1])
       if first~=marker then
         if first or not slots[marker] or peripheral.call("bottom","pushItems",pads[1],slots[marker],1)~=1 then
@@ -141,7 +145,6 @@ local function goldArsWorker()
       if not remotePad(recipe[2]) then return "Katalysator fehlt: "..recipe[2] end
       return "Stelle bestellte "..kind.." Essence aus Source Gem her"
     end
-    if inside==raw then mark(finishing); return "Bestellte Essenz fertig: "..kind end
     return "Bestellte Essenz: Kammerinhalt prüfen"
   end
   local function imbue(report,amounts)
