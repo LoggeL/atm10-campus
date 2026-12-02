@@ -1,9 +1,13 @@
 import { Region } from './region.js';
 import { requireActor } from './auth.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.22';
+export const goldVersion = '1.4.23';
 export const essenceNames = ['air', 'earth', 'fire', 'water'];
 const fixtures = [[49,65,87,'imbuement_chamber'],[49,64,86,'arcane_pedestal'],
   [50,64,87,'arcane_pedestal'],[48,65,87,'arcane_pedestal']];
@@ -12,6 +16,41 @@ const positions = [
   [69,168,31], [69,168,32], [69,168,33],
   [77,168,31], [77,168,32], [77,168,33],
 ];
+const stationChunks=[[3,5],[4,1],[4,2]];
+
+function worldData(root,name) {
+  try {
+    const b=readFileSync(join(root,name));
+    const raw=b[0]===31 && b[1]===139 ? gunzipSync(b,{maxOutputLength:32*1024*1024}) : b;
+    return parseNBT(raw,{preserveLongs:true}).value;
+  } catch {return null;}
+}
+
+// Report persistent tickets for the three machine chunks only. Ticket owners,
+// unrelated locations and other contents of the level files stay private.
+export function goldChunkTickets(data,level) {
+  const vanilla=data?.Forced?.words;
+  const spawnRadius=Number(level?.GameRules?.spawnChunkRadius);
+  return stationChunks.map(([x,z])=>{
+    const key=(BigInt(z)<<32n)|BigInt(x);
+    let forced=false;
+    for(let i=0;i<(vanilla?.length||0);i+=2) {
+      if(vanilla[i]===z && vanilla[i+1]===x) forced=true;
+    }
+    const ticking=new Set();
+    for(const group of data?.ModForced||[]) {
+      for(const entry of group.ModForced||[]) {
+        if(entry.Chunk===key && (entry.TickingBlocks?.length || entry.TickingEntities?.length)) {
+          const controller=group.Controller || group.Mod;
+          if(typeof controller==='string' && /^[a-z0-9_:.-]{1,100}$/.test(controller)) ticking.add(controller);
+        }
+      }
+    }
+    const spawn=Number.isInteger(level?.SpawnX) && Number.isInteger(level?.SpawnZ) && Number.isInteger(spawnRadius)
+      ? spawnRadius>0 && Math.max(Math.abs(x-(level.SpawnX>>4)),Math.abs(z-(level.SpawnZ>>4)))<spawnRadius : null;
+    return {chunk:[x,z],vanilla:data ? forced : null,ticking:data ? [...ticking] : null,spawn};
+  });
+}
 
 // Both tower chunks are in r.0.0. The Anvil header timestamps belong to the
 // individual chunks, independently of other players building in the region.
@@ -78,7 +117,7 @@ export function readGoldApparatus(region) {
 }
 
 export function registerGoldArs(app, campus) {
-  let cached, sampled = 0;
+  let cached, sampled = 0, tickets, ticketsAt=0;
   app.get('/api/goldturm/ars', async (req, reply) => {
     requireActor(req,'read');
     const time = Date.now();
@@ -87,7 +126,12 @@ export function registerGoldArs(app, campus) {
       const local = region?.chunk(3,5);
       const built = fixtures.map(([x,y,z,name])=>local?.block_entities?.some(
         b=>b.x===x && b.y===y && b.z===z && b.id==='ars_nouveau:'+name) || false);
-      cached = {...readGoldJars(region,time), fixtures:built,apparatus:readGoldApparatus(region)};
+      const root=campus.config.worldSources.live;
+      if(!tickets || time-ticketsAt>300000) {
+        tickets=goldChunkTickets(worldData(root,'data/chunks.dat')?.data,worldData(root,'level.dat')?.Data);
+        ticketsAt=time;
+      }
+      cached = {...readGoldJars(region,time), fixtures:built,apparatus:readGoldApparatus(region),tickets};
       sampled = time;
     }
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);

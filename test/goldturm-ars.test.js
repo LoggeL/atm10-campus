@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goldVersion, readGoldJars, readGoldApparatus } from '../src/goldturm-ars.js';
+import { goldVersion, readGoldJars, readGoldApparatus, goldChunkTickets } from '../src/goldturm-ars.js';
 import { hasFeederPatch, supportsAlignment } from '../src/feeder-version.js';
 import { stationSource } from '../src/erebor-me-order.js';
 
@@ -23,7 +23,7 @@ test('count all nine saved jars across the two tower chunks and refuse incomplet
 test('Goldturm extension is included in the validated download, without changing the regular feeder version', () => {
   const script=stationSource();
   assert.equal(/local VERSION = "([^"]+)"/.exec(script)[1], '1.4.19');
-  assert.match(script,/local VERSION = "1\.4\.22"/);
+  assert.ok(script.includes('local VERSION = "'+goldVersion+'"'));
   assert.ok(hasFeederPatch(goldVersion,17));
   assert.ok(supportsAlignment(goldVersion));
   assert.match(script,/local function goldArsWorker\(\)/);
@@ -44,4 +44,14 @@ test('Goldturm machine inspection only returns the selected components and item 
   assert.equal(report.south,null);
   assert.equal(report.pads.length,8);
   assert.ok(!JSON.stringify(report).includes('private-data'));
+});
+
+test('only ticking persistent tickets count and missing world files are unknown',()=>{
+  const data={Forced:{words:[5,3]},ModForced:[{Controller:'ftbchunks:default',ModForced:[
+    {Chunk:(2n<<32n)+4n,TickingEntities:[{}]},
+    {Chunk:(1n<<32n)+4n,Blocks:[{}]}
+  ]}]};
+  const r=goldChunkTickets(data,{SpawnX:65,SpawnZ:17,GameRules:{spawnChunkRadius:'1'}});
+  assert.deepEqual(r.map(c=>[c.vanilla,c.ticking,c.spawn]),[[true,[],false],[false,[],true],[false,['ftbchunks:default'],false]]);
+  assert.deepEqual(goldChunkTickets(null,null)[0],{chunk:[3,5],vanilla:null,ticking:null,spawn:null});
 });

@@ -115,9 +115,9 @@ local function goldArsWorker()
   end
   local function inspect()
     local report = {essences={}}
-    view.goldturmArs = report
     local function waitFor(stage, detail)
       report.stage, report.detail = stage, detail
+      view.goldturmArs = report
     end
     local marker = journal()
     if marker then report.before, report.sourceAtOrder = marker.before, marker.source end
