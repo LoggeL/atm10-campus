@@ -10,6 +10,9 @@ local function goldArsWorker()
     water={"minecraft:water_bucket","minecraft:snow_block","minecraft:kelp"}
   }
   local gem, lapis = "ars_nouveau:source_gem", "minecraft:lapis_lazuli"
+  local reagents = {"ars_nouveau:source_gem_block","allthemodium:piglich_heart_block",
+    "allthemodium:allthemodium_block","allthemodium:unobtainium_block"}
+  local blockOrders = {}
   local makingGem=path..".lapis"
   local remoteCatalyst, lastProbe, fixturesReady
   local function current(name)
@@ -136,6 +139,7 @@ local function goldArsWorker()
     end
     report.stock = amounts[alloy] or 0
     report.materials={}
+    for _,item in ipairs(reagents) do report.materials[item]=amounts[item] or 0 end
     for _,item in ipairs({gem,lapis,"ars_nouveau:arcane_pedestal","ars_nouveau:imbuement_chamber"}) do
       report.materials[item]=amounts[item] or 0
     end
@@ -161,10 +165,33 @@ local function goldArsWorker()
     if not plan or not plan.goldturmArs or plan.options.paused or now()-planReceivedAt>=120 then
       return waitFor("paused","Warte auf aktuellen Auftrag vom Campus")
     end
+    -- Make each physical essence block as soon as its nine essences arrive.
+    -- Its ingredients can only supply one block; an in-flight calculation must
+    -- finish before submitting another request for that kind.
     for _,kind in ipairs(kinds) do
       local v=report.essences[kind]
-      if v.stock==0 and v.raw<9 and not v.rawPattern then
-        return waitFor("ingredients",imbue(report,amounts))
+      local job=blockOrders[kind]
+      if v.stock>0 then
+        blockOrders[kind]=nil
+      elseif job then
+        if job.hasErrorOccurred() or job.isCalculationNotSuccessful() or job.isCanceled() then
+          blockOrders[kind]=nil
+          return waitFor("blockcraft",kind..": "..tostring(job.getDebugMessage() or "Auftrag abgewiesen"))
+        end
+        if job.isDone() then blockOrders[kind]=nil end
+      elseif v.raw>=9 then
+        local id="kubejs:"..kind.."_essence_block"
+        local handle,why=bridge.craftItem({name=id,count=1})
+        if not handle then return waitFor("blockcraft",kind..": "..tostring(why)) end
+        blockOrders[kind]=handle
+        return waitFor("blockcraft",kind.." Essence Block aus neun Essenzen angefordert")
+      end
+    end
+    for _,kind in ipairs(kinds) do
+      local v=report.essences[kind]
+      if v.stock==0 and not v.rawPattern then
+        if not blockOrders[kind] and v.raw<9 then return waitFor("ingredients",imbue(report,amounts)) end
+        return waitFor("blockcraft","Warte auf Wareneingang: "..kind.." Essence Block")
       end
     end
     local jars, err = request("GET","/api/goldturm/ars")
