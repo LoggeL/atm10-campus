@@ -37,6 +37,11 @@ class GoldturmTest(unittest.TestCase):
           moved=function(n) return n end
           bridge={getItems=function()return {}end,getCraftableItems=function()return {}end,
             exportItem=function(s,it)
+              if s=="bottom" then
+                if (storage[it.name] or 0)<1 then return 0 end
+                storage[it.name]=storage[it.name]-1
+                barrel[#barrel+1]={name=it.name}
+                return 1 end
               if pads[s] or (storage[it.name] or 0)<1 then return 0 end
               storage[it.name]=storage[it.name]-1; pads[s]=it.name; return 1 end,
             importItem=function(s,it)
@@ -65,6 +70,13 @@ class GoldturmTest(unittest.TestCase):
               assert(used==i and outputs==i)
             end
             assert(tick()=="baseline")
+            -- Reboot after supplying the marker but before supplying the lapis.
+            fsdata["/.campus-goldturm-ars-v1.prepare"]="fire"
+            barrel[1]={name="minecraft:gunpowder"}
+            storage[lapis]=1
+            assert(tick()=="essence_order")
+            assert(#barrel==2 and storage[lapis]==0 and storage["minecraft:gunpowder"]==1)
+            assert(tick()=="essence_order" and pads.top==lapis and not next(barrel))
             return outputs end
         """)
         self.assertEqual(test(), 5)

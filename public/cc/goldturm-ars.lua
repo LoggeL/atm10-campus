@@ -32,14 +32,15 @@ local function goldArsWorker()
   -- catalyst in the barrel beneath this computer. The first local pedestal
   -- holds that physical ticket until the finished essence has gone into AE2.
   local ticket=path..".request"
+  local preparing=path..".prepare"
   local loaded=ticket..".loaded"
   local finishing=ticket..".return"
   local function mark(file,body)
     local f=assert(fs.open(file..".tmp","w")); f.write(body or "1"); f.close()
     fs.move(file..".tmp",file)
   end
-  local function readTicket()
-    local f=assert(fs.open(ticket,"r")); local k=f.readAll(); f.close()
+  local function readTicket(file)
+    local f=assert(fs.open(file or ticket,"r")); local k=f.readAll(); f.close()
     assert(recipes[k],"Unbekannter Essenzauftrag"); return k
   end
   local function localPads()
@@ -80,6 +81,14 @@ local function goldArsWorker()
     for slot,it in pairs(peripheral.call("bottom","list")) do slots[it.name]=slot end
     local inside=current("top")
     local kind
+    if fs.exists(preparing) then
+      local k=readTicket(preparing)
+      local marker=recipes[k][3]
+      if not slots[marker] and not transfer(bridge.exportItem,"bottom",marker) then return "Auftragszutat fehlt: "..marker end
+      if not slots[lapis] and not transfer(bridge.exportItem,"bottom",lapis) then return "Lapislazuli für den Essenzauftrag fehlt" end
+      fs.delete(preparing)
+      return "Auftrag im Fass bereit: "..k
+    end
     if active then kind=readTicket()
     elseif not inside and not fs.exists(makingGem) and slots[lapis] then
       for _,k in ipairs(kinds) do if slots[recipes[k][3]] then kind=k; break end end
@@ -149,6 +158,21 @@ local function goldArsWorker()
     end
     if fs.exists(makingGem) then fs.delete(makingGem) end
     local held={current(pads[1]),current(pads[2]),remoteCatalyst}
+    -- Commission the installed processing line with the same two physical
+    -- inputs that its provider supplies. A customer delivery takes priority.
+    if peripheral.getType("bottom")=="minecraft:barrel" then
+      if next(peripheral.call("bottom","list")) then return "Warte auf vollständige Zutaten im Auftragsfass" end
+      for _,kind in ipairs(kinds) do
+        local v=report.essences[kind]
+        if v.stock==0 and v.raw<9 then
+          if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then
+            return "Katalysatoren am Ende des vorherigen Kammerdurchlaufs belegt"
+          end
+          mark(preparing,kind)
+          return serveOrder()
+        end
+      end
+    end
     local blocked={}
     for _,kind in ipairs(kinds) do
       local v,recipe=report.essences[kind],recipes[kind]
