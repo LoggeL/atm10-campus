@@ -21,7 +21,7 @@ local goldComputer = NAME == "Blutfarm-Suedwest" and os.getComputerID() == 95
 if goldComputer then
   -- Older feeders verify the literal version declaration in the downloaded file.
   local function goldRelease()
-    local VERSION = "1.4.26"
+    local VERSION = "1.4.27"
     return VERSION
   end
   VERSION = goldRelease()

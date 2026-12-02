@@ -27,6 +27,7 @@ class GoldturmTest(unittest.TestCase):
             hasType=function(s,t) return s=="top" and t=="inventory" end,
             call=function(s,op,dest,slot,n)
               if op=="list" then
+                if s=="bottom" and unloaded then return end
                 if s=="bottom" then return barrel end
                 return pads[s] and {{name=pads[s]}} or {} end
               if s=="bottom" and op=="pullItems" then
@@ -59,6 +60,9 @@ class GoldturmTest(unittest.TestCase):
             assert(coroutine.resume(co)); assert(view.goldturmArs.stage~="error", view.goldturmArs.detail)
             return view.goldturmArs.stage end
           return function()
+            unloaded=true
+            assert(tick()=="essence_order" and not next(fsdata))
+            unloaded=false
             for i,k in ipairs({"air","air","earth","fire","water"}) do
               local m="minecraft:"..marker[k]; local r=other[k]
               local old=storage[m] or 0

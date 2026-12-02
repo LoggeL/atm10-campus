@@ -79,7 +79,9 @@ local function goldArsWorker()
     local pads=localPads()
     if #pads~=2 or not peripheral.hasType("top","inventory") then return "Kammer oder Podeste fehlen" end
     local slots={}
-    for slot,it in pairs(peripheral.call("bottom","list")) do slots[it.name]=slot end
+    local contents=peripheral.call("bottom","list")
+    if type(contents)~="table" then return "Warte auf das geladene Auftragsfass" end
+    for slot,it in pairs(contents) do slots[it.name]=slot end
     local inside=current("top")
     local kind
     if fs.exists(preparing) then
@@ -174,7 +176,9 @@ local function goldArsWorker()
     -- Commission the installed processing line with the same two physical
     -- inputs that its provider supplies. A customer delivery takes priority.
     if peripheral.getType("bottom")=="minecraft:barrel" then
-      if next(peripheral.call("bottom","list")) then return "Warte auf vollständige Zutaten im Auftragsfass" end
+      local contents=peripheral.call("bottom","list")
+      if type(contents)~="table" then return "Warte auf das geladene Auftragsfass" end
+      if next(contents) then return "Warte auf vollständige Zutaten im Auftragsfass" end
       for _,kind in ipairs(kinds) do
         local v=report.essences[kind]
         if v.stock==0 and v.raw<9 then
