@@ -5,7 +5,10 @@ import {ereborMesh} from './erebor-mesh.js';
 import {buildEreborDesign} from './erebor-design.js';
 import {hallExport} from './erebor-hall-split.js';
 import {drawGoldHalls,finishingScene,finishId,finishRoom} from './erebor-gold-halls.js';
-try{if(d.hallSources){
+import {interiorWorldCheck} from './erebor-interior.js';
+try{if(d.transferChecks){
+ parentPort.postMessage({ok:true,result:d.transferChecks.map(check=>({name:check.name,result:interiorWorldCheck(d.worldDir,{...check,bytes:Buffer.from(check.bytes)})}))});
+}else if(d.hallSources){
  parentPort.postMessage({ok:true,result:hallExport(d.hallSources,d.worldDir)});
 }else{const plan=d.project.plan,withFinish=Boolean(plan.interiorExpansion&&finishRoom(d.preview));
  const design=buildEreborDesign(plan,withFinish?drawGoldHalls:undefined);

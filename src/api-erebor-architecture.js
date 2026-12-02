@@ -9,7 +9,7 @@ import {DESIGN_REVISION} from './erebor-design.js';
 import {ereborViewTarget} from './erebor-view-target.js';
 import {sendPackagePreview} from './preview/service.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
-import {dispatchRepair,replacementParents} from './erebor-dispatch-repair.js';
+import {dispatchRepair,replacementParents,neighborPack} from './erebor-dispatch-repair.js';
 
 export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){const db=campus.db,previews=new Map(),manifests=new Map();let busy=false;
  db.exec(`CREATE TABLE IF NOT EXISTS project_architecture_packages(project_id TEXT NOT NULL REFERENCES build_projects(id),base_version INTEGER NOT NULL,revision INTEGER NOT NULL,package_id TEXT NOT NULL,sha256 TEXT NOT NULL,zip BLOB NOT NULL,report_json TEXT NOT NULL,saved_at TEXT NOT NULL,user_id INTEGER REFERENCES users(id),PRIMARY KEY(project_id,base_version,revision,package_id))`);
@@ -26,15 +26,25 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
   const parents=replacementParents(b.package);
   const guard=()=>{if(split||parents.length){if(split||!b.dryRun)requireActor(req,'admin');if(p.version!==12||DESIGN_REVISION!==5)throw new HttpError(409,'Standort oder Entwurf geändert.');}};
   guard();
-  const prepare=()=>{
+  const prepare=async()=>{
    if(parents.length){
-    const {entries,position}=campus.checkDispatchRepair(p.version,b.package);
+    const {entries,position,candidates}=campus.checkDispatchRepair(p.version,b.package);
     const sources=entries.map(e=>{
      const pkg=row(p,e.part), f=pkg&&JSON.parse(pkg.report_json).files.find(f=>f.id===e.name&&f.sha256===e.sha256);
      if(!f)throw new HttpError(409,'Originaldatei geändert: '+e.name);
      return {f,bytes:storedZipEntry(pkg.zip,f.fileName)};
     });
-    return dispatchRepair(b.package,sources,position);
+    const result=dispatchRepair(b.package,sources,position);
+    if(neighborPack(b.package)){
+     const checks=candidates.map(candidate=>{const {f,bytes}=sources.find(s=>s.f.id===candidate.name);
+      return {name:f.id,bytes,anchor:f.origin,kind:f.kind,outdoor:candidate.outdoor,details:true};
+     });
+     if(!checks.length)throw new HttpError(409,'Die Bergspalte wartet auf eine frühere Bauphase oder Geländefreigabe.');
+     const verified=await run({worldDir:campus.config.worldSources.live,transferChecks:checks});
+     if(!verified.some(row=>row.result===true))throw new HttpError(409,verified.map(row=>row.name+' · '+row.result).join(' / '));
+     result.report.ready=verified.filter(row=>row.result===true).map(row=>row.name);
+    }
+    return result;
    }
    if(!split)return run({project:p,package:b.package,worldDir:campus.config.worldSources.live});
    campus.checkHallSplit(p.version);
@@ -57,17 +67,19 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
    const stamp=regionMtime(worldDir,...r.region);
    return r.changedDuringRead || (stamp?new Date(stamp).toISOString():null)!==r.savedAt;
   });
-  if(refresh){
+  if(refresh||neighborPack(b.package)){
    // Repeat protection, terrain and chunk-coverage checks from fresh region
    // buffers. Never publish a preview if any resulting NBT differs.
    const current=await prepare();
    if(!sameArchitectureOutput(v.report,current.report))throw new HttpError(409,'Bauzellen oder Schutzbereich seit dryRun geändert; erneut prüfen.');
+   if(neighborPack(b.package)&&!current.report.ready.some(name=>v.report.ready.includes(name)))throw new HttpError(409,'Die geprüften Bauabschnitte sind inzwischen gesperrt.');
   }
   return tx(db,()=>{if(project(req).version!==p.version||row(p,b.package)?.sha256!==v.previousSha)throw new HttpError(409,'Projekt oder Paket inzwischen geändert');const at=new Date().toISOString();
    if(split)campus.checkHallSplit(p.version);
    if(parents.length){
     const current=campus.checkDispatchRepair(p.version,b.package);
-    if(current.entries.some((e,i)=>e.sha256!==v.report.sourceHashes[i]))throw new HttpError(409,'Originaldatei seit Vorschau geändert.');
+    if(current.entries.some((e,i)=>e.sha256!==v.report.sourceHashes[i])||
+       neighborPack(b.package)&&!current.candidates.some(e=>v.report.ready.includes(e.name)))throw new HttpError(409,'Freigabe oder Originaldatei seit Vorschau geändert.');
    }
    if(convert){
     if(v.previousSha!==b.previousSha||v.report.clearBlocks||v.report.unknownCells||v.report.protectedCells)throw new HttpError(409,'Stand oder Bauzellen der Hanggruppen prüfen.');

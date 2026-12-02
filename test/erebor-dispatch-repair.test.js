@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {tileNBT} from '../src/erebor-tiles.js';
 import {parseStructure} from '../src/nbt.js';
 import {storedZipEntry} from '../src/zip.js';
-import {dispatchRepair,gateTerrainEligible,replacementParents} from '../src/erebor-dispatch-repair.js';
+import {dispatchRepair,gateTerrainEligible,replacementParents,replacementFor,neighborPack} from '../src/erebor-dispatch-repair.js';
 import {interiorWorldCheck} from '../src/erebor-interior.js';
 import {Region} from '../src/region.js';
 function source(id,cells){
@@ -32,6 +32,16 @@ test('K22 receives all six related E36 files with exactly the published payloads
   const {report,bytes}=dispatchRepair('E36_903',sources,[-732,96,-9858]);
   for(const [i,f] of report.files.entries()){assert.equal(f.cannon,'K22');assert.deepEqual(storedZipEntry(bytes,f.fileName),sources[i].bytes);}
   assert.throws(()=>dispatchRepair('E36_903',sources,[0,0,0]));
+});
+test('neighbor transfers pair the base clear and build, retain finishing stages and reject changed source bytes',()=>{
+ const names=replacementParents('E10_904');
+ assert.equal(names.length,4);assert.equal(new Set(names).size,4);
+ assert.ok(names.every(name=>replacementFor(name)==='E10_904'));
+ assert.deepEqual(neighborPack('E10_904').files.filter(f=>f.finishing).map(f=>f.name).sort(),names.filter(n=>n.includes('_AUSBAU_')).sort());
+ const cells=new Int16Array(32768).fill(-1);cells[0]=0;
+ const src=replacementParents('E31_904').map(n=>source(n,cells));
+ assert.throws(()=>dispatchRepair('E31_904',src.slice(0,1),[293,31,-10594]),/Quellspalte/);
+ assert.throws(()=>dispatchRepair('E31_904',src,[293,31,-10594]),/Quellplan/);
 });
 test('snow exception is limited to the six published gate files, permits placement only',t=>{
   const entry={group:'E03',stage:'build',name:'EREBOR_E03_BAU_K37_X448_Y64_Z-10048_R5'};

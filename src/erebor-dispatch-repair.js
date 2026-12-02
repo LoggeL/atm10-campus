@@ -3,6 +3,7 @@ import {parseStructure} from './nbt.js';
 import {tileNBT} from './erebor-tiles.js';
 import {zipStore} from './zip.js';
 import {inRange} from './erebor-interior.js';
+import neighborPacks from './erebor-neighbor-plans.json' with {type:'json'};
 
 // These corrections refer to the published R5 plans at the version 12 site.
 const archive = {
@@ -10,8 +11,9 @@ const archive = {
   E36_903: [64,96,128].flatMap(y=>['AUSHUB','BAU'].map(kind=>
     `EREBOR_E36_${kind}_K15_X-960_Y${y}_Z-9824_R5`))
 };
-export const replacementParents = id => archive[id] ?? [];
-export const replacementFor = name => Object.keys(archive).find(id=>archive[id].includes(name));
+export const neighborPack = id => Object.hasOwn(neighborPacks,id)?neighborPacks[id]:null;
+export const replacementParents = id => neighborPack(id)?.files.map(f=>f.name)??archive[id]??[];
+export const replacementFor = name => [...Object.keys(archive),...Object.keys(neighborPacks)].find(id=>replacementParents(id).includes(name));
 export function gateTerrainEligible(version, entry) {
   return version===12 && entry.group==='E03' && entry.stage==='build' &&
     /^EREBOR_E03_BAU_K37_X(?:448|480)_Y(?:64_Z-10048|96_Z-(?:10048|10016))_R5$/.test(entry.name);
@@ -20,6 +22,7 @@ export function gateTerrainEligible(version, entry) {
 const digest = b=>createHash('sha256').update(b).digest('hex');
 const protectedBlooms = [[-1027,86,-10307],[-1028,86,-10305]];
 export function dispatchRepair(id,sources,destination) {
+  if(neighborPack(id))return transferColumn(id,sources,destination);
   const parents=replacementParents(id);
   if(!parents.length||sources.length!==parents.length||new Set(sources.map(s=>s.f.id)).size!==parents.length)
     throw Error('Originalpläne unvollständig.');
@@ -61,6 +64,32 @@ export function dispatchRepair(id,sources,destination) {
     files,supersedes:parents,sourceHashes:sources.map(s=>s.f.sha256),blocks:total('build'),clearBlocks:total('clear'),
     protectedCells:files.reduce((n,f)=>n+f.protectedCells,0),unknownCells:0,materials,sourceRegions:[],skipped:[],
     capturedAt:new Date().toISOString(),worldPlacement:false,notes:['Die automatische Vergabe prüft jede Zieldatei gegen den gespeicherten Weltstand.']};
+  entries.push({name:'BAUPLAENE.json',data:Buffer.from(JSON.stringify(report,null,2))});
+  return {bytes:zipStore(entries),report};
+}
+
+// One published replacement covers the entire remaining source column. Its
+// immutable NBT, dependencies and protection mask travel together.
+function transferColumn(id,sources,destination){
+  const spec=neighborPack(id),files=[],entries=[],materials={};
+  if(sources.length!==spec.files.length||!Array.isArray(destination)||!destination.every(Number.isSafeInteger))throw Error('Kanonenposition oder Quellspalte fehlt.');
+  for(const [i,{f,bytes}] of sources.entries()){
+    const ref=spec.files[i];
+    if(f.id!==ref.name||f.fileName!==f.id+'.nbt'||f.cannon!==spec.from||f.group!==id.split('_')[0]||
+      !['build','clear'].includes(f.kind)||f.sha256!==ref.sha256||digest(bytes)!==ref.sha256||f.unknownCells!==0||
+      f.clearOmitted!==0||String(f.size)!=='32,32,32'||!inRange(f.origin,f.size,destination))throw Error('Quellplan, Schutzdaten oder Reichweite geändert: '+f.id);
+    const plan=parseStructure(bytes);
+    if(plan.entities||plan.blockEntities||String(plan.size)!=='32,32,32'||
+      (f.kind==='clear'?plan.placed.length||plan.clear.length!==3*f.blocks:plan.clear.length||plan.placed.length!==f.blocks))throw Error('NBT-Inhalt passt nicht zum Bergplan.');
+    const name=f.id.replace('_'+spec.from+'_','_'+spec.to+'_').replace(/_R5$/,'_R6');
+    files.push({...f,id:name,fileName:name+'.nbt',cannon:spec.to,cannonPosition:destination,finishing:ref.finishing});
+    entries.push({name:name+'.nbt',data:bytes});
+    for(const [item,n] of Object.entries(f.materials||{}))materials[item]=(materials[item]||0)+n;
+  }
+  const total=kind=>files.filter(f=>f.kind===kind).reduce((n,f)=>n+f.blocks,0);
+  const report={id,version:12,revision:5,project:'erebor',group:files[0].group,title:spec.from+' → '+spec.to+' · Bergbau',files,
+    supersedes:replacementParents(id),sourceHashes:spec.files.map(f=>f.sha256),blocks:total('build'),clearBlocks:total('clear'),
+    protectedCells:files.reduce((n,f)=>n+f.protectedCells,0),unknownCells:0,materials,sourceRegions:[],skipped:[],capturedAt:new Date().toISOString(),worldPlacement:false};
   entries.push({name:'BAUPLAENE.json',data:Buffer.from(JSON.stringify(report,null,2))});
   return {bytes:zipStore(entries),report};
 }

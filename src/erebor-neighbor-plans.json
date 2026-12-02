@@ -1,0 +1,154 @@
+{
+  "E31_904": {
+    "from": "K04",
+    "to": "K08",
+    "slot": "A",
+    "files": [
+      {
+        "name": "EREBOR_E31_AUSHUB_K04_X96_Y128_Z-10624_R5",
+        "sha256": "2cbadf2db0d2286a1e0d015faa8ad4b17a5a2bcce74de1ee7b4f02360d1d9455",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E31_BAU_K04_X96_Y128_Z-10624_R5",
+        "sha256": "ec07265603a0b7cf2fe9f5912bb28aa24c8f73228f621d9816884b4f7ca3528b",
+        "finishing": false
+      }
+    ]
+  },
+  "E14_904": {
+    "from": "K10",
+    "to": "K11",
+    "slot": "A",
+    "files": [
+      {
+        "name": "EREBOR_E14_AUSHUB_K10_X-736_Y-32_Z-10336_R5",
+        "sha256": "dfa8579763e25af89001e70cb4a29f6b044acbd21771c02dea04a85c4b4a00f6",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E14_BAU_K10_X-736_Y-32_Z-10336_R5",
+        "sha256": "7fb6cf21af61089047523e51c88ae4b269df5a5659c68dc1b0e5111937e76337",
+        "finishing": false
+      }
+    ]
+  },
+  "E10_904": {
+    "from": "K16",
+    "to": "K22",
+    "slot": "A",
+    "files": [
+      {
+        "name": "EREBOR_E10_AUSBAU_AUSHUB_K16_X-608_Y-32_Z-10016_R5",
+        "sha256": "b360257ae5687089ba10497bbd7fac5719e551f4195d3c6820159c7f5bec8b57",
+        "finishing": true
+      },
+      {
+        "name": "EREBOR_E10_AUSHUB_K16_X-608_Y-32_Z-10016_R5",
+        "sha256": "133b94f6f485690e7653a4d7f448aac34d17656b4104ee364250b3e5fd708a5f",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E10_AUSBAU_BAU_K16_X-608_Y-32_Z-10016_R5",
+        "sha256": "dc340a74e4a65ba23fc373c0642a7a5512faf290aeb4f227899879fa695b47b6",
+        "finishing": true
+      },
+      {
+        "name": "EREBOR_E10_BAU_K16_X-608_Y-32_Z-10016_R5",
+        "sha256": "0abf29b967d44b3240282eddcd7118bf79cdadd1617421b13d00f34e61104c13",
+        "finishing": false
+      }
+    ]
+  },
+  "E11_904": {
+    "from": "K22",
+    "to": "K23",
+    "slot": "A",
+    "files": [
+      {
+        "name": "EREBOR_E11_AUSHUB_K22_X-576_Y-32_Z-9760_R5",
+        "sha256": "d3d6d4289e36340c6fdd4d6b95c8c74d33b9ed7a64c1ae20c2ca12904a5ec877",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E11_BAU_K22_X-576_Y-32_Z-9760_R5",
+        "sha256": "49be1d35aafc13a86929878a3439f0ad5d0a2f1f94e587cc054fe74a9f0cb3fc",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E11_BAU_K22_X-576_Y0_Z-9760_R5",
+        "sha256": "bde50661127f0a41ac738eb6481ca77b25ce23588c75d1b305fe417310259802",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E11_BAU_K22_X-576_Y32_Z-9760_R5",
+        "sha256": "4c4879e44b20fda0de57d43b98bae491e731b4a4348366b052ffdbc53a253b39",
+        "finishing": false
+      }
+    ]
+  },
+  "E30_904": {
+    "from": "K29",
+    "to": "K34",
+    "slot": "A",
+    "files": [
+      {
+        "name": "EREBOR_E30_AUSHUB_K29_X0_Y64_Z-9472_R5",
+        "sha256": "e53561204fa94ab338e3caaf74f50d5b5ab0e1736b7bba80d2d963b3507e0d60",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E30_AUSHUB_K29_X0_Y96_Z-9472_R5",
+        "sha256": "6d42ae1cc025b6de746709b616438bb92df5761c2f34d2d08ccbd494255cdde7",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E30_AUSHUB_K29_X0_Y128_Z-9472_R5",
+        "sha256": "d6441d86c09dd468393389f6e81d84e3a4fa0a2a5b096acafb4252b5ce7d12f4",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E30_BAU_K29_X0_Y64_Z-9472_R5",
+        "sha256": "dc3569844fccbd4b71a0380b327c9ce719a5b6b2afc4bda72c5b94b5b3824aa3",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E30_BAU_K29_X0_Y96_Z-9472_R5",
+        "sha256": "5dbd292a2bfe5b8219f63a249a029c1af6a9bd21655bf48771bbf0a37da72f76",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E30_BAU_K29_X0_Y128_Z-9472_R5",
+        "sha256": "0c65c40e770cc67e1421c1c8f3abbf4af87491b7d106d88f4f57fe429fce57d0",
+        "finishing": false
+      }
+    ]
+  },
+  "E20_904": {
+    "from": "K37",
+    "to": "K26",
+    "slot": "C",
+    "files": [
+      {
+        "name": "EREBOR_E20_AUSHUB_K37_X576_Y96_Z-9888_R5",
+        "sha256": "2c164ae71c459cbf3b1aecd43292a1f02599c1a1ae7158a20ca7a0fdb1ea0945",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E20_BAU_K37_X576_Y32_Z-9888_R5",
+        "sha256": "62aef95b2929fc28dec0d29398f6b4808e933cdf64ca5b8628f89a1d3b1f6a53",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E20_BAU_K37_X576_Y64_Z-9888_R5",
+        "sha256": "30a9ab5a7b96341bc8133384e26ab9c4fc552a9002f2f389d6ef626b71b776e3",
+        "finishing": false
+      },
+      {
+        "name": "EREBOR_E20_BAU_K37_X576_Y96_Z-9888_R5",
+        "sha256": "26b27aedca58f27db4fe9a414bdd5b8efa4df00e66ed14cfa47d47bfee19a45d",
+        "finishing": false
+      }
+    ]
+  }
+}

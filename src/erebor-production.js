@@ -36,7 +36,7 @@ export function productionStore(db) {
       for(const name of pkg.package_id===hallPackage?hallParents:replacementParents(pkg.package_id))retired.add(name);
       for(const f of report.files){
         if(!bySite.has(f.cannon))bySite.set(f.cannon,[]);
-        bySite.get(f.cannon).push({name:f.fileName.slice(0,-4),sha256:f.sha256,stage:f.kind,group:f.group,finishing:!!report.finishing,origin:f.origin,size:f.size,protectedCells:f.protectedCells,unknownCells:f.unknownCells,clearOmitted:f.clearOmitted,blocks:f.blocks,y:f.origin[1],sourceVersion:version,revision:DESIGN_REVISION,part:pkg.package_id,...(pkg.package_id===hallPackage&&{slot:f.slot,parent:f.parent})});
+        bySite.get(f.cannon).push({name:f.fileName.slice(0,-4),sha256:f.sha256,stage:f.kind,group:f.group,finishing:!!(report.finishing||f.finishing),origin:f.origin,size:f.size,protectedCells:f.protectedCells,unknownCells:f.unknownCells,clearOmitted:f.clearOmitted,blocks:f.blocks,y:f.origin[1],sourceVersion:version,revision:DESIGN_REVISION,part:pkg.package_id,...(pkg.package_id===hallPackage&&{slot:f.slot,parent:f.parent})});
       }
     }
     if(retired.size)for(const [site,files] of bySite)bySite.set(site,files.filter(f=>!retired.has(f.name)));

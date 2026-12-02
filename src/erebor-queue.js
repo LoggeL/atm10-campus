@@ -26,7 +26,7 @@ import {DESIGN_REVISION} from './erebor-design.js';
 import {requireActor,HttpError} from './auth.js';
 import {logActivity,tx} from './db.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
-import {replacementFor,replacementParents,gateTerrainEligible} from './erebor-dispatch-repair.js';
+import {replacementFor,replacementParents,gateTerrainEligible,neighborPack} from './erebor-dispatch-repair.js';
 
 const layout=JSON.parse(readFileSync(new URL('./erebor-fleet/stations.json',import.meta.url)));
 const sites=layout.sites.map(s=>s.site);
@@ -144,13 +144,7 @@ export function registerEreborQueue(app,campus){
     // Keep every other protection and the exact outdoor world check below.
     if(plan.mountainFill.protectedBoxes.some(({id,bounds:[lo,hi]})=>id!=='P-SEE'&&lo.every((n,i)=>e.origin[i]+e.size[i]>n&&e.origin[i]<hi[i]))){explain('Schutzgebiet',e.name);continue;}
    }
-   const cols=interiorColumns(e.origin,e.size,base).filter(([ix,iz])=>{
-    if(!outdoors)return true;
-    const x0=Math.max(e.origin[0],base[0]+64*ix),z0=Math.max(e.origin[2],base[2]+64*iz);
-    for(let x=x0;x<Math.min(e.origin[0]+e.size[0],base[0]+64*(ix+1));x++)
-     for(let z=z0;z<Math.min(e.origin[2]+e.size[2],base[2]+64*(iz+1));z++){const top=mountainTop(plan,x,z);if(top!=null&&top>=e.origin[1])return true;}
-    return false;
-   });
+   const cols=sectionColumns(e,plan,base,outdoors);
    if(cols.some(k=>busy.has(k.join(',')))){explain('Steinauftrag in der Spalte',e.name);continue;}
    const locked=cols.find(k=>{const id=k.join(',');if(!checks.has(id))checks.set(id,releases.allows(v,[k]));return !checks.get(id);});
    if(locked){explain('Massivspalte wartet auf Freigabe',e.name,locked);continue;}
@@ -185,6 +179,15 @@ export function registerEreborQueue(app,campus){
     Promise.resolve('Außenhaut wartet auf Aushub/Innenausbau dieses Abschnitts'):
     generate(p,{interiorCheck:{bytes:pkg.bytes,anchor:pkg.job.desired.anchor,kind:'surface',details:true}}),explain);
   return null;
+ }
+ function sectionColumns(e,plan,base,outdoors){
+  return interiorColumns(e.origin,e.size,base).filter(([ix,iz])=>{
+   if(!outdoors)return true;
+   const x0=Math.max(e.origin[0],base[0]+64*ix),z0=Math.max(e.origin[2],base[2]+64*iz);
+   for(let x=x0;x<Math.min(e.origin[0]+e.size[0],base[0]+64*(ix+1));x++)
+    for(let z=z0;z<Math.min(e.origin[2]+e.size[2],base[2]+64*(iz+1));z++){const top=mountainTop(plan,x,z);if(top!=null&&top>=e.origin[1])return true;}
+   return false;
+  });
  }
  async function validateReady(p,site,slot,job){
   const v=p.current_version,position=parallelLayout.sites.find(s=>s.site===site)?.[slot];
@@ -227,12 +230,37 @@ export function registerEreborQueue(app,campus){
   return id&&!!db.prepare("SELECT 1 FROM project_architecture_packages WHERE project_id='erebor' AND base_version=? AND revision=? AND package_id=?").get(v,DESIGN_REVISION,id);
  }
  campus.checkDispatchRepair=(v,id)=>{
-  const p=project(),names=replacementParents(id),site=id==='E36_903'?'K15':'K10',target=site==='K15'?'K22':site;
+  const nearby=neighborPack(id),p=project(),names=replacementParents(id),site=nearby?.from??(id==='E36_903'?'K15':'K10'),target=nearby?.to??(site==='K15'?'K22':site);
   if(!names.length||p?.current_version!==v||cfg()?.version!==v||cfg()?.phase!=='stone')throw new HttpError(409,'Bauphase oder Version hat sich geändert.');
   const {open}=production.ordered(p,site),active=new Set([read(site).job?.desired.blueprint,...helpers.reserved(v,site),...choices.waiting(v).map(q=>q.name)]);
   const entries=names.map(name=>open.find(e=>e.name===name&&!active.has(name)));
   if(entries.some(e=>!e))throw new HttpError(409,'Ein Original ist vergeben, abgeschlossen oder fehlt.');
-  return {entries,position:parallelLayout.sites.find(s=>s.site===target).main};
+  const dest=parallelLayout.sites.find(s=>s.site===target),position=dest[nearby?.slot&&nearby.slot!=='A'?nearby.slot:'main'];
+  if(!nearby)return {entries,position};
+  const plan=JSON.parse(p.plan_json),base=plan.mountainFill.bounds[0],x=entries[0].origin[0],z=entries[0].origin[2];
+  const report=liveCache;
+  if(!report||report.version!==v||Math.abs(Date.now()-report.at)>=45000||report.ereborProjectWork!==1)throw new HttpError(409,'Aktueller Kanonenbericht fehlt.');
+  const free=slotsFor(target).some(slot=>{
+   const signal=report.stations?.[slot==='A'?target:target+slot];
+   const occupied=slot==='A'?read(target).job:helpers.jobAt(v,target,slot);
+   return !occupied&&signal?.empty===true&&signal.state==='STOPPED'&&['idle','finished'].includes(signal.status)&&
+    entries.every(e=>inRange(e.origin,e.size,dest[slot==='A'?'main':slot]));
+  });
+  if(!free)throw new HttpError(409,'Keine freie Zielkanone in Reichweite der Bergspalte.');
+  if(open.some(e=>e.origin?.[0]===x&&e.origin[2]===z&&['build','clear'].includes(e.stage)&&!names.includes(e.name)))throw new HttpError(409,'Weitere offene Bauphase in der Quellspalte.');
+  if(!cfg().enabled||!massif.enabled(v)||!production.mode(v,target).enabled||!helpers.isEnabled(v))throw new HttpError(409,'Zielstation oder Bauautomatik pausiert.');
+  const destOpen=production.ordered(p,target).open;
+  const lockedNames=new Set([...active,read(target).job?.desired.blueprint,...helpers.reserved(v,target)]);
+  const ordered=[...entries,...destOpen];
+  const frontier=interiorFrontier(ordered,lockedNames,true,nearby.slot).filter(e=>names.includes(e.name)&&!e.finishing);
+  const busy=releases.busy(v,base);
+  const candidates=frontier.filter(e=>{
+   const outside=!insideMassif(plan,e.origin,e.size);
+   if(outside&&plan.mountainFill.protectedBoxes.some(({id,bounds:[lo,hi]})=>id!=='P-SEE'&&lo.every((n,i)=>e.origin[i]+e.size[i]>n&&e.origin[i]<hi[i])))return false;
+   const cols=sectionColumns(e,plan,base,outside);
+   return releases.allows(v,cols)&&!cols.some(k=>busy.has(k.join(',')));
+  }).map(e=>({name:e.name,outdoor:!insideMassif(plan,e.origin,e.size)}));
+  return {entries,position,candidates};
  };
  campus.checkHallSplit=v=>{
   const p=project(),c=cfg();
