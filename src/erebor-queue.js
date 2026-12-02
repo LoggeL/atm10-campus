@@ -856,7 +856,8 @@ export function registerEreborQueue(app,campus){
    cannons:c?.version===v?cannonProgressRows(mains,helperJobs,report):[],
    helpers:c?.version===v?helperJobs.map(({job,...row})=>job?{...row,firstStart:{
     loaded:job.loaded===true,started:job.started===true,pending:job.startPending===true,tainted:job.tainted===true,
-    baseline:job.baseline??null,placed:job.placed??null,phase:job.phase}}:row):c?helpers.list(c.version):[]};
+    baseline:job.baseline??null,placed:job.placed??null,phase:job.phase,witnessAt:job.readyWitness?.at??null,
+    retryAt:job.lastReadyRetry??null,startError:job.startError??null}}:row):c?helpers.list(c.version):[]};
  }
  function buildingProgress(req,reply,dashboard){
   requireActor(req,'read');

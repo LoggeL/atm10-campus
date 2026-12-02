@@ -188,6 +188,34 @@ test('a loaded interior helper still receives its first start when its last insp
  assert.deepEqual(f.calls.map(([action])=>action),['erebor-inspect','erebor-start']);
 });
 
+test('reconcile an unacknowledged start only after two independent proofs of an untouched printer',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.now()});
+ const f=fixture(t,{loaded:true});
+ f.save({...f.job,startPending:true},'ready');
+ const refresh=ms=>{t.mock.timers.tick(ms);f.report={...f.report,at:Date.now()};};
+ await f.run();
+ assert.ok(f.helpers.jobAt(12,'K23','C').readyWitness);
+ f.restart();refresh(31000);await f.run();
+ assert.equal(f.calls.filter(([k])=>k==='erebor-start').length,0);
+ refresh(31000);await f.run();
+ assert.equal(f.calls.filter(([k])=>k==='erebor-start').length,1);
+ assert.equal(f.helpers.jobAt(12,'K23','C').started,true);
+});
+
+test('a changed output or a printer that moved after the first proof cannot be restarted',async t=>{
+ for(const change of ['output','cursor','world'])await t.test(change,async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  const f=fixture(t,{loaded:true});
+  f.save({...f.job,startPending:true},'ready');await f.run();
+  t.mock.timers.tick(62000);f.report={...f.report,at:Date.now()};
+  if(change==='output'){f.native.outputCount=1;f.native.outputItem='create:empty_schematic';}
+  if(change==='cursor')f.native.printer.CurrentPos=[0,0,0];
+  if(change==='world')f.validate=async()=>false;
+  await f.run();
+  assert.equal(f.calls.filter(([k])=>k==='erebor-start').length,0);
+ });
+});
+
 test('priority recovery rejects unsafe, manual, new, stale or non-exact retained inputs',async t=>{
  const cases={
   'new reservation':f=>f.save(f.job,'Reserviert'),

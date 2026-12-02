@@ -83,6 +83,7 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
       if(at<job.seen*1000)return;
       if(signal.status==='skipping' || signal.placed<(job.placed||0))job.tainted=true;
       job.started=true;job.seen=at/1000;job.placed=signal.placed;
+      delete job.startPending;delete job.readyWitness;
       save.run(JSON.stringify(job),'Baut',v,site,slot);return;
     }
     if(!job && slot>'C'){
@@ -130,7 +131,15 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
     const operation={...args,desired,kind:job.surface?'surface':job.interior?job.phase:'stone',size:job.size};
     const matches=o=>!verifyAlignment(job.desired,o,job.desired)&&same(o.components?.['create:schematic_bounds'],job.size);
     try{
-      if(recovery&&(row.job!==recovery||!retained()||await interior?.validateReady?.(p,site,slot,job)!==true||!retained()))return;
+      if(recovery){
+        if(row.job!==recovery||!retained())return;
+        const valid=await interior?.validateReady?.(p,site,slot,job);
+        if(!retained())return;
+        if(valid!==true){
+          if(job.startPending){delete job.readyWitness;set('Erster Start wartet auf Baufolge und Weltprüfung');}
+          return;
+        }
+      }
       let filled=false,original;
       const published={...job.source,version:v,site,file:desired.blueprint+'.nbt'};
       const originalPlan=()=>job.massif?massif.restore(v,site,slot,job.massif):job.surface?interior.landscape.restore(v,job.source):publishedPlan(db,p,published);
@@ -156,7 +165,27 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
       if(recovery&&(!retained()||!matches(observed)||observed.state!=='PAUSED'||observed.status!=='ready'||
          !unstarted(job,observed)||!Number.isSafeInteger(observed.outputCount)||observed.outputCount<0||
          observed.outputCount>0&&observed.outputItem!=='create:empty_schematic'||
-         job.loaded&&job.baseline!==observed.outputCount))return;
+         job.loaded&&job.baseline!==observed.outputCount)){
+        if(job.startPending&&retained()){delete job.readyWitness;set('Erster Start wartet auf passenden Druckerursprung und Ausgang');}
+        return;
+      }
+      // A lost first-start reply may outlive the server process. Never replay it
+      // on a timeout. Require two independent, later native inspections of the
+      // untouched origin, plus publication/world revalidation on each pass.
+      let confirmedIdle=false;
+      if(job.startPending&&observed.state==='PAUSED'&&observed.status==='ready'){
+        if(!recovery||!job.loaded||job.started||job.tainted||job.placed!==0||
+           !Number.isFinite(observed.at)||Math.abs(Date.now()-observed.at*1000)>15000)return;
+        const witness=job.readyWitness,now=Date.now();
+        if(!witness||now-witness.at>600000||witness.total!==observed.amountToPlace||
+           witness.output!==observed.outputCount){
+          job.readyWitness={at:now,report:at,native:observed.at,total:observed.amountToPlace,output:observed.outputCount};
+          set('Startbestätigung offen · ungestarteten Drucker erneut prüfen');return;
+        }
+        if(now-witness.at<60000||at-witness.report<60000||observed.at-witness.native<60||
+           now-(job.lastReadyRetry||0)<300000)return;
+        confirmedIdle=true;
+      }
       if(missingReceipt&&(!enabled()||!emptyStopped(observed)||observed.status!=='finished'||!same(observed.options,completedStoneOptions(job.desired,observed.options))))return;
       if(job.loaded && (filled||(!urn&&recordedFinish(observed,job,signal.finish,Date.now(),{signal,at})))){
         tx(db,()=>complete(v,site,slot,job,filled?.urns));
@@ -200,10 +229,11 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
       job.seen=observed.at;job.placed=observed.amountPlaced;
       if(observed.state==='RUNNING')job.started=true;
       set(observed.status||'Eingelegt');
-      if(!enabled()||!signal.ready||job.started||job.startPending||job.tainted||!Number.isInteger(job.baseline)||observed.flyingBlocks!==0 ||
+      if(!enabled()||!signal.ready||job.started||(job.startPending&&!confirmedIdle)||job.tainted||!Number.isInteger(job.baseline)||observed.flyingBlocks!==0 ||
          !['PAUSED','STOPPED'].includes(observed.state)||['missingItem','missingBlock','noGunpowder','targetNotLoaded'].includes(observed.status))return;
       // Persist before the mutation: an ambiguous reply authorizes reads, not
       // another start, even after an app restart or a normal serial revisit.
+      if(confirmedIdle){job.lastReadyRetry=Date.now();delete job.readyWitness;}
       job.startPending=true;set('Erster Start angefragt');
       let result;
       try{result=await request('erebor-start',operation);}
@@ -220,7 +250,7 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
         delete job.startPending;
         set(job.started?'Gestartet':result.observed.status||'Wartet auf den ersten Start');
       }
-    }catch(e){if(recovery?retained():current())set(e.message);}
+    }catch(e){if(recovery?retained():current()){if(job.startPending)job.startError=e.message;set(e.message);}}
   }
   const jobAt=(version,site,slot)=>JSON.parse(lookup.get(version,site,slot)?.job||'null');
   const lastFirstStart=new Map();
@@ -248,14 +278,15 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
         const d=job?.desired,row=lookup.get(p.current_version,station.site,slot);
         const recovery=report.ereborProjectWork===1&&report.interiorHelpers===1&&report.surfaceModeTracker===1&&
           (job?.interior===true&&!job.surface||job?.surface===true&&!job.interior)&&!job.massif&&!job.selection&&typeof job.loaded==='boolean'&&
-          (row?.message===ambiguousInspect||row?.message==='ready'&&job.loaded===true||surface&&!specialSurface)&&row.name===d?.blueprint&&d?.version===p.current_version&&d.owner==='Erebor'&&
+          (row?.message===ambiguousInspect||row?.message==='ready'&&job.loaded===true||
+           job?.startPending===true&&job.loaded===true||surface&&!specialSurface)&&row?.name===d?.blueprint&&d?.version===p.current_version&&d.owner==='Erebor'&&
           d.rotation==='none'&&d.mirror==='none'&&/^[a-f0-9]{64}$/.test(d.sha256)&&
           d.file===ereborUploadName(d.blueprint+'.nbt',d.sha256)&&(job.placed==null||job.placed===0)&&signal.ready===true&&signal.aligned===true&&
           signal.empty===false&&Number.isFinite(signal.fuel)&&signal.fuel>0&&
           ['clear','build'].includes(job.phase)&&(!job.surface||job.phase==='build')&&d.options?.replace_mode===(job.surface?0:{clear:3,build:2}[job.phase])&&
           d.options.skip_missing===false&&d.options.replace_block_entities===false&&same(signal.options,[d.options.replace_mode,false,false]);
         if(surface&&!specialSurface&&!recovery)continue;
-        if((!surface&&!recovery&&!isStationStone(job,station.site))||job.started||job.startPending||job.tainted||job.placed>0||
+        if((!surface&&!recovery&&!isStationStone(job,station.site))||job.started||job.startPending&&!recovery||job.tainted||job.placed>0||
            signal.upload!==job.desired.file||signal.owner!==job.desired.owner||
            !same(signal.anchor,job.desired.anchor)||!same(signal.size,job.size))continue;
         // A prepare response may time out after a one-block plan was inserted.
