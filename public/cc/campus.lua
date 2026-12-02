@@ -21,7 +21,7 @@ local goldComputer = NAME == "Blutfarm-Suedwest" and os.getComputerID() == 95
 if goldComputer then
   -- Older feeders verify the literal version declaration in the downloaded file.
   local function goldRelease()
-    local VERSION = "1.4.20"
+    local VERSION = "1.4.21"
     return VERSION
   end
   VERSION = goldRelease()
@@ -153,6 +153,7 @@ local function findPeripherals()
   local direction = settings.get("campus.direction")
   local sameSpace = function(n) return (direction and direction ~= "") or (SIDES[n] or false) == (SIDES[bridgeName] or false) end
   local foundName = settings.get("campus.chest")
+  if goldComputer and (not foundName or foundName == "") then foundName = "left" end
   if not foundName or foundName == "" then
     local found = {}
     for _, n in ipairs(peripheral.getNames()) do

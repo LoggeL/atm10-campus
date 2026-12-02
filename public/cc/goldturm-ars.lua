@@ -3,6 +3,97 @@ local function goldArsWorker()
   local path = "/.campus-goldturm-ars-v1"
   local alloy = "allthemodium:unobtainium_allthemodium_alloy_block"
   local kinds = {"air", "earth", "fire", "water"}
+  local recipes = {
+    air={"minecraft:feather","ars_nouveau:wilden_wing","minecraft:arrow"},
+    earth={"minecraft:iron_ingot","minecraft:wheat_seeds","minecraft:dirt"},
+    fire={"minecraft:flint_and_steel","minecraft:torch","minecraft:gunpowder"},
+    water={"minecraft:water_bucket","minecraft:snow_block","minecraft:kelp"}
+  }
+  local gem, lapis = "ars_nouveau:source_gem", "minecraft:lapis_lazuli"
+  local makingGem=path..".lapis"
+  local remoteCatalyst, lastProbe, fixturesReady
+  local function current(name)
+    local contents = assert(peripheral.call(name,"list"), "Inventar nicht lesbar: "..name)
+    local slot = contents[1]
+    return slot and slot.name
+  end
+  local function transfer(fn,target,item)
+    local result,err=fn(target,{name=item,count=1})
+    return moved(result)==1,err
+  end
+  local function isCatalyst(pos,item)
+    for _,recipe in pairs(recipes) do if recipe[pos]==item then return true end end
+    return false
+  end
+  local function imbue(report,amounts)
+    if not lastProbe or now()-lastProbe>90 then
+      local probe=request("GET","/api/goldturm/ars")
+      fixturesReady=probe and probe.fixtures and #probe.fixtures==4
+      for i=1,4 do fixturesReady=fixturesReady and probe.fixtures[i]==true end
+      lastProbe=now()
+    end
+    if not fixturesReady then return "Warte auf die Kammer und drei Podeste am Goldturm-Computer" end
+    local chamber="top"
+    if not peripheral.hasType(chamber,"inventory") then return "Kammer oben am Computer liefert kein Inventar" end
+    -- The three different faces belong exclusively to the small Ars module.
+    -- Two are local CC peripherals. The third sits directly above the ME Bridge.
+    local pads={}
+    for _,side in ipairs({"left","right","front","back"}) do
+      if peripheral.getType(side)=="ars_nouveau:arcane_pedestal" then pads[#pads+1]=side end
+    end
+    if #pads~=2 then return "Warte auf zwei direkt erkannte Arcane Pedestals" end
+    local inside=current(chamber)
+    if inside then
+      for _,kind in ipairs(kinds) do
+        if inside=="ars_nouveau:"..kind.."_essence" then
+          local ok=transfer(bridge.importItem,chamber,inside)
+          return ok and ("Ins ME geliefert: "..kind) or ("Entnahme aus der Kammer blockiert: "..kind)
+        end
+      end
+      if inside==gem and fs.exists(makingGem) then
+        if transfer(bridge.importItem,chamber,gem) then fs.delete(makingGem); return "Source Gem ins ME geliefert" end
+      end
+      return "Kammer verarbeitet "..inside
+    end
+    if fs.exists(makingGem) then fs.delete(makingGem) end
+    local held={current(pads[1]),current(pads[2]),remoteCatalyst}
+    local blocked={}
+    for _,kind in ipairs(kinds) do
+      local v,recipe=report.essences[kind],recipes[kind]
+      if v.stock==0 and v.raw<9 and not v.rawPattern then
+        local available=true
+        for i,item in ipairs(recipe) do
+          if held[i]~=item and (amounts[item] or 0)<1 then
+            available=false;blocked[#blocked+1]=item
+          end
+        end
+        if available then
+          if (amounts[gem] or 0)<1 then
+            local marker=assert(fs.open(makingGem,"w"));marker.write("lapis");marker.close()
+            if transfer(bridge.exportItem,chamber,lapis) then return "Source Gem aus Lapislazuli angesetzt" end
+            fs.delete(makingGem)
+            return "Source Gem und Lapislazuli fehlen"
+          end
+          for i,side in ipairs(pads) do
+            if held[i]~=recipe[i] then
+              if held[i] and (not isCatalyst(i,held[i]) or not transfer(bridge.importItem,side,held[i])) then
+                return "Fremdes oder gesperrtes Item auf Podest "..side
+              end
+              if not transfer(bridge.exportItem,side,recipe[i]) then return "Podest "..side.." wartet auf "..recipe[i] end
+            end
+          end
+          if remoteCatalyst~=recipe[3] then
+            for _,r in pairs(recipes) do transfer(bridge.importItem,"@up",r[3]) end
+            if not transfer(bridge.exportItem,"@up",recipe[3]) then return "Bruecken-Podest wartet auf "..recipe[3] end
+            remoteCatalyst=recipe[3]
+          end
+          if transfer(bridge.exportItem,chamber,gem) then return "Stelle "..kind.." Essence her ("..v.raw.."/9 im ME)" end
+          return "Source Gem konnte nicht in die Kammer gelegt werden"
+        end
+      end
+    end
+    return "Katalysatoren fehlen: "..table.concat(blocked,", ")
+  end
   local receipt
   local function journal()
     if not fs.exists(path) then return nil end
@@ -44,6 +135,13 @@ local function goldArsWorker()
       if not craftables[block] then missing[#missing+1]=kind end
     end
     report.stock = amounts[alloy] or 0
+    report.materials={}
+    for _,item in ipairs({gem,lapis,"ars_nouveau:arcane_pedestal","ars_nouveau:imbuement_chamber"}) do
+      report.materials[item]=amounts[item] or 0
+    end
+    for _,recipe in pairs(recipes) do
+      for _,item in ipairs(recipe) do report.materials[item]=amounts[item] or 0 end
+    end
     if marker then
       if report.stock >= 3 then return waitFor("received","ME-Bestand von 2 auf mindestens 3 gestiegen") end
       if receipt and receipt.isCraftingStarted() then report.accepted=true end
@@ -60,14 +158,14 @@ local function goldArsWorker()
     if report.stock~=2 then return waitFor("baseline","Test erwartet genau zwei vorhandene Legierungsbloecke") end
     if #missing>0 then return waitFor("patterns","Fehlende Blockmuster: "..table.concat(missing,", ")) end
     if not craftables[alloy] then return waitFor("patterns","Legierungsmuster fehlt") end
+    if not plan or not plan.goldturmArs or plan.options.paused or now()-planReceivedAt>=120 then
+      return waitFor("paused","Warte auf aktuellen Auftrag vom Campus")
+    end
     for _,kind in ipairs(kinds) do
       local v=report.essences[kind]
       if v.stock==0 and v.raw<9 and not v.rawPattern then
-        return waitFor("ingredients","Es fehlen Essenzen oder das Imbuement-Muster: "..kind)
+        return waitFor("ingredients",imbue(report,amounts))
       end
-    end
-    if not plan or not plan.goldturmArs or plan.options.paused or now()-planReceivedAt>=120 then
-      return waitFor("paused","Warte auf aktuellen Auftrag vom Campus")
     end
     local jars, err = request("GET","/api/goldturm/ars")
     if not jars or not jars.recent or jars.total~=90000 then
@@ -94,6 +192,6 @@ local function goldArsWorker()
   while true do
     local ok,err = pcall(inspect)
     if not ok then view.goldturmArs={stage="error",detail=tostring(err)} end
-    sleep(45)
+    sleep(view.goldturmArs.stage=="ingredients" and 15 or 45)
   end
 end

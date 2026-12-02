@@ -3,8 +3,10 @@ import { requireActor } from './auth.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.20';
+export const goldVersion = '1.4.21';
 export const essenceNames = ['air', 'earth', 'fire', 'water'];
+const fixtures = [[49,65,87,'imbuement_chamber'],[49,64,86,'arcane_pedestal'],
+  [50,64,87,'arcane_pedestal'],[48,65,87,'arcane_pedestal']];
 const positions = [
   [72,168,29], [73,168,29], [74,168,29],
   [69,168,31], [69,168,32], [69,168,33],
@@ -35,7 +37,9 @@ export function goldReport(value) {
   const num = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
   return {stage:String(value.stage || '').slice(0,40), detail:String(value.detail || '').slice(0,300),
     stock:num(value.stock), before:num(value.before), sourceAtOrder:num(value.sourceAtOrder),
-    accepted:value.accepted === true,
+    accepted:value.accepted === true, materials:Object.fromEntries(Object.entries(value.materials || {})
+      .filter(([name])=>/^(minecraft|ars_nouveau):[a-z_]{1,40}$/.test(name)).slice(0,24)
+      .map(([name,count])=>[name,num(count)])),
     essences:Object.fromEntries(essenceNames.map(k => [k,
       {pattern:value.essences?.[k]?.pattern === true, stock:num(value.essences?.[k]?.stock),
        raw:num(value.essences?.[k]?.raw), rawPattern:value.essences?.[k]?.rawPattern === true}]))};
@@ -47,7 +51,11 @@ export function registerGoldArs(app, campus) {
     requireActor(req,'read');
     const time = Date.now();
     if (!cached || time-sampled > 20000) {
-      cached = readGoldJars(Region.open(campus.config.worldSources.live,0,0),time);
+      const region = Region.open(campus.config.worldSources.live,0,0);
+      const local = region?.chunk(3,5);
+      const built = fixtures.map(([x,y,z,name])=>local?.block_entities?.some(
+        b=>b.x===x && b.y===y && b.z===z && b.id==='ars_nouveau:'+name) || false);
+      cached = {...readGoldJars(region,time), fixtures:built};
       sampled = time;
     }
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);

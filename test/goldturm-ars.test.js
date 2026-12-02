@@ -22,7 +22,7 @@ test('count all nine saved jars across the two tower chunks and refuse incomplet
 test('Goldturm extension is included in the validated download, without changing the regular feeder version', () => {
   const script=stationSource();
   assert.equal(/local VERSION = "([^"]+)"/.exec(script)[1], '1.4.19');
-  assert.match(script,/local VERSION = "1\.4\.20"/);
+  assert.match(script,/local VERSION = "1\.4\.21"/);
   assert.match(script,/local function goldArsWorker\(\)/);
   assert.doesNotMatch(script,/-- EMBED_GOLDTURM_ARS/);
 });
