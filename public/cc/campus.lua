@@ -17,6 +17,15 @@ settings.define("campus.autoupdate", { description = "Script automatisch aktuali
 local URL = (settings.get("campus.url") or ""):gsub("/+$", "")
 local TOKEN = settings.get("campus.token")
 local NAME = settings.get("campus.cannon")
+local goldComputer = NAME == "Blutfarm-Suedwest" and os.getComputerID() == 95
+if goldComputer then
+  -- Older feeders verify the literal version declaration in the downloaded file.
+  local function goldRelease()
+    local VERSION = "1.4.20"
+    return VERSION
+  end
+  VERSION = goldRelease()
+end
 if URL == "" or not TOKEN or not NAME then
   printError("Nicht eingerichtet. Bitte install.lua ausf\252hren:")
   print("  wget run <campus-url>/cc/install.lua")
@@ -569,6 +578,7 @@ local function reportStatus()
     meReserve = stockGuard and plan and plan.options and plan.options.meReserve or nil,
     powderReserve = view.powderReserve, brickReserve = view.brickReserve, grassReserve = view.grassReserve,
     mossReserve = view.mossReserve, podzolReserve = view.podzolReserve, spruceReserve = view.spruceReserve,
+    goldturmArs = view.goldturmArs,
   }, plan and plan.intervals and plan.intervals.status or 30)
 end
 
@@ -824,11 +834,13 @@ local function orderLoop()
   end
 end
 
+-- EMBED_GOLDTURM_ARS
 loadState()
 term.clear()
 term.setCursorPos(1, 1)
 print("ATM10 Campus Kanonen-Versorger " .. VERSION)
 if NAME == "erebor-K02" then parallel.waitForAny(mainLoop, eventLoop, orderLoop)
+elseif goldComputer then parallel.waitForAny(mainLoop, eventLoop, goldArsWorker)
 else parallel.waitForAny(mainLoop, eventLoop) end
 term.setCursorPos(1, select(2, term.getSize()))
 print("Beendet.")

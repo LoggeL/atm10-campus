@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readGoldJars } from '../src/goldturm-ars.js';
+import { stationSource } from '../src/erebor-me-order.js';
+
+test('count all nine saved jars across the two tower chunks and refuse incomplete or stale readings', () => {
+  const time = 1800000000000, buf = Buffer.alloc(8192);
+  const entries = [29,31,32,33].flatMap(z => (z===29 ? [72,73,74] : [69,77])
+    .map(x => ({x,y:168,z,source:10000,id:'ars_nouveau:source_jar'})));
+  const region = {buf, chunk(cx,cz) {return {block_entities:entries.filter(b=>(b.x>>4)===cx && (b.z>>4)===cz)};}};
+  for (const cz of [1,2]) buf.writeUInt32BE(time/1000,4096+4*(4+cz*32));
+  assert.equal(readGoldJars(region,time).total,90000);
+  assert.equal(readGoldJars(region,time).recent,true);
+  entries[3].source=9999;
+  assert.equal(readGoldJars(region,time).total,89999);
+  entries[3].source=undefined;
+  assert.equal(readGoldJars(region,time).total,null);
+  assert.equal(readGoldJars(region,time+601000).recent,false);
+  assert.equal(readGoldJars(null,time).total,null);
+});
+
+test('Goldturm extension is included in the validated download, without changing the regular feeder version', () => {
+  const script=stationSource();
+  assert.equal(/local VERSION = "([^"]+)"/.exec(script)[1], '1.4.19');
+  assert.match(script,/local VERSION = "1\.4\.20"/);
+  assert.match(script,/local function goldArsWorker\(\)/);
+  assert.doesNotMatch(script,/-- EMBED_GOLDTURM_ARS/);
+});

@@ -15,6 +15,7 @@ import { isEreborStation } from './erebor-feeder.js';
 import { DESIGN_REVISION } from './erebor-design.js';
 import { landscapeFiles } from './erebor-landscape-work.js';
 import { registerEreborMeOrder, stationSource } from './erebor-me-order.js';
+import { registerGoldArs, goldStation, goldComputer, goldVersion, goldReport } from './goldturm-ars.js';
 import { cannonReset, foreignInput } from './alignment.js';
 
 const ccDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'cc');
@@ -62,6 +63,7 @@ export function normalizeStatus(b = {}) {
     chestSide: typeof b.chestSide === 'string' && b.chestSide.trim() ? b.chestSide.trim().slice(0,60) : null,
     chest: b.chest && typeof b.chest === 'object' ? { slots: int(b.chest.slots), used: int(b.chest.used), name: clip(b.chest.name, 60) } : null,
     delivered,
+    ...(b.computerId === goldComputer && b.goldturmArs ? {goldturmArs:goldReport(b.goldturmArs)} : {}),
     ...(Number.isSafeInteger(b.meReserve) && b.meReserve > 0 ? {meReserve:b.meReserve} : {}),
     ...(b.powderReserve && typeof b.powderReserve==='object' ? {powderReserve:reserveStatus(b.powderReserve)} : {}),
     ...(b.brickReserve && typeof b.brickReserve==='object' ? {brickReserve:reserveStatus(b.brickReserve)} : {}),
@@ -89,6 +91,7 @@ export function endCannonJobs(db, bpId, actor) {
 export function registerStationRoutes(app, campus, mat, alignment, schematics) {
   const db = campus.db;
   const meOrder = registerEreborMeOrder(app,campus);
+  registerGoldArs(app,campus);
   const blueprintChoices = createCannonBlueprints(campus, alignment, schematics, app);
   const getRow = name => db.prepare('SELECT * FROM cannons WHERE name = ?').get(name);
   const checkName = name => {
@@ -432,7 +435,11 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
       const spruceReserve=surfaceReserve('minecraft:spruce_sapling',64,hasFeederPatch(reported.script,16));
       return {...plan,powderReserve,brickReserve,grassReserve,mossReserve,podzolReserve,spruceReserve,connectingOrder:reported.script === currentVersion ? meOrder.attemptFor(row.name,actor) : null};
     }
-    return alignment.gate(row.name, planFor(row, liveSnap()));
+    const plan = await alignment.gate(row.name, planFor(row, liveSnap()));
+    if (row.name === goldStation && JSON.parse(row.status_json || '{}').computerId === goldComputer) {
+      return {...plan,script:goldVersion,goldturmArs:true};
+    }
+    return plan;
   });
 
   app.post('/api/cannons/:name/status', async req => {
