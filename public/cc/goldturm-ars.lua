@@ -14,7 +14,7 @@ local function goldArsWorker()
     "allthemodium:allthemodium_block","allthemodium:unobtainium_block"}
   local blockOrders = {}
   local makingGem=path..".lapis"
-  local remoteCatalyst, lastProbe, fixturesReady
+  local remoteCatalyst, remoteKnownEmpty, lastProbe, fixturesReady
   local function current(name)
     local contents = assert(peripheral.call(name,"list"), "Inventar nicht lesbar: "..name)
     local slot = contents[1]
@@ -58,13 +58,14 @@ local function goldArsWorker()
   end
   local function remotePad(item)
     if item and remoteCatalyst==item then return true end
+    if not item and remoteKnownEmpty and not remoteCatalyst then return true end
     local reclaimed={}
     for _,r in pairs(recipes) do
       for i=2,3 do
         if not reclaimed[r[i]] then transfer(bridge.importItem,"@up",r[i]); reclaimed[r[i]]=true end
       end
     end
-    remoteCatalyst=nil
+    remoteCatalyst=nil; remoteKnownEmpty=not item
     if not item then return true end
     if not transfer(bridge.exportItem,"@up",item) then return false end
     remoteCatalyst=item; return true
@@ -109,7 +110,23 @@ local function goldArsWorker()
       fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
       return "Einzelauftrag ins ME geliefert: "..kind
     end
-    if not fs.exists(loaded) then
+    -- Ars compares the complete pedestal list. Lapis needs zero items and
+    -- the Source Gem needs exactly three, so stage these recipes separately.
+    if not inside or inside==lapis then
+      local first=current(pads[1])
+      if first==marker then
+        if peripheral.call("bottom","pullItems",pads[1],1,1)~=1 then return "Auftragsmarker wartet auf freien Fassplatz" end
+      elseif first and not clearPad(pads[1]) then return "Auftragspodest belegt" end
+      if not clearPad(pads[2]) or not remotePad(nil) then return "Podeste für Source Gem räumen" end
+      if not inside then
+        if fs.exists(loaded) then return "Auftragskammer nach Lapis-Einwurf leer; Inhalt prüfen" end
+        if not slots[lapis] then return "Lapis im Auftragsfass fehlt" end
+        if peripheral.call("bottom","pushItems","top",slots[lapis],1)~=1 then return "Kammer nimmt Lapis noch nicht an" end
+      end
+      if not fs.exists(loaded) then mark(loaded) end
+      return "Source Gem aus bestelltem Lapislazuli: "..kind
+    end
+    if inside==gem then
       local first=current(pads[1])
       if first~=marker then
         if first or not slots[marker] or peripheral.call("bottom","pushItems",pads[1],slots[marker],1)~=1 then
@@ -120,14 +137,10 @@ local function goldArsWorker()
         if not clearPad(pads[2]) or not transfer(bridge.exportItem,pads[2],recipe[1]) then return "Katalysator fehlt: "..recipe[1] end
       end
       if not remotePad(recipe[2]) then return "Katalysator fehlt: "..recipe[2] end
-      if not inside then
-        if not slots[lapis] or peripheral.call("bottom","pushItems","top",slots[lapis],1)~=1 then return "Lapis im Auftragsfass fehlt" end
-      elseif inside~=lapis and inside~=gem and inside~=raw then return "Kammer durch fremdes Item belegt" end
-      mark(loaded); return "Verarbeite bestellten "..kind.." Essence"
+      return "Stelle bestellte "..kind.." Essence aus Source Gem her"
     end
     if inside==raw then mark(finishing); return "Bestellte Essenz fertig: "..kind end
-    if inside~=gem and inside~=lapis then return "Bestellte Essenz: Kammerinhalt prüfen" end
-    return "Verarbeite "..inside.." für "..kind.." Essence"
+    return "Bestellte Essenz: Kammerinhalt prüfen"
   end
   local function imbue(report,amounts)
     if not lastProbe or now()-lastProbe>90 then
@@ -185,6 +198,7 @@ local function goldArsWorker()
         end
         if available then
           if (amounts[gem] or 0)<1 then
+            if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then return "Podeste für Source Gem räumen" end
             local marker=assert(fs.open(makingGem,"w"));marker.write("lapis");marker.close()
             if transfer(bridge.exportItem,chamber,lapis) then return "Source Gem aus Lapislazuli angesetzt" end
             fs.delete(makingGem)

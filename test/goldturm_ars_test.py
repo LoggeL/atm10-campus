@@ -29,8 +29,12 @@ class GoldturmTest(unittest.TestCase):
               if op=="list" then
                 if s=="bottom" then return barrel end
                 return pads[s] and {{name=pads[s]}} or {} end
+              if s=="bottom" and op=="pullItems" then
+                if not pads[dest] then return 0 end
+                barrel[#barrel+1]={name=pads[dest]}; pads[dest]=nil; return 1 end
               assert(s=="bottom" and op=="pushItems" and n==1)
               local it=barrel[slot]; if pads[dest] or not it then return 0 end
+              if dest=="top" and (pads.left or pads.right or pads["@up"]) then return 0 end
               pads[dest]=it.name; barrel[slot]=nil
               if it.name==lapis then used=used+1 end
               return 1 end}
@@ -61,8 +65,9 @@ class GoldturmTest(unittest.TestCase):
               storage[r[1]]=1; storage[r[2]]=1
               barrel[1]={name=lapis}; barrel[2]={name=m}
               assert(tick()=="essence_order")
-              assert(pads.left==m and pads.right==r[1] and pads["@up"]==r[2] and pads.top==lapis)
+              assert(not pads.left and not pads.right and not pads["@up"] and pads.top==lapis)
               pads.top=gem; assert(tick()=="essence_order")
+              assert(pads.left==m and pads.right==r[1] and pads["@up"]==r[2])
               pads.top="ars_nouveau:"..k.."_essence"; assert(tick()=="essence_order")
               assert(tick()=="essence_order")
               assert(not next(pads) and not next(barrel) and not next(fsdata))
@@ -76,7 +81,11 @@ class GoldturmTest(unittest.TestCase):
             storage[lapis]=1
             assert(tick()=="essence_order")
             assert(#barrel==2 and storage[lapis]==0 and storage["minecraft:gunpowder"]==1)
-            assert(tick()=="essence_order" and pads.top==lapis and not next(barrel))
+            -- The older release could already have moved its marker to a pad.
+            pads.left=barrel[1].name; barrel[1]=nil
+            fsdata["/.campus-goldturm-ars-v1.request"]="fire"
+            assert(tick()=="essence_order" and pads.top==lapis and not pads.left)
+            assert(next(barrel))
             return outputs end
         """)
         self.assertEqual(test(), 5)
