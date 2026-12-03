@@ -36,7 +36,8 @@ class GoldturmTest(unittest.TestCase):
               assert(s=="bottom" and op=="pushItems" and n==1)
               local it=barrel[slot]; if pads[dest] or not it then return 0 end
               if dest=="top" and (pads.left or pads.right or pads["@up"]) then return 0 end
-              pads[dest]=it.name; barrel[slot]=nil
+              pads[dest]=it.name
+              if (it.count or 1)>1 then it.count=it.count-1 else barrel[slot]=nil end
               if it.name==lapis then used=used+1 end
               return 1 end}
           moved=function(n) return n end
@@ -93,12 +94,22 @@ class GoldturmTest(unittest.TestCase):
             assert(tick()=="essence_order" and storage[gem]==1 and used==7 and outputs==7)
             assert(not next(fsdata) and barrel[1].name=="minecraft:kelp")
             barrel[1]=nil
+            -- Two lapis are reserved for marker pairs. The surplus one must
+            -- go to the standalone gem job even when markers remain queued.
+            plan.blueprint={id="46B_AE2_Turm_Y168_Parallele_Essenzen"}
+            barrel={{name=lapis,count=2},{name=lapis},{name="minecraft:gunpowder",count=2}}
+            tick(); pads.top=gem; tick(); tick()
+            assert(storage[gem]==2 and not pads.left and not pads.right and not pads["@up"])
+            tick(); pads.top=gem; tick()
+            assert(pads.left=="minecraft:gunpowder")
+            pads.top="ars_nouveau:fire_essence"; tick(); tick()
+            barrel={}; plan.blueprint=nil
             -- Reboot after supplying the marker but before supplying the lapis.
             fsdata["/.campus-goldturm-ars-v1.prepare"]="fire"
             barrel[1]={name="minecraft:gunpowder"}
             storage[lapis]=1
             assert(tick()=="essence_order")
-            assert(#barrel==2 and storage[lapis]==0 and storage["minecraft:gunpowder"]==2)
+            assert(#barrel==2 and storage[lapis]==0 and storage["minecraft:gunpowder"]==3)
             -- The older release could already have moved its marker to a pad.
             pads.left=barrel[1].name; barrel[1]=nil
             fsdata["/.campus-goldturm-ars-v1.request"]="fire"
@@ -106,7 +117,7 @@ class GoldturmTest(unittest.TestCase):
             assert(next(barrel))
             return outputs end
         """)
-        self.assertEqual(test(), 7)
+        self.assertEqual(test(), 9)
 
     def test_one_craft_after_all_checks(self):
         worker = (Path(__file__).resolve().parents[1] / "public/cc/goldturm-ars.lua").read_text()

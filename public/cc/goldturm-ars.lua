@@ -78,10 +78,13 @@ local function goldArsWorker()
     end
     local pads=localPads()
     if #pads~=2 or not peripheral.hasType("top","inventory") then return "Kammer oder Podeste fehlen" end
-    local slots={}
+    local slots, counts={}, {}
     local contents=peripheral.call("bottom","list")
     if type(contents)~="table" then return "Warte auf das geladene Auftragsfass" end
-    for slot,it in pairs(contents) do slots[it.name]=slot end
+    for slot,it in pairs(contents) do
+      slots[it.name]=slot
+      counts[it.name]=(counts[it.name] or 0)+(it.count or 1)
+    end
     local inside=current("top")
     local kind
     if fs.exists(preparing) then
@@ -95,8 +98,13 @@ local function goldArsWorker()
     if active then kind=readTicket()
     elseif not inside and not fs.exists(makingGem) and slots[lapis] then
       for _,k in ipairs(kinds) do if slots[recipes[k][3]] then kind=k; break end end
-      -- Process complete essence pairs first. Each remaining lapis from the
-      -- provider is one standalone gem order; persist its kind before moving it.
+      -- During the tower build the pedestals need standalone gems. Keep one
+      -- lapis per queued essence marker, even when inputs occupy several stacks.
+      if kind and plan.blueprint and plan.blueprint.id=="46B_AE2_Turm_Y168_Parallele_Essenzen" then
+        local reserved=0
+        for _,k in ipairs(kinds) do reserved=reserved+(counts[recipes[k][3]] or 0) end
+        if counts[lapis]>reserved then kind="source_gem" end
+      end
       kind=kind or "source_gem"
       if not clearPad(pads[1]) then return "Belegtes Auftragspodest prüfen" end
       if fs.exists(loaded) then fs.delete(loaded) end

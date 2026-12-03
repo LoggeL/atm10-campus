@@ -7,7 +7,7 @@ import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.28';
+export const goldVersion = '1.4.29';
 export const essenceNames = ['air', 'earth', 'fire', 'water'];
 const fixtures = [[49,65,87,'imbuement_chamber'],[49,64,86,'arcane_pedestal'],
   [50,64,87,'arcane_pedestal'],[48,65,87,'arcane_pedestal']];
