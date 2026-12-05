@@ -5,6 +5,32 @@ from lupa import LuaRuntime
 
 
 class GoldturmTest(unittest.TestCase):
+    def test_single_job_material_release(self):
+        source = (Path(__file__).resolve().parents[1] / "public/cc/campus.lua").read_text()
+        lua = LuaRuntime()
+        lua.execute("""
+            goldComputer=true; chestName="left"; planReceivedAt=1
+            state={}; view={shortages={}}; plan={goldBuildRelease=true,assignment=1796466484,
+              blueprint={id="46C_AE2_Turm_Sourcevorrat",version=1},alignment={enabled=true},options={autoCraft=true}}
+            now=function() return 1 end; alignmentReady=function() return true end
+            saveState=function() end; errText=function(e) return e end
+            peripheral={hasType=function(side,kind) return side=="left" and kind=="sophisticatedstorage:netherite_chest" end}
+            call=function(f,...) return f(...) end; meAmount=function() return 0 end
+            isCrafting=function() return false end; orders=0; deliveries=0
+            jar="ars_nouveau:source_jar"; link="ars_nouveau:volcanic_sourcelink"
+            bridge={getItems=function() return {{name=link,count=10},{name=jar,count=12}} end,
+              exportItem=function(side,item) assert(side=="left"); deliveries=deliveries+item.count; return item.count end,
+              getCraftableItems=function() return {{name=jar}} end,
+              craftItem=function(item) assert(item.name==jar and item.count==7); orders=orders+1; return {} end}
+        """ + source[source.index('local sourceJar ='):source.index('local function shortage(')] + """
+            assert(goldReleaseLimit(link)==1 and goldReleaseLimit(jar)==7)
+            assert(goldSupply(link,100,1)==1 and goldSupply(link,1,1)==0)
+            goldShortage({item=jar},9,nil,7); goldShortage({item=jar},9,nil,7); assert(orders==1)
+            assert(goldSupply(jar,100,7)==7 and goldSupply(jar,7,7)==0 and deliveries==8)
+            plan.assignment=1; assert(goldReleaseLimit(jar)==nil)
+            plan.assignment=1796466484; goldComputer=false; assert(goldReleaseLimit(link)==nil)
+        """)
+
     def test_barrel_orders_use_one_lapis_and_return_all_three_catalysts(self):
         worker = (Path(__file__).resolve().parents[1] / "public/cc/goldturm-ars.lua").read_text()
         test = LuaRuntime().execute("""

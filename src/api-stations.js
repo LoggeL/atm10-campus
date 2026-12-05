@@ -15,7 +15,7 @@ import { isEreborStation } from './erebor-feeder.js';
 import { DESIGN_REVISION } from './erebor-design.js';
 import { landscapeFiles } from './erebor-landscape-work.js';
 import { registerEreborMeOrder, stationSource } from './erebor-me-order.js';
-import { registerGoldArs, goldStation, goldComputer, goldVersion, goldReport } from './goldturm-ars.js';
+import { registerGoldArs, goldStation, goldComputer, goldVersion, goldReport, goldBuildRelease } from './goldturm-ars.js';
 import { cannonReset, foreignInput } from './alignment.js';
 
 const ccDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'cc');
@@ -437,7 +437,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     }
     const plan = await alignment.gate(row.name, planFor(row, liveSnap()));
     if (row.name === goldStation && JSON.parse(row.status_json || '{}').computerId === goldComputer) {
-      return {...plan,script:goldVersion,goldturmArs:true};
+      return {...plan,script:goldVersion,goldturmArs:true,goldBuildRelease:goldBuildRelease(plan)};
     }
     return plan;
   });

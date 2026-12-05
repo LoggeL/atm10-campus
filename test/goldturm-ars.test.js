@@ -1,8 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goldVersion, readGoldJars, readGoldApparatus, goldChunkTickets } from '../src/goldturm-ars.js';
+import { goldVersion, goldBuildRelease, readGoldJars, readGoldApparatus, goldChunkTickets } from '../src/goldturm-ars.js';
 import { hasFeederPatch, supportsAlignment } from '../src/feeder-version.js';
 import { stationSource } from '../src/erebor-me-order.js';
+
+test('46C release is limited to the confirmed running job and its original cannon', () => {
+  const binding={x:49,y:64,z:89,dimension:'minecraft:overworld'};
+  const alignment={enabled:true,state:'aligned',binding};
+  const blueprint={id:'46C_AE2_Turm_Sourcevorrat',version:1};
+  const plan={state:'feeding',assignment:1796466484,blueprint,alignment};
+  assert.equal(goldBuildRelease(plan),true);
+  for (const change of [{state:'done'},{assignment:1796466485},{blueprint:{...blueprint,version:2}},
+    {blueprint:{...blueprint,id:'another'}},{alignment:{...alignment,state:'mismatch'}},
+    {alignment:{...alignment,binding:{...binding,z:90}}},{alignment:{...alignment,binding:null}}])
+    assert.equal(goldBuildRelease({...plan,...change}),false);
+});
 
 test('count all nine saved jars across the two tower chunks and refuse incomplete or stale readings', () => {
   const time = 1800000000000, buf = Buffer.alloc(8192);

@@ -21,7 +21,7 @@ local goldComputer = NAME == "Blutfarm-Suedwest" and os.getComputerID() == 95
 if goldComputer then
   -- Older feeders verify the literal version declaration in the downloaded file.
   local function goldRelease()
-    local VERSION = "1.4.29"
+    local VERSION = "1.4.30"
     return VERSION
   end
   VERSION = goldRelease()
@@ -303,6 +303,68 @@ local function projectOrder(it, s, deficit)
 end
 
 local stoneOrderAt = -1e9
+local sourceJar = "ars_nouveau:source_jar"
+local goldReleaseLimits = {[sourceJar]=7,["ars_nouveau:volcanic_sourcelink"]=1}
+local function goldReleaseLimit(item)
+  if goldComputer and plan.goldBuildRelease == true and plan.assignment == 1796466484
+      and plan.blueprint and plan.blueprint.id == "46C_AE2_Turm_Sourcevorrat" and plan.blueprint.version == 1 then
+    return goldReleaseLimits[item]
+  end
+end
+
+-- Reserve the transfer locally before calling AP. A lost reply must never spend the quota twice.
+local function goldSupply(item, requested, limit)
+  if chestName ~= "left" or not peripheral.hasType(chestName, "sophisticatedstorage:netherite_chest")
+      or not plan.alignment.enabled or not alignmentReady(plan, planReceivedAt, now()) then
+    return 0, "46C: Kiste oder aktuelle Baufreigabe fehlt"
+  end
+  state.goldReleased = state.goldReleased or {}
+  local spent = state.goldReleased[item] or 0
+  local amount = math.min(requested, limit - spent)
+  if amount <= 0 then return 0 end
+  local inventory = call(bridge.getItems)
+  if type(inventory) ~= "table" then return 0, "46C: ME-Bestand nicht lesbar" end
+  local stock = 0
+  for _, entry in pairs(inventory) do
+    if entry.name == item then stock=stock+(tonumber(entry.count or entry.amount) or 0) end
+  end
+  amount = math.min(amount,stock)
+  if amount <= 0 then return 0 end
+  if not alignmentReady(plan,planReceivedAt,now()) then return 0, "46C: Baufreigabe abgelaufen" end
+  state.goldReleased[item] = spent + amount
+  saveState()
+  local ok, result, why = pcall(bridge.exportItem, chestName, {name=item,count=amount})
+  if not ok or type(result) ~= "number" or result < 0 or result > amount then
+    return 0, "46C: Transfer nicht bestaetigt, Menge gesperrt"
+  end
+  state.goldReleased[item] = spent + result
+  saveState()
+  return result, errText(why)
+end
+
+local function goldShortage(it, missing, err, limit)
+  local s = {item=it.item,missing=missing,inME=meAmount(it.item),error=err}
+  view.shortages[#view.shortages+1] = s
+  if it.item ~= sourceJar or err then return end
+  local patterns, why = call(bridge.getCraftableItems)
+  if type(patterns) ~= "table" then s.error=errText(why) or "ME-Muster nicht lesbar"; return end
+  s.craftable = false
+  for _, pattern in pairs(patterns) do
+    if pattern.name == sourceJar then s.craftable = true; break end
+  end
+  if not s.craftable then s.error="Kein Source-Jar-Muster im ME"; return end
+  local count=math.min(missing,limit-(state.goldReleased[sourceJar] or 0))-s.inME
+  if count<=0 or not plan.options.autoCraft or not alignmentReady(plan,planReceivedAt,now()) then return end
+  if state.goldJarRequested then s.error=state.goldJarMessage or "46C: ME-Auftrag angefordert"; return end
+  if isCrafting(sourceJar) then s.crafting=true; return end
+  state.goldJarRequested=true
+  saveState()
+  local task,problem=call(bridge.craftItem,{name=sourceJar,count=count})
+  s.crafting=task~=nil and task~=false
+  state.goldJarMessage=s.crafting and ("46C: "..count.." Source Jars angefordert") or (errText(problem) or "AE2-Auftrag nicht bestaetigt")
+  saveState()
+  s.error=state.goldJarMessage
+end
 local function shortage(it, missing, have, err, stock)
   local inME = err == "ME_RESERVE" and stock or meAmount(it.item)
   local s = { item = it.item, missing = missing, inME = inME, craftable = false, crafting = false }
@@ -422,7 +484,10 @@ local function feed()
       local room = roomInSlots + free * it.stack
       if want > room then want = room; view.full = true end
       if want > 0 then
-        local n, err, stock = export(it.item, want)
+        local limit=goldReleaseLimit(it.item)
+        local n, err, stock
+        if limit then n,err=goldSupply(it.item,want,limit)
+        else n,err,stock=export(it.item,want) end
         if it.item == "minecraft:stone" and plan.alignment and plan.alignment.probeMode == "shared" then
           -- Some bridges transfer only part of the requested stack batch.
           -- Each export rechecks the lease. Stop as soon as the bridge stalls.
@@ -438,7 +503,10 @@ local function feed()
           free = free - (math.ceil((have + n) / it.stack) - math.ceil(have / it.stack))
           dirty = true
         end
-        if n < want then shortage(it, want - n, have + n, err, stock) end
+        if n < want then
+          if limit then goldShortage(it,want-n,err,limit)
+          else shortage(it, want - n, have + n, err, stock) end
+        end
       end
     elseif allowed <= 0 and have == 0 and it.needed > 0 then
       view.shortages[#view.shortages + 1] = { item = it.item, missing = it.needed, inME = meAmount(it.item), error = "Liefergrenze erreicht (zieht jemand Items aus der Kiste?)" }

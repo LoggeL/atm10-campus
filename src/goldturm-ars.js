@@ -7,7 +7,16 @@ import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.29';
+export const goldVersion = '1.4.30';
+
+// One material release for the running 46C job. Reassigning the plan creates a new assignment.
+export function goldBuildRelease(plan) {
+  const b = plan.alignment?.binding;
+  return plan.assignment === 1796466484 && plan.blueprint?.id === '46C_AE2_Turm_Sourcevorrat'
+    && plan.blueprint.version === 1 && plan.state === 'feeding' && plan.alignment?.enabled === true
+    && plan.alignment.state === 'aligned' && b?.dimension === 'minecraft:overworld'
+    && b.x === 49 && b.y === 64 && b.z === 89;
+}
 export const essenceNames = ['air', 'earth', 'fire', 'water'];
 const fixtures = [[49,65,87,'imbuement_chamber'],[49,64,86,'arcane_pedestal'],
   [50,64,87,'arcane_pedestal'],[48,65,87,'arcane_pedestal']];
