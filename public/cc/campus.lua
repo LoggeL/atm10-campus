@@ -21,7 +21,7 @@ local goldComputer = NAME == "Blutfarm-Suedwest" and os.getComputerID() == 95
 if goldComputer then
   -- Older feeders verify the literal version declaration in the downloaded file.
   local function goldRelease()
-    local VERSION = "1.4.30"
+    local VERSION = "1.4.31"
     return VERSION
   end
   VERSION = goldRelease()
@@ -314,9 +314,13 @@ end
 
 -- Reserve the transfer locally before calling AP. A lost reply must never spend the quota twice.
 local function goldSupply(item, requested, limit)
-  if chestName ~= "left" or not peripheral.hasType(chestName, "sophisticatedstorage:netherite_chest")
-      or not plan.alignment.enabled or not alignmentReady(plan, planReceivedAt, now()) then
-    return 0, "46C: Kiste oder aktuelle Baufreigabe fehlt"
+  -- Sophisticated Storage shares a block-entity type between chest tiers.
+  if chestName ~= "left" or not chest or chest.size() ~= 132
+      or not (peripheral.hasType(chestName, "sophisticatedstorage:chest") or peripheral.hasType(chestName, "sophisticatedstorage:netherite_chest")) then
+    return 0, "46C: Kanonenkiste nicht erkannt ("..tostring(chestName)..", "..tostring(chestName and peripheral.getType(chestName))..")"
+  end
+  if not plan.alignment.enabled or not alignmentReady(plan, planReceivedAt, now()) then
+    return 0, "46C: aktuelle Baufreigabe fehlt"
   end
   state.goldReleased = state.goldReleased or {}
   local spent = state.goldReleased[item] or 0

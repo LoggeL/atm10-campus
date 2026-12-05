@@ -9,12 +9,12 @@ class GoldturmTest(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] / "public/cc/campus.lua").read_text()
         lua = LuaRuntime()
         lua.execute("""
-            goldComputer=true; chestName="left"; planReceivedAt=1
+            goldComputer=true; chestName="left"; chest={size=function()return 132 end}; planReceivedAt=1
             state={}; view={shortages={}}; plan={goldBuildRelease=true,assignment=1796466484,
               blueprint={id="46C_AE2_Turm_Sourcevorrat",version=1},alignment={enabled=true},options={autoCraft=true}}
             now=function() return 1 end; alignmentReady=function() return true end
             saveState=function() end; errText=function(e) return e end
-            peripheral={hasType=function(side,kind) return side=="left" and kind=="sophisticatedstorage:netherite_chest" end}
+            peripheral={hasType=function(side,kind) return side=="left" and kind=="sophisticatedstorage:chest" end}
             call=function(f,...) return f(...) end; meAmount=function() return 0 end
             isCrafting=function() return false end; orders=0; deliveries=0
             jar="ars_nouveau:source_jar"; link="ars_nouveau:volcanic_sourcelink"
