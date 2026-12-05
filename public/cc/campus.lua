@@ -21,7 +21,7 @@ local goldComputer = NAME == "Blutfarm-Suedwest" and os.getComputerID() == 95
 if goldComputer then
   -- Older feeders verify the literal version declaration in the downloaded file.
   local function goldRelease()
-    local VERSION = "1.4.31"
+    local VERSION = "1.4.32"
     return VERSION
   end
   VERSION = goldRelease()
@@ -304,6 +304,7 @@ end
 
 local stoneOrderAt = -1e9
 local sourceJar = "ars_nouveau:source_jar"
+local goldJarJob, goldJarRetryAt
 local goldReleaseLimits = {[sourceJar]=7,["ars_nouveau:volcanic_sourcelink"]=1}
 local function goldReleaseLimit(item)
   if goldComputer and plan.goldBuildRelease == true and plan.assignment == 1796466484
@@ -359,13 +360,27 @@ local function goldShortage(it, missing, err, limit)
   if not s.craftable then s.error="Kein Source-Jar-Muster im ME"; return end
   local count=math.min(missing,limit-(state.goldReleased[sourceJar] or 0))-s.inME
   if count<=0 or not plan.options.autoCraft or not alignmentReady(plan,planReceivedAt,now()) then return end
-  if state.goldJarRequested then s.error=state.goldJarMessage or "46C: ME-Auftrag angefordert"; return end
+  if goldJarJob and goldJarJob.isCraftingStarted then
+    if goldJarJob.isCraftingStarted() then
+      s.crafting=true
+      return
+    elseif goldJarJob.isCalculationNotSuccessful() or goldJarJob.hasErrorOccurred() or goldJarJob.isCanceled() then
+      state.goldJarMessage=tostring(goldJarJob.getDebugMessage() or "AE2 konnte die sieben Jars noch nicht einplanen")
+      goldJarJob=nil
+      state.goldJarRequested=nil
+      goldJarRetryAt=now()+60
+      saveState()
+    end
+  end
+  if state.goldJarRequested or (goldJarRetryAt and now()<goldJarRetryAt) then
+    s.error=state.goldJarMessage or "46C: ME berechnet den Auftrag"; return
+  end
   if isCrafting(sourceJar) then s.crafting=true; return end
   state.goldJarRequested=true
   saveState()
   local task,problem=call(bridge.craftItem,{name=sourceJar,count=count})
-  s.crafting=task~=nil and task~=false
-  state.goldJarMessage=s.crafting and ("46C: "..count.." Source Jars angefordert") or (errText(problem) or "AE2-Auftrag nicht bestaetigt")
+  goldJarJob=type(task)=="table" and task or nil
+  state.goldJarMessage=task and ("46C: "..count.." Source Jars angefordert") or (errText(problem) or "AE2-Auftrag nicht bestaetigt")
   saveState()
   s.error=state.goldJarMessage
 end

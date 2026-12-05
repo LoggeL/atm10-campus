@@ -282,7 +282,8 @@ local function goldArsWorker()
     report.stock = amounts[alloy] or 0
     report.materials={}
     for _,item in ipairs(reagents) do report.materials[item]=amounts[item] or 0 end
-    for _,item in ipairs({gem,lapis,"ars_nouveau:arcane_pedestal","ars_nouveau:imbuement_chamber"}) do
+    for _,item in ipairs({gem,lapis,"ars_nouveau:arcane_pedestal","ars_nouveau:imbuement_chamber",
+        "ae2:blank_pattern","ars_nouveau:archwood_slab","minecraft:glass","ars_nouveau:source_jar"}) do
       report.materials[item]=amounts[item] or 0
     end
     for _,recipe in pairs(recipes) do

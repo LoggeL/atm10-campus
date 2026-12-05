@@ -26,6 +26,11 @@ class GoldturmTest(unittest.TestCase):
             assert(goldReleaseLimit(link)==1 and goldReleaseLimit(jar)==7)
             assert(goldSupply(link,100,1)==1 and goldSupply(link,1,1)==0)
             goldShortage({item=jar},9,nil,7); goldShortage({item=jar},9,nil,7); assert(orders==1)
+            goldJarJob={isCraftingStarted=function() return false end,
+              isCalculationNotSuccessful=function() return true end, getDebugMessage=function() return "Glass fehlt" end}
+            goldShortage({item=jar},7,nil,7); assert(orders==1 and view.shortages[#view.shortages].error=="Glass fehlt")
+            now=function() return 70 end
+            goldShortage({item=jar},7,nil,7); assert(orders==2)
             assert(goldSupply(jar,100,7)==7 and goldSupply(jar,7,7)==0 and deliveries==8)
             plan.assignment=1; assert(goldReleaseLimit(jar)==nil)
             plan.assignment=1796466484; goldComputer=false; assert(goldReleaseLimit(link)==nil)
