@@ -91,7 +91,7 @@ local function goldArsWorker()
       local k=readTicket(preparing)
       local marker=recipes[k][3]
       if not slots[marker] and not transfer(bridge.exportItem,"bottom",marker) then return "Auftragszutat fehlt: "..marker end
-      if not slots[lapis] and not transfer(bridge.exportItem,"bottom",lapis) then return "Lapislazuli für den Essenzauftrag fehlt" end
+      if not slots[lapis] and not transfer(bridge.exportItem,"bottom",lapis) then return "Lapislazuli fuer den Essenzauftrag fehlt" end
       fs.delete(preparing)
       return "Auftrag im Fass bereit: "..k
     end
@@ -106,7 +106,7 @@ local function goldArsWorker()
         if counts[lapis]>reserved then kind="source_gem" end
       end
       kind=kind or "source_gem"
-      if not clearPad(pads[1]) then return "Belegtes Auftragspodest prüfen" end
+      if not clearPad(pads[1]) then return "Belegtes Auftragspodest pruefen" end
       if fs.exists(loaded) then fs.delete(loaded) end
       if fs.exists(finishing) then fs.delete(finishing) end
       mark(ticket,kind)
@@ -116,10 +116,10 @@ local function goldArsWorker()
     local raw=recipe and ("ars_nouveau:"..kind.."_essence") or gem
     if fs.exists(finishing) then
       if inside==raw then
-        if not transfer(bridge.importItem,"top",raw) then return "Rückgabe an AE2 wartet: "..kind end
-      elseif inside then return "Unerwartetes Item bei der Auftragsrückgabe" end
+        if not transfer(bridge.importItem,"top",raw) then return "Rueckgabe an AE2 wartet: "..kind end
+      elseif inside then return "Unerwartetes Item bei der Auftragsrueckgabe" end
       if current(pads[1]) and (current(pads[1])~=marker or not clearPad(pads[1])) then return "Auftragsmarker belegt" end
-      if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrückgabe wartet" end
+      if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrueckgabe wartet" end
       fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
       return "Einzelauftrag ins ME geliefert: "..kind
     end
@@ -130,9 +130,9 @@ local function goldArsWorker()
       if first and first==marker then
         if peripheral.call("bottom","pullItems",pads[1],1,1)~=1 then return "Auftragsmarker wartet auf freien Fassplatz" end
       elseif first and not clearPad(pads[1]) then return "Auftragspodest belegt" end
-      if not clearPad(pads[2]) or not remotePad(nil) then return "Podeste für Source Gem räumen" end
+      if not clearPad(pads[2]) or not remotePad(nil) then return "Podeste fuer Source Gem raeumen" end
       if not inside then
-        if fs.exists(loaded) then return "Auftragskammer nach Lapis-Einwurf leer; Inhalt prüfen" end
+        if fs.exists(loaded) then return "Auftragskammer nach Lapis-Einwurf leer; Inhalt pruefen" end
         if not slots[lapis] then return "Lapis im Auftragsfass fehlt" end
         if peripheral.call("bottom","pushItems","top",slots[lapis],1)~=1 then return "Kammer nimmt Lapis noch nicht an" end
       end
@@ -153,7 +153,7 @@ local function goldArsWorker()
       if not remotePad(recipe[2]) then return "Katalysator fehlt: "..recipe[2] end
       return "Stelle bestellte "..kind.." Essence aus Source Gem her"
     end
-    return "Bestellte Essenz: Kammerinhalt prüfen"
+    return "Bestellte Essenz: Kammerinhalt pruefen"
   end
   local function imbue(report,amounts)
     if not lastProbe or now()-lastProbe>90 then
@@ -189,7 +189,7 @@ local function goldArsWorker()
     if peripheral.getType("bottom")=="minecraft:barrel" then
       local contents=peripheral.call("bottom","list")
       if type(contents)~="table" then return "Warte auf das geladene Auftragsfass" end
-      if next(contents) then return "Warte auf vollständige Zutaten im Auftragsfass" end
+      if next(contents) then return "Warte auf vollstaendige Zutaten im Auftragsfass" end
       for _,kind in ipairs(kinds) do
         local v=report.essences[kind]
         if v.stock==0 and v.raw<9 then
@@ -213,7 +213,7 @@ local function goldArsWorker()
         end
         if available then
           if (amounts[gem] or 0)<1 then
-            if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then return "Podeste für Source Gem räumen" end
+            if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then return "Podeste fuer Source Gem raeumen" end
             local marker=assert(fs.open(makingGem,"w"));marker.write("lapis");marker.close()
             if transfer(bridge.exportItem,chamber,lapis) then return "Source Gem aus Lapislazuli angesetzt" end
             fs.delete(makingGem)

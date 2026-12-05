@@ -13,7 +13,8 @@ import urllib.request
 
 
 WORKER = "https://campus.logge.top/assets/goldturm-jar-pattern.js"
-SHA256 = "0adec585603b679755ca60e1f0b4614556fface9af5f2270ef03bd1aef367133"
+SHA256 = "946db3f59a16d858b69ffca20239b6fac6050a9d205e43ce206fbc4001ef57e9"
+PRIOR = "0adec585603b679755ca60e1f0b4614556fface9af5f2270ef03bd1aef367133"
 
 
 def docker(*args, timeout=15):
@@ -56,9 +57,10 @@ def install():
     result = config / "goldturm-jar-result.json"
     with (config / "goldturm-jar-install.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if target.is_symlink() or (target.exists() and target.read_bytes() != script):
+        current = hashlib.sha256(target.read_bytes()).hexdigest() if target.is_file() and not target.is_symlink() else None
+        if target.is_symlink() or (target.exists() and current not in (SHA256, PRIOR)):
             raise ValueError("Abweichende Datei am Ziel. Vorgang angehalten.")
-        if not target.exists():
+        if current != SHA256:
             publish(target, script)
         run = secrets.token_hex(16)
         publish(request, json.dumps({"run": run, "until": int(time.time()*1000) + 175000}).encode())
