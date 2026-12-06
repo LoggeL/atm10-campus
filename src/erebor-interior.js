@@ -64,7 +64,15 @@ const gateGeology=name=>isPublishedTerrain(name)&&(name.endsWith('_ore')||
 // Do not open waterlogged stairs, slabs or adjoining water cells to the printer.
 const gateMasonry=new Set(['minecraft:stone_bricks','create:polished_cut_tuff','chipped:smooth_stone_bricks',
  'rechiseled:gold_block_polished_connecting','rechiseled:blackstone_tiles_connecting','chipped:inlayed_glowstone']);
-export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false}){
+// The published tunnel cut and Dale's terrace foundations are allowed to work
+// through the natural materials their plans cross, at their published anchors.
+export function terrainWork(version,site,e){
+ if(version!==12||e.revision!==5||!Array.isArray(e.origin)||!/^K\d{2}$/.test(site)||
+    !(e.group==='E23'&&e.stage==='clear'||e.group==='E20'&&e.stage==='build'))return null;
+ const [x,y,z]=e.origin,phase=e.stage==='clear'?'AUSHUB':'BAU';
+ return e.name===`EREBOR_${e.group}_${phase}_${site}_X${x}_Y${y}_Z${z}_R5`?e.group:null;
+}
+export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null}){
  const rejected=reason=>details?reason:false;
  const plan=parseStructure(bytes,completed);
  if(plan.entities||plan.blockEntities||!['build','clear','surface'].includes(kind))return false;
@@ -104,10 +112,15 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    // fill-only printer may keep either soil when resuming an interrupted job.
    const dirtAndGrass=resumeSurface&&((pt.name==='minecraft:dirt'&&name==='minecraft:grass_block')||
     (pt.name==='minecraft:grass_block'&&name==='minecraft:dirt'));
-   if(!matches&&!dirtAndGrass&&!air(name))return rejected([x,y,z].join(' / ')+': '+name+' vorhanden, '+pt.name+' geplant');
+   const thinSnow=name==='minecraft:snow'&&state.Properties?.layers==='1'&&
+    ['minecraft:dirt','minecraft:grass_block','minecraft:snow_block'].includes(pt.name);
+   if(!matches&&!dirtAndGrass&&!thinSnow&&!air(name))return rejected([x,y,z].join(' / ')+': '+name+' vorhanden, '+pt.name+' geplant');
    if(sapling&&!grown&&!saplingSoil(planned.get(index(pt)-sx*sz)??at(x,y-1,z).Name))return rejected('Pflanzboden fehlt bei '+[x,y,z].join(' / '));
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
+    !(terrainWorkGroup==='E23'&&kind==='clear'&&name.endsWith('_ore')&&isPublishedTerrain(name))&&
+    !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&name==='minecraft:water'&&
+      (pt.name==='minecraft:stone_bricks'||pt.name==='chipped:smooth_stone_bricks'))&&
     !(gateFooting&&name==='minecraft:water'&&gateMasonry.has(pt.name))&&
     !(gateTerrain&&kind==='build'&&outdoor&&gateGeology(name))&&
     !(outdoor&&/^minecraft:(?:dirt|grass_block|gravel|sand|andesite|diorite|granite|tuff|deepslate)$/.test(name)))return rejected([x,y,z].join(' / ')+' · '+name);

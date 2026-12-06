@@ -1,5 +1,5 @@
 import {sectionScope} from './erebor-section-scope.js';
-import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,inRange,insideMassif} from './erebor-interior.js';
+import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,inRange,insideMassif,terrainWork} from './erebor-interior.js';
 import {landscapeQueue,readySurface,releasedSurface,oldTreeInput} from './erebor-landscape-work.js';
 import {mountainTop} from './project-stone.js';
 import {groupOf,slotsFor} from './erebor-groups.js';
@@ -152,7 +152,8 @@ export function registerEreborQueue(app,campus){
    const pkg=published(p,site,e);
    if(retained&&(!same(pkg.job.desired,retained.desired)||!same(pkg.job.size,retained.size)||pkg.job.phase!==retained.phase||
       pkg.job.blocks!==retained.blocks||!same(pkg.job.materials,retained.materials)))return null;
-   const check=await generate(p,{interiorCheck:{bytes:pkg.bytes,anchor:e.origin,kind:e.stage,outdoor:outdoors,gateTerrain:gateTerrainEligible(v,e),details:true}});
+   const check=await generate(p,{interiorCheck:{bytes:pkg.bytes,anchor:e.origin,kind:e.stage,outdoor:outdoors,
+    gateTerrain:gateTerrainEligible(v,e),terrainWorkGroup:terrainWork(v,site,e),details:true}});
    if(check!==true){
     const reason=typeof check==='string'?check:'NBT- oder Weltprüfung nicht bestanden';
     deferredInterior.set(e.name,{until:Date.now()+600000,reason});explain('Weltprüfung',e.name,reason);continue;
