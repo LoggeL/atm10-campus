@@ -7,7 +7,7 @@ import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.32';
+export const goldVersion = '1.4.33';
 
 // One material release for the running 46C job. Reassigning the plan creates a new assignment.
 export function goldBuildRelease(plan) {
@@ -85,7 +85,9 @@ export function goldReport(value) {
   const num = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
   return {stage:String(value.stage || '').slice(0,40), detail:String(value.detail || '').slice(0,300),
     stock:num(value.stock), before:num(value.before), sourceAtOrder:num(value.sourceAtOrder),
-    accepted:value.accepted === true, materials:Object.fromEntries(Object.entries(value.materials || {})
+    accepted:value.accepted === true,
+    abjuration:{stock:num(value.abjuration?.stock),delivered:value.abjuration?.delivered===true},
+    materials:Object.fromEntries(Object.entries(value.materials || {})
       .filter(([name])=>name==='ae2:blank_pattern'||/^(minecraft|ars_nouveau|allthemodium):[a-z_]{1,40}$/.test(name)).slice(0,24)
       .map(([name,count])=>[name,num(count)])),
     essences:Object.fromEntries(essenceNames.map(k => [k,
@@ -127,8 +129,16 @@ export function readGoldApparatus(region) {
 
 export function registerGoldArs(app, campus) {
   let cached, sampled = 0, tickets, ticketsAt=0;
+  const db=campus.db;
+  db.exec('CREATE TABLE IF NOT EXISTS gold_ars_abjuration (id INTEGER PRIMARY KEY CHECK (id=1), actor INTEGER NOT NULL, ordered TEXT NOT NULL)');
+  const order=()=>db.prepare('SELECT ordered FROM gold_ars_abjuration WHERE id=1').get();
+  app.post('/api/goldturm/ars/abjuration',async req=>{
+    const actor=requireActor(req,'admin');
+    db.prepare('INSERT OR IGNORE INTO gold_ars_abjuration VALUES(1,?,?)').run(actor.user.id,new Date().toISOString());
+    return order();
+  });
   app.get('/api/goldturm/ars', async (req, reply) => {
-    requireActor(req,'read');
+    const actor=requireActor(req,'read');
     const time = Date.now();
     if (!cached || time-sampled > 20000) {
       const region = Region.open(campus.config.worldSources.live,0,0);
@@ -148,6 +158,8 @@ export function registerGoldArs(app, campus) {
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);
     const status=JSON.parse(row?.status_json || '{}');
     return reply.header('Cache-Control','private, no-store').send({...cached, station:goldStation,
+      abjurationOrder:order()?.ordered??null,canOrder:actor.via==='session'&&actor.user.role==='admin',
       computer:status.computerId, reportedAt:status.at ?? null, test:status.goldturmArs ?? null});
   });
+  return ()=>Boolean(order());
 }

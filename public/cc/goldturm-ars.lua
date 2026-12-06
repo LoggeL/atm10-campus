@@ -7,7 +7,8 @@ local function goldArsWorker()
     air={"minecraft:feather","ars_nouveau:wilden_wing","minecraft:arrow"},
     earth={"minecraft:iron_ingot","minecraft:wheat_seeds","minecraft:dirt"},
     fire={"minecraft:flint_and_steel","minecraft:torch","minecraft:gunpowder"},
-    water={"minecraft:water_bucket","minecraft:snow_block","minecraft:kelp"}
+    water={"minecraft:water_bucket","minecraft:snow_block","minecraft:kelp"},
+    abjuration={"minecraft:milk_bucket","minecraft:sugar","minecraft:fermented_spider_eye"}
   }
   local gem, lapis = "ars_nouveau:source_gem", "minecraft:lapis_lazuli"
   local reagents = {"ars_nouveau:source_gem_block","allthemodium:piglich_heart_block",
@@ -35,6 +36,8 @@ local function goldArsWorker()
   local preparing=path..".prepare"
   local loaded=ticket..".loaded"
   local finishing=ticket..".return"
+  local abjurationReceipt=path..".abjuration-delivered"
+  local ingredientJobs={}
   local function mark(file,body)
     local f=assert(fs.open(file..".tmp","w")); f.write(body or "1"); f.close()
     fs.move(file..".tmp",file)
@@ -70,7 +73,7 @@ local function goldArsWorker()
     if not transfer(bridge.exportItem,"@up",item) then return false end
     remoteCatalyst=item; return true
   end
-  local function serveOrder()
+  local function serveOrder(amounts,craftables)
     local active=fs.exists(ticket)
     if peripheral.getType("bottom")~="minecraft:barrel" then
       if active then return "Auftragsfass am Goldturm fehlt" end
@@ -87,6 +90,18 @@ local function goldArsWorker()
     end
     local inside=current("top")
     local kind
+    if plan.goldAbjuration and amounts and not fs.exists(abjurationReceipt) and not active and
+        not fs.exists(preparing) and not fs.exists(makingGem) and not inside and not next(contents) then
+      for _,id in ipairs({lapis,table.unpack(recipes.abjuration)}) do
+        if (amounts[id] or 0)<1 then
+          if craftables[id] and not ingredientJobs[id] then
+            ingredientJobs[id]=bridge.craftItem({name=id,count=1})
+          end
+          return "Abjuration: "..(ingredientJobs[id] and "ME-Zutat angefordert: " or "Zutat fehlt: ")..id
+        end
+      end
+      mark(preparing,"abjuration")
+    end
     if fs.exists(preparing) then
       local k=readTicket(preparing)
       local marker=recipes[k][3]
@@ -98,6 +113,7 @@ local function goldArsWorker()
     if active then kind=readTicket()
     elseif not inside and not fs.exists(makingGem) and slots[lapis] then
       for _,k in ipairs(kinds) do if slots[recipes[k][3]] then kind=k; break end end
+      if not kind and slots[recipes.abjuration[3]] then kind="abjuration" end
       -- During the tower build the pedestals need standalone gems. Keep one
       -- lapis per queued essence marker, even when inputs occupy several stacks.
       if kind and plan.blueprint and plan.blueprint.id=="46B_AE2_Turm_Y168_Parallele_Essenzen" then
@@ -120,6 +136,7 @@ local function goldArsWorker()
       elseif inside then return "Unerwartetes Item bei der Auftragsrueckgabe" end
       if current(pads[1]) and (current(pads[1])~=marker or not clearPad(pads[1])) then return "Auftragsmarker belegt" end
       if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrueckgabe wartet" end
+      if kind=="abjuration" and plan.goldAbjuration and not fs.exists(abjurationReceipt) then mark(abjurationReceipt) end
       fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
       return "Einzelauftrag ins ME geliefert: "..kind
     end
@@ -280,6 +297,7 @@ local function goldArsWorker()
       if not craftables[block] then missing[#missing+1]=kind end
     end
     report.stock = amounts[alloy] or 0
+    report.abjuration={stock=amounts["ars_nouveau:abjuration_essence"] or 0,delivered=fs.exists(abjurationReceipt)}
     report.materials={}
     for _,item in ipairs(reagents) do report.materials[item]=amounts[item] or 0 end
     for _,item in ipairs({gem,lapis,"ars_nouveau:arcane_pedestal","ars_nouveau:imbuement_chamber",
@@ -290,7 +308,7 @@ local function goldArsWorker()
       for _,item in ipairs(recipe) do report.materials[item]=amounts[item] or 0 end
     end
     if plan and plan.goldturmArs and not plan.options.paused and now()-planReceivedAt<120 then
-      local status=serveOrder()
+      local status=serveOrder(amounts,craftables)
       if status then return waitFor("essence_order",status) end
     end
     if marker then

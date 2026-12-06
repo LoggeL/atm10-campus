@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abjuration Essence · Goldturm</title>
+<link rel="stylesheet" href="/assets/campus-tokens.css">
+<link rel="stylesheet" href="/assets/app.css">
+<main class="c-shell">
+  <h1>Abjuration Essence</h1>
+  <p>Der Goldturm stellt eine Essenz in der Imbuement Chamber her und legt sie ins ME.</p>
+  <button id="order" disabled>Eine Essenz herstellen</button>
+  <p id="result" role="status">Goldturm wird abgefragt …</p>
+  <a href="/atm-star">Zur ATM-Star-Checkliste</a>
+</main>
+<script type="module">
+const button=document.querySelector('#order'),result=document.querySelector('#result');
+const url='/api/goldturm/ars';
+async function refresh(){
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw Error('Bitte am Campus anmelden.');
+  const data=await response.json(),current=data.test?.abjuration;
+  button.disabled=!data.canOrder||Boolean(data.abjurationOrder);
+  result.textContent=current?.delivered?'Eine Essenz ins ME geliefert.':
+    data.abjurationOrder?'Auftrag erteilt. '+(data.test?.detail??'Der Stationscomputer übernimmt ihn.'):'Ein Auftrag ist verfügbar.';
+  if(current?.stock!=null)result.textContent+=' Im ME liegen '+current.stock+' Stück.';
+}
+function error(e){result.textContent=e.message;}
+button.onclick=async()=>{
+  button.disabled=true;
+  try{
+    const response=await fetch(url+'/abjuration',{method:'POST',headers:{'x-campus-csrf':'1'}});
+    if(!response.ok)throw Error('Campus hat die Bestellung abgelehnt ('+response.status+').');
+    await refresh();
+  }catch(e){error(e);}
+};
+refresh().catch(error);
+setInterval(()=>refresh().catch(error),10000);
+</script>
+</html>

@@ -111,6 +111,19 @@ class GoldturmTest(unittest.TestCase):
               assert(used==i and outputs==i)
             end
             assert(tick()=="baseline")
+            local abj="ars_nouveau:abjuration_essence"
+            local eye,milk,sugar="minecraft:fermented_spider_eye","minecraft:milk_bucket","minecraft:sugar"
+            plan.goldAbjuration=true
+            bridge.getItems=function() local list={} for id,n in pairs(storage) do
+              list[#list+1]={name=id,count=n} end return list end
+            storage[lapis]=1;storage[eye]=1;storage[milk]=1;storage[sugar]=1
+            tick();tick();assert(pads.top==lapis)
+            pads.top=gem;tick();assert(pads.left==eye and pads.right==milk and pads["@up"]==sugar)
+            pads.top=abj;tick();tick()
+            assert(storage[abj]==1 and not next(pads))
+            tick();assert(view.goldturmArs.abjuration.delivered and not next(barrel))
+            plan.goldAbjuration=nil;fsdata["/.campus-goldturm-ars-v1.abjuration-delivered"]=nil
+            used=used-1;outputs=outputs-1
             -- One gem and one essence share the barrel. Serve the pair first,
             -- finish the remaining lapis as a gem even if a new marker arrives.
             barrel[1]={name=lapis}; barrel[2]={name=lapis}

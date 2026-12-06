@@ -92,7 +92,7 @@ export function endCannonJobs(db, bpId, actor) {
 export function registerStationRoutes(app, campus, mat, alignment, schematics) {
   const db = campus.db;
   const meOrder = registerEreborMeOrder(app,campus);
-  registerGoldArs(app,campus);
+  const abjurationRequested=registerGoldArs(app,campus);
   const blueprintChoices = createCannonBlueprints(campus, alignment, schematics, app);
   const getRow = name => db.prepare('SELECT * FROM cannons WHERE name = ?').get(name);
   const checkName = name => {
@@ -438,7 +438,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     }
     const plan = await alignment.gate(row.name, planFor(row, liveSnap()));
     if (row.name === goldStation && JSON.parse(row.status_json || '{}').computerId === goldComputer) {
-      return {...plan,script:goldVersion,goldturmArs:true,goldBuildRelease:goldBuildRelease(plan)};
+      return {...plan,script:goldVersion,goldturmArs:true,goldAbjuration:abjurationRequested(),goldBuildRelease:goldBuildRelease(plan)};
     }
     return plan;
   });
