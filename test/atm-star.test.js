@@ -10,7 +10,7 @@ const counts = () => Object.fromEntries(atmStarStockRequest.rules.map(({ key }) 
 const group = (plan, id) => plan.groups.find(g => g.alternatives[0].id === id);
 
 test('atmStarStockRequest revision stays pinned for live CC station compatibility', () => {
-  assert.equal(atmStarStockRequest.revision, '0be7fca02c2e861d');
+  assert.equal(atmStarStockRequest.revision, 'cde9ddd1effb15a5');
   assert.equal(atmStarStockRequest.rules.length, 109);
 });
 
@@ -280,26 +280,42 @@ test('the Campus checklist requires a session, tracks stock history deltas/ETA, 
     const s1 = counts();
     s1['allthetweaks:atm_star'] = 2;
     s1['minecraft:nether_star'] = 10000;
+    s1['awakened-alloy-block'] = 32; // Two blocks per remaining star.
     saveAtmStarStock(app.campus.db, 'old', { revision: 'old', counts: s1 });
     saveAtmStarStock(app.campus.db, 'incomplete', { revision: atmStarStockRequest.revision, counts: {} });
     assert.equal(readAtmStarPlan(app.campus.db).stock, null);
 
+    // The old station correctly counted Nether Stars but classified the awakened blocks as plain.
+    const plainAlloy = 'allthemodium:unobtainium_vibranium_alloy_block';
+    const legacy = { ...s1, 'minecraft:nether_star': 0, 'awakened-alloy-block': 0, [plainAlloy]: 32 };
+    app.campus.db.prepare('INSERT INTO atm_star_stock_history (at, source, revision, counts_json) VALUES (?, ?, ?, ?)')
+      .run('2026-11-24T19:30:00.000Z', 'ME test', '0be7fca02c2e861d', JSON.stringify(legacy));
     // Save sample 1 at T0, identical sample 2 min later (deduplicated), sample 2 at T0+1h (+20,000 Nether Stars)
     saveAtmStarStock(app.campus.db, 'ME test', { revision: atmStarStockRequest.revision, counts: s1 }, { at: '2026-11-24T20:00:00.000Z' });
+    const first = readAtmStarPlan(app.campus.db).history;
+    assert.equal(first.deltas['minecraft:nether_star'], 10000);
+    assert.equal(first.deltas['awakened-alloy-block'], undefined);
+    assert.equal(first.deltas[plainAlloy], undefined);
     saveAtmStarStock(app.campus.db, 'ME test', { revision: atmStarStockRequest.revision, counts: s1 }, { at: '2026-11-24T20:02:00.000Z' });
-    assert.equal(app.campus.db.prepare('SELECT COUNT(*) AS n FROM atm_star_stock_history').get().n, 1);
+    assert.equal(app.campus.db.prepare('SELECT COUNT(*) AS n FROM atm_star_stock_history').get().n, 2);
 
     const s2 = { ...s1, 'minecraft:nether_star': 30000, 'allthemodium:piglich_heart_block': 5 };
     saveAtmStarStock(app.campus.db, 'ME test', { revision: atmStarStockRequest.revision, counts: s2 }, { at: '2026-11-24T21:00:00.000Z' });
-    assert.equal(app.campus.db.prepare('SELECT COUNT(*) AS n FROM atm_star_stock_history').get().n, 2);
+    // A station can still be sending cached rules from before the bridge name correction.
+    saveAtmStarStock(app.campus.db, 'old feeder report', { revision: '0be7fca02c2e861d', counts: s1 });
+    assert.equal(app.campus.db.prepare('SELECT COUNT(*) AS n FROM atm_star_stock_history').get().n, 3);
 
     const api = await app.inject({ url: '/api/atm-star', headers });
     assert.equal(api.statusCode, 200);
     assert.match(api.headers['cache-control'], /no-store/);
     const body = api.json();
     assert.equal(body.remainingStars, 16);
+    const alloy = body.groups.find(part => part.key === 'awakened-alloy-block');
+    assert.equal(alloy.inMe, 32);
+    assert.equal(alloy.missing, 0);
+    assert.ok(alloy.ingredients.every(ingredient => ingredient.needed === 0));
     assert.equal(body.stock.source, 'ME test');
-    assert.equal(body.history.sampleCount, 2);
+    assert.equal(body.history.sampleCount, 3);
     assert.equal(body.history.deltas['minecraft:nether_star'], 20000);
     assert.equal(body.history.deltas['allthemodium:piglich_heart_block'], 5);
     assert.equal(body.history.netherStarDelta, 20000);
@@ -307,7 +323,7 @@ test('the Campus checklist requires a session, tracks stock history deltas/ETA, 
     // Remaining 16 stars = 1,574,640 Nether Stars; 30,000 in ME -> 1,544,640 missing -> 77.2h at 20k/h
     assert.equal(body.history.netherStarEtaHours, 77.2);
     assert.equal(body.milestones['1'].netherStarSummary.etaHours, 3.4); // (98415 - 30000) / 20000 = 3.42 -> 3.4
-    assert.equal(body.history.points.length, 2);
+    assert.equal(body.history.points.length, 3);
   } finally {
     await app.close();
     app.campus.db.close();

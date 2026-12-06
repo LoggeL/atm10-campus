@@ -1,9 +1,39 @@
 """Execute the actual Lua safety helper and compile the entire feeder (lupa)."""
+import json
 from pathlib import Path
+import subprocess
 import unittest
 from lupa import LuaRuntime
 
 class FeederTests(unittest.TestCase):
+    def test_atm_star_stock_separates_awakened_and_plain_alloy(self):
+        root = Path(__file__).resolve().parents[1]
+        feeder = (root / 'public/cc/campus.lua').read_text()
+        matcher = feeder.split('-- atm-star-stock-start')[1].split('-- atm-star-stock-end')[0]
+        request = json.loads(subprocess.check_output([
+            'node', '--input-type=module', '-e',
+            "import { atmStarStockRequest } from './src/atm-star.js'; "
+            "console.log(JSON.stringify(atmStarStockRequest))",
+        ], cwd=root, text=True))
+        lua = LuaRuntime()
+        read_counts = lua.execute(matcher + '\nreturn readAtmStarCounts')
+        alloy = 'allthemodium:unobtainium_vibranium_alloy_block'
+        awakened = '[Awakened Unobtainium-Vibranium Alloy Block]'
+        plain = '[Unobtainium-Vibranium Alloy Block]'
+
+        def stack(name, count, level=None):
+            components = {} if level is None else {
+                'minecraft:enchantments': {'levels': {'minecraft:unbreaking': level}},
+            }
+            return {'name': alloy, 'displayName': name, 'count': count, 'components': components}
+
+        items = [stack(awakened, 34, 1), stack(plain, 5), stack(plain, 2, 1),
+                 stack(awakened, 3, 2), stack(awakened, 1)]
+        counts = read_counts(lua.table_from(request, recursive=True),
+                             lua.table_from(items, recursive=True)).counts
+        self.assertEqual(counts['awakened-alloy-block'], 34)
+        self.assertEqual(counts[alloy], 7)
+
     def test_project_order_refills_birch_reserve_once_and_counts_chest_stock(self):
         code=(Path(__file__).resolve().parents[1]/'public/cc/campus.lua').read_text()
         helper=code[code.index("local projectJobs"):code.index("local function feed()")]

@@ -5,6 +5,8 @@ const use = (id, label, count = 1, filter) => amount(count, item(id, label, filt
 const part = (id, label, count, ingredients, filter) => ({ ...use(id, label, count, filter), ingredients });
 const blood = (id, amount) => ({ 'cyclopscore:fluid_content': { id, amount } });
 const awakenedName = 'Awakened Unobtainium-Vibranium Alloy Block';
+// Advanced Peripherals uses ItemStack.getDisplayName(), which wraps the name in square brackets.
+const awakenedBridgeName = `[${awakenedName}]`;
 
 export const ATM_STAR_GOAL = 18;
 export const atmStar = item('allthetweaks:atm_star', 'ATM Star');
@@ -32,13 +34,13 @@ export const atmStarParts = [
     use('ars_nouveau:source_gem_block', 'Source Gem Block'),
   ]),
   part('allthemodium:unobtainium_vibranium_alloy_block', awakenedName, 2, [
-    use('allthemodium:unobtainium_vibranium_alloy_block', 'Unobtainium-Vibranium Alloy Block', 1, { excludedName: awakenedName }),
+    use('allthemodium:unobtainium_vibranium_alloy_block', 'Unobtainium-Vibranium Alloy Block', 1, { excludedName: awakenedBridgeName }),
     use('mysticalagriculture:awakened_supremium_essence', 'Awakened Supremium Essence', 4),
     use('minecraft:enchanted_book', 'Verzaubertes Buch (Unbreaking I)', 4, {
       key: 'unbreaking-book', components: { 'minecraft:stored_enchantments': { levels: { 'minecraft:unbreaking': 1 } } },
     }),
     use('mysticalagriculture:awakened_supremium_gemstone', 'Awakened Supremium Gemstone', 4),
-  ], { key: 'awakened-alloy-block', displayName: awakenedName, components: { 'minecraft:enchantments': { levels: { 'minecraft:unbreaking': 1 } } } }),
+  ], { key: 'awakened-alloy-block', displayName: awakenedBridgeName, components: { 'minecraft:enchantments': { levels: { 'minecraft:unbreaking': 1 } } } }),
   part('allthetweaks:oblivion_shard', 'Oblivion Shard', 1, [
     use('forbidden_arcanus:eternal_stella', 'Eternal Stella'),
     use('evilcraft:mace_of_destruction', 'Mace of Destruction (4.000 mB Blood)', 1, { components: blood('evilcraft:blood', 4000) }),

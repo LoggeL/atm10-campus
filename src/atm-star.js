@@ -17,6 +17,8 @@ import iconAtlas from './atm-star-icons.json' with { type: 'json' };
 
 const revision = createHash('sha256').update(JSON.stringify(atmStarStockRules)).digest('hex').slice(0, 16);
 export const atmStarStockRequest = { revision, rules: atmStarStockRules };
+// These two rule sets differ only in how they classify the two alloy variants.
+const previousAlloyRevision = revision === 'cde9ddd1effb15a5' ? '0be7fca02c2e861d' : null;
 
 const iconIndex = new Map(iconAtlas.keys.map((key, index) => [key, index]));
 const rulesByKey = new Map(atmStarStockRules.map(rule => [rule.key, rule]));
@@ -246,6 +248,7 @@ function buildHistorySummary(stock, historyRows, missingNetherStarsForGoal) {
   const prevRow = normalized[normalized.length - 2];
   const deltas = {};
   for (const { key } of atmStarStockRules) {
+    if (prevRow.counts[key] === null || latestRow.counts[key] === null) continue;
     const diff = (latestRow.counts[key] ?? 0) - (prevRow.counts[key] ?? 0);
     if (diff !== 0) deltas[key] = diff;
   }
@@ -840,12 +843,15 @@ export function readAtmStarPlan(db) {
   const stock = row ? { at: row.at, source: row.source, counts: JSON.parse(row.counts_json) } : null;
   if (!stock) return buildAtmStarPlan(null, []);
   const historyRows = db.prepare(
-    'SELECT at, source, counts_json FROM atm_star_stock_history WHERE revision=? ORDER BY id DESC LIMIT ?',
-  ).all(revision, HISTORY_READ_LIMIT).reverse().map(r => ({
-    at: r.at,
-    source: r.source,
-    counts: JSON.parse(r.counts_json),
-  }));
+    'SELECT at, revision, counts_json FROM atm_star_stock_history WHERE revision IN (?, ?) ORDER BY id DESC LIMIT ?',
+  ).all(revision, previousAlloyRevision, HISTORY_READ_LIMIT).reverse().map(r => {
+    const counts = JSON.parse(r.counts_json);
+    if (r.revision === previousAlloyRevision) {
+      counts['awakened-alloy-block'] = null;
+      counts['allthemodium:unobtainium_vibranium_alloy_block'] = null;
+    }
+    return { at: r.at, counts };
+  });
   return buildAtmStarPlan(stock, historyRows);
 }
 
