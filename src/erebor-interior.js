@@ -64,7 +64,7 @@ const gateGeology=name=>isPublishedTerrain(name)&&(name.endsWith('_ore')||
 // Do not open waterlogged stairs, slabs or adjoining water cells to the printer.
 const gateMasonry=new Set(['minecraft:stone_bricks','create:polished_cut_tuff','chipped:smooth_stone_bricks',
  'rechiseled:gold_block_polished_connecting','rechiseled:blackstone_tiles_connecting','chipped:inlayed_glowstone']);
-// The published tunnel cut and Dale's terrace foundations are allowed to work
+// The published Celduin river cut and Dale's terrace foundations can work
 // through the natural materials their plans cross, at their published anchors.
 export function terrainWork(version,site,e){
  if(version!==12||e.revision!==5||!Array.isArray(e.origin)||!/^K\d{2}$/.test(site)||
@@ -101,7 +101,13 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
   const x=pt.x+anchor[0],y=pt.y+anchor[1],z=pt.z+anchor[2],cx=x>>4,cz=z>>4,key=cx+','+cz;
   if(minimumSave&&stamps.get(key)<minimumSave)return false;
   const at=readers.get(key),state=at(x,y,z),name=state.Name;
-  if(tech.some(b=>Math.abs(b.x-x)<=4&&Math.abs(b.y-y)<=4&&Math.abs(b.z-z)<=4))return rejected('Geschützte Block-Entity bei Ziel '+[x,y,z].join(' / '));
+  const protectedEntity=tech.find(b=>{
+   // Architecture export treats a naturally occurring Aura Bloom as flora.
+   // Keep the plant and its support; all other block entities keep their buffer.
+   if(b.id==='naturesaura:aura_bloom')return b.x===x&&b.z===z&&(b.y===y||b.y===y+1);
+   return Math.abs(b.x-x)<=4&&Math.abs(b.y-y)<=4&&Math.abs(b.z-z)<=4;
+  });
+  if(protectedEntity)return rejected('Geschützte Block-Entity bei Ziel '+[x,y,z].join(' / ')+(protectedEntity.id?' · '+protectedEntity.id:''));
   const sapling=kind==='surface'&&/^minecraft:(?:oak|spruce|birch)_sapling$/.test(pt.name);
   const grown=sapling&&name===pt.name.replace('_sapling','_log');
   const matches=kind==='clear'?air(name):name===pt.name||grown;
@@ -119,7 +125,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
     !(terrainWorkGroup==='E23'&&kind==='clear'&&name.endsWith('_ore')&&isPublishedTerrain(name))&&
-    !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&name==='minecraft:water'&&
+    !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&(name==='minecraft:water'||gateGeology(name))&&
       (pt.name==='minecraft:stone_bricks'||pt.name==='chipped:smooth_stone_bricks'))&&
     !(gateFooting&&name==='minecraft:water'&&gateMasonry.has(pt.name))&&
     !(gateTerrain&&kind==='build'&&outdoor&&gateGeology(name))&&

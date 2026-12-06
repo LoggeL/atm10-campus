@@ -26,6 +26,8 @@ test('interior world proof rejects unknown terrain and protects a machine just a
  const {bytes}=tileNBT([{}, {name:'minecraft:gold_block'}],cells,'surface'),args={bytes,kind:'build',anchor:[0,0,0]};
  assert.equal(interiorWorldCheck('.',args),true);
  be=[{x:-1,y:0,z:0}];assert.equal(interiorWorldCheck('.',args),false);
+ be=[{x:-1,y:0,z:0,id:'naturesaura:aura_bloom'}];assert.equal(interiorWorldCheck('.',args),true);
+ for(const y of [0,1]){be=[{x:0,y,z:0,id:'naturesaura:aura_bloom'}];assert.equal(interiorWorldCheck('.',args),false);}
  be=[];block='ae2:controller';assert.equal(interiorWorldCheck('.',args),false);
  absent=true;assert.equal(interiorWorldCheck('.',args),false);
 });
@@ -68,6 +70,8 @@ test('published tunnel cuts and terrace foundations allow only the matching terr
  const base={anchor:[0,0,0],kind:'build',outdoor:true,terrainWorkGroup:'E20',bytes:build('minecraft:stone_bricks')};
  assert.equal(interiorWorldCheck('.',base),true);
  assert.equal(interiorWorldCheck('.',{...base,terrainWorkGroup:null}),false);
+ assert.equal(interiorWorldCheck('.',{...base,bytes:build('minecraft:stone_brick_stairs')}),false);
+ state={Name:'minecraft:ice'};assert.equal(interiorWorldCheck('.',base),true);
  assert.equal(interiorWorldCheck('.',{...base,bytes:build('minecraft:stone_brick_stairs')}),false);
  protectedBlocks=[{x:1,y:0,z:0}];assert.equal(interiorWorldCheck('.',base),false);
  protectedBlocks=[];state={Name:'ae2:controller'};assert.equal(interiorWorldCheck('.',base),false);
