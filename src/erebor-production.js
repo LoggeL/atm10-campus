@@ -25,9 +25,42 @@ export function productionStore(db) {
   const priorities = db.prepare('SELECT name FROM erebor_priority WHERE version=? AND site=? ORDER BY id DESC');
   const cache = new Map();
   let architectureIndex;
+  let archStampStmt = null;
+  let stoneStampStmt = null;
+  function archStamp(version) {
+    if (!archStampStmt) {
+      try {
+        archStampStmt = db.prepare("SELECT count(*) AS n, coalesce(max(saved_at),'') AS latest, coalesce(max(sha256),'') AS sha FROM project_architecture_packages WHERE project_id='erebor' AND base_version=? AND revision=?");
+      } catch {
+        try {
+          archStampStmt = db.prepare("SELECT count(*) AS n, coalesce(sum(length(report_json)),0) AS latest, coalesce(max(package_id),'') AS sha FROM project_architecture_packages WHERE project_id='erebor' AND base_version=? AND revision=?");
+        } catch {
+          return `${version}:0::`;
+        }
+      }
+    }
+    const s = archStampStmt.get(version, DESIGN_REVISION);
+    return `${version}:${s.n}:${s.latest}:${s.sha}`;
+  }
+  function stoneStamp(site) {
+    if (!stoneStampStmt) {
+      try {
+        stoneStampStmt = db.prepare("SELECT count(*) AS n, coalesce(max(saved_at),'') AS latest FROM project_stone_packages WHERE project_id='erebor' AND cannon=?");
+      } catch {
+        try {
+          stoneStampStmt = db.prepare("SELECT count(*) AS n, coalesce(sum(length(report_json)),0) AS latest FROM project_stone_packages WHERE project_id='erebor' AND cannon=?");
+        } catch {
+          return '0:';
+        }
+      }
+    }
+    const st = stoneStampStmt.get(site);
+    return `${st.n}:${st.latest}`;
+  }
 
   function architectureBySite(version){
-    if(architectureIndex?.version===version && Date.now()-architectureIndex.at<10000)return architectureIndex;
+    const stamp=archStamp(version);
+    if(architectureIndex?.stamp===stamp)return architectureIndex;
     const bySite=new Map();
     const rows=db.prepare("SELECT package_id,report_json FROM project_architecture_packages WHERE project_id='erebor' AND base_version=? AND revision=? ORDER BY package_id");
     const retired=new Set();
@@ -41,15 +74,16 @@ export function productionStore(db) {
     }
     if(retired.size)for(const [site,files] of bySite)bySite.set(site,files.filter(f=>!retired.has(f.name)));
     for(const files of bySite.values())files.sort((a,b)=>phaseOrder[a.stage]-phaseOrder[b.stage] || a.y-b.y || a.name.localeCompare(b.name));
-    architectureIndex={version,at:Date.now(),bySite};
+    architectureIndex={version,stamp,at:Date.now(),bySite};
     return architectureIndex;
   }
 
-  // Packages are immutable. A new publication can add another package at any time.
+  // Packages are immutable. Re-query only when the architecture or stone table stamp actually changes.
   function catalog(project,site) {
     const version=project.current_version, key=version+':'+site, previous=cache.get(key);
     const architecture=architectureBySite(version);
-    if(previous && previous.at===architecture.at) return filterR010Catalog(db,previous.files);
+    const sStamp=stoneStamp(site);
+    if(previous && previous.stamp===architecture.stamp && previous.stoneStamp===sStamp) return filterR010Catalog(db,previous.files);
     const rows=db.prepare("SELECT version,part,report_json FROM project_stone_packages WHERE project_id='erebor' AND version=? AND cannon=? ORDER BY part");
     const packages=rows.all(version,site);
     const configuration=JSON.parse(project.plan_json), base=configuration.stoneStart?.preparedBaseVersion;
@@ -68,7 +102,7 @@ export function productionStore(db) {
       }
     }
     files.push(...(architecture.bySite.get(site)??[]));
-    cache.set(key,{at:architecture.at,files});
+    cache.set(key,{stamp:architecture.stamp,stoneStamp:sStamp,at:architecture.at,files});
     return filterR010Catalog(db,files);
   }
 

@@ -155,7 +155,7 @@ export function ereborFeeder(db,request,version,liveReport,savedMissingItems){
   const base={...opts,cannon:row.name,assignment,intervals:{...opts.intervals,plan:5},done:false,items:[],blueprint:null,totals:{start:0,needed:0,kinds:0}};
   // The CC computer resets its per-job delivery limit when the assignment changes.
   // A failed probe must not reset that limit while the same group is building.
-  const held=message=>({...base,assignment:views.get(row.name)?.plan.assignment??reported.assignment??assignment,state:'alignment',message,alignment:{enabled:true,state:'blocked',leaseSeconds:10},options:{...base.options,paused:true,returnLeftovers:false,gunpowder:0,autoCraft:false}});
+  const held=message=>({...base,intervals:{...opts.intervals,plan:20},assignment:views.get(row.name)?.plan.assignment??reported.assignment??assignment,state:'alignment',message,alignment:{enabled:true,state:'blocked',leaseSeconds:10},options:{...base.options,paused:true,returnLeftovers:false,gunpowder:0,autoCraft:false}});
   if(!Number.isInteger(reported.computerId)||!reported.chestSide||!(Math.abs(Date.now()-Date.parse(reported.at))<180000))return held('Wartet auf aktuelle Computer-ID und Kistenseite.');
   try{
    const live=await liveReport(version);
@@ -252,7 +252,8 @@ export function ereborFeeder(db,request,version,liveReport,savedMissingItems){
      const s=live.stations?.[site+(slot==='A'?'':slot)];
      return s?.ready&&(result.confirmed?.[slot]?.file&&s.upload===result.confirmed[slot].file||s.empty&&s.state==='STOPPED');
     });
-    return {...base,assignment,state:base.options.paused?'paused':'feeding',options:{...base.options,projectSupply:projectCraft,rebalance,autoCraft:base.options.autoCraft||projectCraft,returnLeftovers:false},
+    const activeFeeding=!base.options.paused&&items.length>0;
+    return {...base,intervals:{...opts.intervals,plan:activeFeeding?5:20},assignment,state:base.options.paused?'paused':'feeding',options:{...base.options,projectSupply:projectCraft,rebalance,autoCraft:base.options.autoCraft||projectCraft,returnLeftovers:false},
      alignment:{enabled:true,state:'aligned',leaseSeconds:10,probeMode:'shared'},blueprint:{id:first.desired.blueprint,
      name:site+' · '+entries.map(([slot])=>slot).join(' + '),origin:first.desired.anchor,size:first.size,version},items,
      totals:{start:total,needed:total,kinds:items.length}};
@@ -276,7 +277,8 @@ export function ereborFeeder(db,request,version,liveReport,savedMissingItems){
    const amounts=new Map(),materials=j.phase==='stone'?{'minecraft:stone':j.blocks}:j.phase==='build'?j.materials:{};
    for(const [block,n] of Object.entries(materials||{}))if(deliverBlock(j,site+'A',block))for(const [item,each] of itemsFor(block))if(!item.endsWith('_bucket')&&n>0)amounts.set(item,(amounts.get(item)||0)+each*n);
    const items=[...amounts].map(([item,needed])=>({item,needed,stack:stackSize(item)})),total=items.reduce((s,i)=>s+i.needed,0);
-   return {...base,state:base.options.paused?'paused':'feeding',alignment:{enabled:true,state:'aligned',leaseSeconds:10,probeAttempts:attempt,probeMode:confirmation?'compact':'full'},blueprint:{id:j.desired.blueprint,name:j.desired.blueprint,version,origin:j.desired.anchor,size:j.size},items,totals:{start:total,needed:total,kinds:items.length}};
+   const activeFeeding=!base.options.paused&&items.length>0;
+   return {...base,intervals:{...opts.intervals,plan:activeFeeding?5:20},state:base.options.paused?'paused':'feeding',alignment:{enabled:true,state:'aligned',leaseSeconds:10,probeAttempts:attempt,probeMode:confirmation?'compact':'full'},blueprint:{id:j.desired.blueprint,name:j.desired.blueprint,version,origin:j.desired.anchor,size:j.size},items,totals:{start:total,needed:total,kinds:items.length}};
   }catch(e){return held(e.message);}
  };
  const feeder=async(row,opts)=>{
@@ -289,6 +291,6 @@ export function ereborFeeder(db,request,version,liveReport,savedMissingItems){
  // Cached samples serve only the read-only dashboard and background monitoring.
  // A material lease or an explicit plan change always takes a new live sample.
  feeder.sample=site=>{const o=samples.get(site);return o&&Math.abs(Date.now()/1000-o.at)<5?o:null;};
- feeder.view=name=>{const v=views.get(name);return v&&Date.now()-v.at<15000?v.plan:null;};
+ feeder.view=name=>{const v=views.get(name);const ttl=Math.max(15000,((v?.plan?.intervals?.plan??5)+10)*1000);return v&&Date.now()-v.at<ttl?v.plan:null;};
  return feeder;
 }

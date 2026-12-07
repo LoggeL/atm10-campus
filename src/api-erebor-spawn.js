@@ -4,8 +4,9 @@ import {requireActor,HttpError} from './auth.js';
 import {tx,logActivity} from './db.js';
 import {storedZipEntry} from './zip.js';
 import {DESIGN_REVISION} from './erebor-design.js';
+import {sendCachedJson} from './http-cache.js';
 
-export function registerSpawnPlans(app,{db,config}){
+export function registerSpawnPlans(app,{db,config,hub}){
  const path='/api/projects/erebor/mobschutz';
  db.exec('CREATE TABLE IF NOT EXISTS erebor_spawn_plans(v INTEGER PRIMARY KEY,r INTEGER NOT NULL,version INTEGER NOT NULL,summary TEXT NOT NULL,zip BLOB NOT NULL)');
  const row=v=>db.prepare('SELECT version,summary FROM erebor_spawn_plans WHERE v=?').get(v);
@@ -13,7 +14,7 @@ export function registerSpawnPlans(app,{db,config}){
  let pending=null;
  app.get(path,async(req,reply)=>{
   requireActor(req,'read');const p=project(),r=p&&row(p.v);
-  return reply.header('Cache-Control','private, no-store').send(r?JSON.parse(r.summary):{published:false});
+  return sendCachedJson(req,reply,r?JSON.parse(r.summary):{published:false});
  });
  app.get(path+'/:file',async(req,reply)=>{
   requireActor(req,'read');const {file}=req.params,p=project();
@@ -62,6 +63,6 @@ export function registerSpawnPlans(app,{db,config}){
    db.prepare('INSERT OR REPLACE INTO erebor_spawn_plans VALUES(?,?,?,?,?)').run(p.v,r,version+1,JSON.stringify(result),pending.zip);
    logActivity(db,actor,'project.spawn.publish','erebor',{version:version+1,projectVersion:p.v,sha256:result.sha256});
   });
-  pending=null;return result;
+  pending=null;hub?.bump('erebor.catalog');return result;
  });
 }

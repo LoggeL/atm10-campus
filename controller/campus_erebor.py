@@ -7,6 +7,24 @@ import struct
 from pathlib import Path
 
 
+_json_cache = {}
+
+
+def _load_json(path, max_bytes=None):
+    st = path.stat()
+    if max_bytes is not None and st.st_size > max_bytes:
+        raise ValueError('Ungültiger Erebor-Livebericht.')
+    key = str(path)
+    cached = _json_cache.get(key)
+    if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        return cached[2]
+    data = json.loads(path.read_text())
+    if len(_json_cache) >= 32:
+        _json_cache.pop(next(iter(_json_cache)))
+    _json_cache[key] = (st.st_mtime_ns, st.st_size, data)
+    return data
+
+
 def validate_clear(data, size):
     """Accept only the full explicit air/structure_void encoding emitted by tileNBT."""
     if size != [32, 32, 32]:
@@ -46,19 +64,21 @@ def validate_clear(data, size):
 
 def handle(bridge, action, obj, *, finishing=None):
     from campus_schematic import prepare_schematic
-    layout = json.loads(Path(__file__).with_name('erebor-stations.json').read_text())
+    layout = _load_json(Path(__file__).with_name('erebor-stations.json'))
     if action == 'erebor-live':
         import time
-        if not isinstance(obj,dict) or set(obj)!={'version'} or obj['version']!=layout['version']:
+        if not isinstance(obj,dict) or not ({'version'} <= set(obj) <= {'version','sinceAt'}) or obj['version']!=layout['version']:
+            raise ValueError('Unbekannte Erebor-Version.')
+        if 'sinceAt' in obj and type(obj['sinceAt']) is not int:
             raise ValueError('Unbekannte Erebor-Version.')
         path=bridge.base/'data/kubejs/config/erebor-target-live.json'
-        if path.stat().st_size>1048576:
-            raise ValueError('Ungültiger Erebor-Livebericht.')
-        data=json.loads(path.read_text())
+        data=_load_json(path, max_bytes=1048576)
         if data.get('version')!=obj['version'] or not 0<=time.time()*1000-data.get('at',0)<45000:
             raise ValueError('Kein aktueller Erebor-Livebericht.')
-        if data.get('chestTracker') == 5:
-            data['chestController'] = 5
+        if 'sinceAt' in obj and data.get('at') == obj['sinceAt']:
+            return {'unchanged': True, 'version': data['version'], 'at': data['at']}
+        if data.get('chestTracker') == 5 and data.get('chestController') != 5:
+            return {**data, 'chestController': 5}
         return data
     required = {'site', 'version'}
     if action == 'erebor-start':
@@ -85,12 +105,12 @@ def handle(bridge, action, obj, *, finishing=None):
             cfg=finishing
             sites=cfg['sites']
         elif parent=='K09':
-            cfg=json.loads(Path(__file__).with_name('k09-groups.json').read_text())
+            cfg=_load_json(Path(__file__).with_name('k09-groups.json'))
             sites=[cfg]
         else:
             path=Path(__file__).with_name('expansion-groups.json')
             if not path.exists(): raise ValueError('Unbekannter Kanonenplatz.')
-            cfg=json.loads(path.read_text())
+            cfg=_load_json(path)
             sites=cfg['sites']
         station=next((s for s in sites if s['site']==parent),None)
         if not station or cfg['version']!=layout['version']: raise ValueError('Unbekannter Kanonenplatz oder Standortplan.')
@@ -109,7 +129,7 @@ def handle(bridge, action, obj, *, finishing=None):
                 action != 'erebor-inspect' and (obj.get('kind') != 'stone' or 'previous' in obj or
                 not obj['desired']['blueprint'].startswith('EREBOR_STEIN_'+parent+'_'))):
             raise ValueError('Zusatzkanonen bauen nur Cleanstone des eigenen Standortes.')
-        extra = json.loads(Path(__file__).with_name('erebor-parallel.json').read_text())
+        extra = _load_json(Path(__file__).with_name('erebor-parallel.json'))
         row = next((s for s in extra['sites'] if s['site'] == parent), None)
         if extra['version'] != layout['version'] or not row or row['main'] != site['cannon']:
             raise ValueError('Zusatzposition passt nicht zur Hauptkanone.')
@@ -197,7 +217,7 @@ def shared_supply(bridge,layout,site,obj,proof,group=None):
     import time
     from campus_discovery import condition
     targets=obj['targets']
-    extra=json.loads(Path(__file__).with_name('erebor-parallel.json').read_text())
+    extra=_load_json(Path(__file__).with_name('erebor-parallel.json'))
     row=next((r for r in extra['sites'] if r['site']==site['site']),None)
     if group:
         members = list(group['slots'].items())

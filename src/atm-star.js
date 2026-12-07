@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { now } from './db.js';
+import { serializeCachedJson } from './http-cache.js';
 import { diamondTelemetry, diamondHistory, DIAMOND_ITEMS } from './diamond-telemetry.js';
 import {
   ATM_STAR_GOAL,
@@ -818,13 +819,15 @@ function projectMilestone(def, stock, deltas, ratePerHour) {
 }
 
 export function saveAtmStarStock(db, source, report, { at = now() } = {}) {
-  if (report?.revision !== revision || !report.counts || typeof report.counts !== 'object') return;
-  if (atmStarStockRules.some(({ key }) => !Number.isSafeInteger(report.counts[key]) || report.counts[key] < 0)) return;
+  if (report?.revision !== revision || !report.counts || typeof report.counts !== 'object') return false;
+  if (atmStarStockRules.some(({ key }) => !Number.isSafeInteger(report.counts[key]) || report.counts[key] < 0)) return false;
   const counts = Object.fromEntries(atmStarStockRules.map(({ key }) => [key, report.counts[key]]));
   for (const {key} of diamondRules) {
     if (Number.isSafeInteger(report.counts[key]) && report.counts[key]>=0) counts[key]=report.counts[key];
   }
   const countsJson = JSON.stringify(counts);
+  const prevRow = db.prepare('SELECT counts_json, source FROM atm_star_stock WHERE id=1 AND revision=?').get(revision);
+  const changed = !prevRow || prevRow.counts_json !== countsJson || prevRow.source !== source;
 
   db.prepare(`INSERT INTO atm_star_stock (id, at, source, revision, counts_json) VALUES (1, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET at=excluded.at, source=excluded.source, revision=excluded.revision, counts_json=excluded.counts_json`)
@@ -842,34 +845,65 @@ export function saveAtmStarStock(db, source, report, { at = now() } = {}) {
       SELECT id FROM atm_star_stock_history ORDER BY id DESC LIMIT 1 OFFSET ?
     )`).run(HISTORY_KEEP);
   }
+  atmStarPlanCache.delete(db);
+  return changed || shouldRecord;
+}
+
+const atmStarPlanCache = new WeakMap();
+
+export function readAtmStarPlanEntry(db) {
+  const row = db.prepare('SELECT at, source, counts_json FROM atm_star_stock WHERE id=1 AND revision=?').get(revision);
+  const histMax = db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM atm_star_stock_history').get().id;
+  const meMeta = row
+    ? db.prepare('SELECT id, at FROM me_stock WHERE source=? ORDER BY id DESC LIMIT 1').get(row.source)
+    : null;
+  const stockAtMs = row ? Date.parse(row.at) : NaN;
+  const diamondStale = !row || !Number.isFinite(stockAtMs) || (Date.now() - stockAtMs) > 120_000;
+  const countsHash = row ? createHash('sha1').update(row.counts_json).digest('base64url').slice(0, 12) : 'empty';
+  const stamp = `${revision}:${row?.at ?? 'none'}:${row?.source ?? ''}:${countsHash}:${histMax}:${meMeta?.id ?? 0}:${diamondStale ? 1 : 0}`;
+  const cached = atmStarPlanCache.get(db);
+  if (cached?.stamp === stamp) return cached.entry;
+
+  const stock = row ? { at: row.at, source: row.source, counts: JSON.parse(row.counts_json) } : null;
+  let plan;
+  if (!stock) {
+    plan = buildAtmStarPlan(null, []);
+  } else {
+    const historyRows = db.prepare(
+      'SELECT at, source, revision, counts_json FROM atm_star_stock_history WHERE revision IN (?, ?) ORDER BY id DESC LIMIT ?',
+    ).all(revision, previousAlloyRevision, HISTORY_READ_LIMIT).reverse().map(r => {
+      const counts = JSON.parse(r.counts_json);
+      if (r.revision === previousAlloyRevision) {
+        counts['awakened-alloy-block'] = null;
+        counts['allthemodium:unobtainium_vibranium_alloy_block'] = null;
+      }
+      return { at: r.at, source: r.source, counts };
+    });
+    plan = buildAtmStarPlan(stock, historyRows);
+    // Optional dynamic rules are evaluated against the SAME getItems list by installed feeders.
+    const extended = diamondRules.some(({ key }) => Object.hasOwn(stock.counts, key));
+    const me = extended
+      ? {
+          at: stock.at,
+          source: stock.source,
+          items: Object.fromEntries(diamondRules
+            .filter(({ key }) => Object.hasOwn(stock.counts, key))
+            .map(({ key, id }) => [id, [stock.counts[key], 0]])),
+        }
+      : db.prepare('SELECT at, source, items_json FROM me_stock WHERE source=? ORDER BY id DESC LIMIT 1').get(stock.source);
+    plan.diamondTelemetry = diamondTelemetry(me ? { ...me, items: me.items ?? JSON.parse(me.items_json) } : null, stock);
+    const sameSourceHistory = db.prepare(`SELECT at, source, counts_json FROM atm_star_stock_history
+      WHERE revision=? AND source=? ORDER BY id DESC LIMIT ?`).all(revision, stock.source, HISTORY_READ_LIMIT)
+      .map(r => ({ at: r.at, source: r.source, counts: JSON.parse(r.counts_json) }));
+    plan.diamondTelemetry.history = diamondHistory(stock, sameSourceHistory);
+  }
+  const entry = serializeCachedJson(plan, `atm:${countsHash}:${histMax}:${meMeta?.id ?? 0}:${diamondStale ? 1 : 0}`);
+  atmStarPlanCache.set(db, { stamp, entry });
+  return entry;
 }
 
 export function readAtmStarPlan(db) {
-  const row = db.prepare('SELECT at, source, counts_json FROM atm_star_stock WHERE id=1 AND revision=?').get(revision);
-  const stock = row ? { at: row.at, source: row.source, counts: JSON.parse(row.counts_json) } : null;
-  if (!stock) return buildAtmStarPlan(null, []);
-  const historyRows = db.prepare(
-    'SELECT at, source, revision, counts_json FROM atm_star_stock_history WHERE revision IN (?, ?) ORDER BY id DESC LIMIT ?',
-  ).all(revision, previousAlloyRevision, HISTORY_READ_LIMIT).reverse().map(r => {
-    const counts = JSON.parse(r.counts_json);
-    if (r.revision === previousAlloyRevision) {
-      counts['awakened-alloy-block'] = null;
-      counts['allthemodium:unobtainium_vibranium_alloy_block'] = null;
-    }
-    return { at: r.at, source:r.source, counts };
-  });
-  const plan = buildAtmStarPlan(stock, historyRows);
-  // Optional dynamic rules are evaluated against the SAME getItems list by installed feeders.
-  const extended = diamondRules.some(({key})=>Object.hasOwn(stock.counts,key));
-  const me = extended ? {at:stock.at,source:stock.source,items:Object.fromEntries(diamondRules
-    .filter(({key})=>Object.hasOwn(stock.counts,key)).map(({key,id})=>[id,[stock.counts[key],0]]))}
-    : db.prepare('SELECT at, source, items_json FROM me_stock WHERE source=? ORDER BY id DESC LIMIT 1').get(stock.source);
-  plan.diamondTelemetry = diamondTelemetry(me ? {...me, items:me.items??JSON.parse(me.items_json)} : null, stock);
-  const sameSourceHistory = db.prepare(`SELECT at, source, counts_json FROM atm_star_stock_history
-    WHERE revision=? AND source=? ORDER BY id DESC LIMIT ?`).all(revision, stock.source, HISTORY_READ_LIMIT)
-    .map(r=>({at:r.at,source:r.source,counts:JSON.parse(r.counts_json)}));
-  plan.diamondTelemetry.history = diamondHistory(stock, sameSourceHistory);
-  return plan;
+  return readAtmStarPlanEntry(db).value;
 }
 
 export function buildAtmStarPlan(stock, historyRows = []) {

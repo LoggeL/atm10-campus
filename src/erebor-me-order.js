@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { requireActor, HttpError } from './auth.js';
 import { now, tx, logActivity } from './db.js';
 import { DESIGN_REVISION } from './erebor-design.js';
+import { sendCachedJson } from './http-cache.js';
 
 const station = 'erebor-K02';
 const base = '/api/projects/erebor/connecting-auftrag';
@@ -11,12 +12,15 @@ const targets = Object.fromEntries([...worker.matchAll(/^  \{"([^"]+_connecting)
   .map(([, item, amount]) => [item, Number(amount)]));
 if (Object.keys(targets).length !== 4) throw new Error('Vier Connecting-Zielmengen im ME-Auftrag erwartet.');
 
+let cachedStationSource = null;
 export function stationSource() {
+  if (cachedStationSource) return cachedStationSource;
   const source = readFileSync(new URL('../public/cc/campus.lua', import.meta.url), 'utf8');
   const powder = readFileSync(new URL('../public/cc/erebor-powder.lua', import.meta.url), 'utf8');
   const gold = readFileSync(new URL('../public/cc/goldturm-ars.lua', import.meta.url), 'utf8');
-  return source.replace('-- EMBED_EREBOR_ME_WORKER', () => worker).replace('-- EMBED_EREBOR_POWDER', () => powder)
+  cachedStationSource = source.replace('-- EMBED_EREBOR_ME_WORKER', () => worker).replace('-- EMBED_EREBOR_POWDER', () => powder)
     .replace('-- EMBED_GOLDTURM_ARS', () => gold);
+  return cachedStationSource;
 }
 
 export function registerEreborMeOrder(app, campus) {
@@ -30,10 +34,11 @@ export function registerEreborMeOrder(app, campus) {
     return {station, version, revision, targets, attempt:r?.attempt ?? 0, state:r?.state ?? 'idle',
       updated:r?.updated ?? null, detail:JSON.parse(r?.detail ?? '{}')};
   };
+  campus.hub?.registerProducer('erebor.me-order', () => view());
   app.get(base, async (req, reply) => {
     const actor = requireActor(req, 'read');
-    return reply.header('Cache-Control','private, no-store').send({...view(),
-      canStart:actor.via === 'session' && actor.user.role === 'admin'});
+    const data = { ...view(), canStart: actor.via === 'session' && actor.user.role === 'admin' };
+    return sendCachedJson(req, reply, { value: data, etagKey: `me-order:${data.attempt}:${data.state}:${data.updated ?? ''}:${data.canStart ? 1 : 0}` });
   });
   app.post(base, async req => {
     const actor = requireActor(req, 'admin');
@@ -58,6 +63,7 @@ export function registerEreborMeOrder(app, campus) {
       db.prepare(`INSERT INTO erebor_connecting_order VALUES(1,?,?,NULL,'queued',?,'{}')
         ON CONFLICT(id) DO UPDATE SET attempt=excluded.attempt,state='queued',updated=excluded.updated,detail='{}'`).run(attempt, computer, now());
       logActivity(db, actor, 'erebor.me-order.start', station, {attempt, computer, version, revision});
+      campus.hub?.bump('erebor.me-order');
       return view();
     });
   });
@@ -92,6 +98,7 @@ export function registerEreborMeOrder(app, campus) {
     const state = ['done','blocked'].includes(b.event) ? b.event : 'running';
     db.prepare('UPDATE erebor_connecting_order SET token_id=?,state=?,updated=?,detail=? WHERE id=1')
       .run(a.tokenId,state,now(),JSON.stringify(detail));
+    campus.hub?.bump('erebor.me-order');
     return {accepted:true,state};
   });
   return {attemptFor};

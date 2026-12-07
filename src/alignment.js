@@ -96,13 +96,22 @@ export function registerAlignment(app, campus, schematics) {
   };
   const disabled={state:'disabled',enabled:false,binding:null,desired:null,observed:null,message:'Ausrichtung deaktiviert: keine bestätigte Blockbindung. Bestehender Materialfluss unverändert.'};
   const observedStates=new Map();
+  // Read-only browser observation cache (0 RCON on routine GET /api/cannons).
+  // Safety-critical gates (feeder /plan, prepare, start, apply, bind) ALWAYS read live.
+  const observedCache=new Map();
+  const freshReadAt=new Map();
+  const cannonViewCacheMs=campus.config.cannonViewCacheMs ?? (campus.config.cannonBridgeRequest ? 0 : Number(process.env.CANNON_VIEW_CACHE_MS ?? 60_000));
+  const freshRateLimitMs=campus.config.cannonFreshRateLimitMs ?? 10_000;
+  const cacheObserved=(name,binding,observed)=>{
+    if(binding&&observed)observedCache.set(name.toLowerCase(),{binding,observed,at:Date.now()});
+  };
   const notifyView=(name,result)=>{
     const o=result.observed;
     const signature=JSON.stringify([result.state,result.message,result.discovery?.state,result.discovery?.message,result.discovery?.computerId,o?.state,o?.status,o?.amountPlaced,o?.amountToPlace,o?.flyingBlocks,o?.fileHash,o?.options,o?.components,result.nativeProgress?.state]);
     if(observedStates.get(name)!==signature){observedStates.set(name,signature);app.updates?.publish('cannons',name);}
     return result;
   };
-  const view=async(name,{notify=false}={})=>{
+  const view=async(name,{notify=false,cached=false,fresh=false,rateLimit=false}={})=>{
     // Browser reads must never trigger an SSE -> GET -> SSE feedback loop while
     // native counters advance. Only scheduled observations and actions publish.
     const found=discovery?.view(name);
@@ -115,15 +124,44 @@ export function registerAlignment(app, campus, schematics) {
     if(found && found.state!=='bound')return finish({enabled:true,state:'pending',binding:rec?JSON.parse(rec.binding_json):null,desired:null,observed:null,message:found.message});
     if(!rec)return finish({...disabled});
     let desired=null;const binding=JSON.parse(rec.binding_json);
+    const key=name.toLowerCase();
+    const rateLimited=fresh&&rateLimit&&observedCache.has(key)&&(Date.now()-(freshReadAt.get(key)||0))<freshRateLimitMs;
+    if((!fresh&&cached)||rateLimited){
+      try{
+        const r=check(name);desired=desiredFor(r,rec);
+        const rangeJob=schematics.view(name).job;
+        const entry=observedCache.get(key);
+        const nativeProgress=desired?progress.forVersion(desired.blueprint,desired.version):null;
+        if(nativeProgress?.state==='completed'&&entry&&same(binding,entry.binding)){
+          return finish({enabled:true,state:'aligned',completed:true,cached:true,observedAgeMs:Math.max(0,Date.now()-entry.at),binding,desired,observed:entry.observed,nativeProgress,message:'Kanonen-Auftrag abgeschlossen. Der Bauplan ist aus der Auswahl entfernt.'});
+        }
+        if(!entry||!same(binding,entry.binding)){
+          return finish({enabled:true,state:'pending',cached:true,observedAgeMs:null,binding,desired,observed:null,nativeProgress,message:rec.last_error||'Wartet auf nächste Stationsmeldung oder manuelle Prüfung.'});
+        }
+        const observedForCheck=Number.isFinite(entry.observed?.at)?{...entry.observed,at:Date.now()/1000}:entry.observed;
+        const mismatch=desired?verifyAlignment(desired,observedForCheck,JSON.parse(rec.applied_json||'null')):'Kein Bauplan gewählt.';
+        const enabled=schematics.settingsFor(name).enabled;
+        const message=rangeJob?.state==='outofrange'&&enabled ? rangeJob.message
+          : !mismatch ? null
+          : enabled&&rangeJob&&rangeJob.state!=='ready' ? rangeJob.message||mismatch
+          : !rec.applied_json&&rec.last_error ? rec.last_error : mismatch;
+        return finish({enabled:true,state:message?'pending':'aligned',cached:true,observedAgeMs:Math.max(0,Date.now()-entry.at),binding,desired,observed:entry.observed,nativeProgress,message:nativeProgress?.state==='finishing'?'Die letzten Blöcke sind noch unterwegs.':message||'Zwischengespeichert: exakte Revision, Owner und Ausrichtung stimmen.'});
+      }catch(e){
+        const nativeProgress=desired?progress.forVersion(desired.blueprint,desired.version):null;
+        return finish({enabled:true,state:e.statusCode===409?'mismatch':'offline',cached:true,observedAgeMs:null,binding,desired,observed:null,nativeProgress,message:e.message});
+      }
+    }
     try{
       const proof=discovery?.proof(name);
       const r=check(name);desired=desiredFor(r,rec);
       const inspectedJob=schematics.view(name).job?.id;
       const result=await readCannon(r.name,[r.assignment,inspectedJob,rec.binding_json,rec.applied_json,desired]);
+      if(fresh)freshReadAt.set(key,Date.now());
       discovery?.assertCurrent(name,proof);
       if(!same(binding,result.binding))throw new HttpError(409,'Host-Registry weicht von bestätigter Campus-Bindung ab.');
       if(row(name)?.assignment!==r.assignment || record(name)?.binding_json!==rec.binding_json)throw new HttpError(409,'Auftrag während Live-Probe geändert.');
       if(schematics.view(name).job?.id!==inspectedJob||record(name)?.applied_json!==rec.applied_json||!same(desiredFor(check(name),record(name)),desired))throw new HttpError(409,'Bauplan während Live-Probe geändert.');
+      cacheObserved(r.name,result.binding,result.observed);
       const rangeJob=schematics.view(name).job;
       const mismatch=desired?verifyAlignment(desired,result.observed,JSON.parse(rec.applied_json||'null')):'Kein Bauplan gewählt.';
       const nativeProgress=progress.observe({name:r.name,job:rangeJob,desired,receipt:JSON.parse(rec.applied_json||'null'),binding,observed:result.observed,aligned:!mismatch});
@@ -223,7 +261,7 @@ export function registerAlignment(app, campus, schematics) {
     if(plan.state!=='outofrange' && (!alignment.enabled || alignment.state==='aligned'))return {...plan,alignment};
     return {...plan,state:plan.state==='outofrange'?'outofrange':'alignment',message:alignment.message,items:[],done:false,alignment,options:{...plan.options,paused:true,gunpowder:0,autoCraft:false}};
   };
-  app.get('/api/cannons/:name/alignment',async req=>{requireActor(req,'read');check(req.params.name);return view(req.params.name);});
+  app.get('/api/cannons/:name/alignment',async req=>{requireActor(req,'read');check(req.params.name);return view(req.params.name,{cached:req.query.cached==='1',fresh:req.query.cached!=='1'});});
   app.post('/api/cannons/:name/alignment/probe',async req=>{
     const a=admin(req);check(req.params.name);
     const result=await request('probe',{binding:req.body?.binding});
@@ -283,6 +321,7 @@ export function registerAlignment(app, campus, schematics) {
       const mismatch=verifyAlignment(desired,result.observed,desired);
       if(mismatch||!result.started||!['RUNNING','PAUSED'].includes(result.observed?.state))throw new HttpError(409,mismatch||'Start nicht bestätigt. Nativen Zustand prüfen.');
       logActivity(db,actor,'cannon.start',name,{version:input.version,assignment:input.assignment,alreadyRunning:!!result.alreadyRunning,state:result.observed.state});
+      cacheObserved(name,result.binding,result.observed);
       app.updates?.publish('cannons',name);
       return notifyView(name,{enabled:true,state:'aligned',binding:result.binding,desired,observed:result.observed,started:true,alreadyRunning:!!result.alreadyRunning,
         message:result.alreadyRunning?'Kanone läuft bereits mit diesem Bauplan.':result.observed.state==='PAUSED'?'Start übernommen. Kanone ist aktuell pausiert.':'Bau gestartet.'});
@@ -333,14 +372,14 @@ export function registerAlignment(app, campus, schematics) {
     if(!Number.isFinite(result.observed?.at) || Math.abs(Date.now()/1000-result.observed.at)>15)throw new HttpError(409,'Live-Prüfung fehlt oder ist veraltet.');
     return result.observed;
   };
-  const revoke=name=>db.prepare('UPDATE cannon_alignment SET applied_json=NULL,last_error=NULL,updated_at=? WHERE name=?').run(now(),name);
+  const revoke=name=>{observedCache.delete(name.toLowerCase());db.prepare('UPDATE cannon_alignment SET applied_json=NULL,last_error=NULL,updated_at=? WHERE name=?').run(now(),name);};
   discovery=createCannonDiscovery({app,campus,schematics,request,row,record,withStationsLocked,busy:name=>applying.has(name.toLowerCase()),
     afterBound:async(name,actor)=>{if(row(name)?.blueprint_id&&schematics.settingsFor(name).enabled)try{await prepare(name,actor);}catch{/* Stored pending state is visible; never start automatically. */}}});
   app.post('/api/cannons/:name/discover',async req=>{
     const actor=admin(req),name=check(req.params.name).name;
     if(applying.has(name.toLowerCase()))throw new HttpError(409,'Kanone wird gerade vorbereitet, gestartet oder geprüft.');
     try{await discovery.discover(name,actor,true);}catch{/* The persisted diagnosis is returned below. */}
-    return view(name,{notify:true});
+    return view(name,{notify:true,fresh:true});
   });
-  return {view,gate,apply,prepare,prepareLocked,startLocked,assertStartable,admin,inspect,revoke,withStationsLocked,progress,binding:bindingFor,busy:name=>applying.has(name.toLowerCase()),enabled:name=>!!record(name),managed:discovery.managed,locationReady:name=>!!record(name)&&(!discovery.managed(name)||discovery.view(name)?.state==='bound')};
+  return {view,gate,apply,prepare,prepareLocked,startLocked,assertStartable,admin,inspect,revoke,withStationsLocked,progress,defaultCachedViews:cannonViewCacheMs>0,kickDiscovery:discovery.kick,binding:bindingFor,busy:name=>applying.has(name.toLowerCase()),enabled:name=>!!record(name),managed:discovery.managed,locationReady:name=>!!record(name)&&(!discovery.managed(name)||discovery.view(name)?.state==='bound')};
 }

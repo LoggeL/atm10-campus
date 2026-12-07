@@ -1,6 +1,7 @@
 import {setProjectArchive} from './project-archive.js';
 import { requireActor, HttpError } from './auth.js';
 import { now, tx, logActivity } from './db.js';
+import { sendCachedJson } from './http-cache.js';
 import { validPlacement } from './project-placement.js';
 import { validateMountain } from './project-stone.js';
 import { registerEreborQueue } from './erebor-queue.js';
@@ -34,9 +35,13 @@ export function registerProjectRoutes(app, campus) {
   }
   app.get('/api/projects/:id/cannon-sites/status', async (req, reply) => {
     requireActor(req, 'read');
-    const {version, stations} = siteLayout(req.params.id);
-    reply.header('Cache-Control', 'private, no-store');
-    return {projectVersion: version, sites: Object.fromEntries(stations.map(s => [s.id, progressOf(req.params.id, s)]))};
+    const id = req.params.id;
+    const {version, stations} = siteLayout(id);
+    const revRow = db.prepare('SELECT COALESCE(SUM(revision),0) AS s, COUNT(*) AS n FROM cannon_site_progress WHERE project_id=?').get(id);
+    const entry = campus.hub.cachedSync(`sites-status:${id}`, ['projects'], () => (
+      {projectVersion: version, sites: Object.fromEntries(stations.map(s => [s.id, progressOf(id, s)]))}
+    ), { extraStamp: `${version}:${revRow.n}:${revRow.s}`, etagPrefix: `sites-${id}` });
+    return sendCachedJson(req, reply, entry);
   });
   app.put('/api/projects/:id/cannon-sites/:site/status', async req => {
     const actor = requireActor(req, 'write'), {id, site: siteId} = req.params, b = req.body;
@@ -44,7 +49,7 @@ export function registerProjectRoutes(app, campus) {
         b.baseVersion < 0 || typeof b.placed !== 'boolean' || typeof b.ready !== 'boolean' ||
         (b.ready && !b.placed) || (b.dryRun !== undefined && typeof b.dryRun !== 'boolean'))
       throw new HttpError(400, 'Projektversion, Statusversion und gültige Häkchen erforderlich. Betriebsbereit setzt Aufgestellt voraus.');
-    return tx(db, () => {
+    const result = tx(db, () => {
       const {version, stations} = siteLayout(id);
       if (version !== b.projectVersion) throw new HttpError(409, 'Der Standortplan wurde geändert. Bitte neu laden.');
       const site = stations.find(s => s.id === siteId);
@@ -60,25 +65,53 @@ export function registerProjectRoutes(app, campus) {
       logActivity(db, actor, 'cannon.site.status', id + '/' + siteId, next);
       return next;
     });
+    if (!b.dryRun) campus.hub.bump('projects');
+    return result;
   });
-  app.get('/api/projects', async req => {
+  // Read project metadata via SQLite json_extract without loading/parsing multi-hundred-KB plan_json blobs.
+  const listProjectsStmt = db.prepare(`SELECT p.id, p.current_version AS version, p.updated_at AS updatedAt,
+    a.archived_at AS archivedAt,
+    json_extract(p.plan_json, '$.title') AS title,
+    json_extract(p.plan_json, '$.summary') AS summary,
+    json_extract(p.plan_json, '$.status') AS status,
+    CASE WHEN json_type(p.plan_json, '$.blueprintIds') = 'array' THEN json_array_length(p.plan_json, '$.blueprintIds') ELSE NULL END AS blueprintCount
+    FROM build_projects p LEFT JOIN project_archive a ON a.project_id = p.id
+    WHERE (? = 1 OR a.project_id IS NULL) ORDER BY p.updated_at DESC, p.id`);
+  app.get('/api/projects', async (req, reply) => {
     requireActor(req, 'read');
-    return db.prepare('SELECT p.* FROM build_projects p LEFT JOIN project_archive a ON a.project_id=p.id WHERE (?=1 OR a.project_id IS NULL) ORDER BY p.updated_at DESC,p.id').all(req.query.includeArchived==='1'?1:0).map(r => {
-      const p = decode(r);
-      return { archivedAt:p.archivedAt,id: p.id, version: p.version, title: p.plan.title, summary: p.plan.summary, updatedAt: p.updatedAt, status: p.plan.status, blueprintCount: p.plan.blueprintIds?.length };
-    });
+    const inc = req.query.includeArchived === '1' ? 1 : 0;
+    const stampRow = db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(updated_at),\'\') AS u, COALESCE(SUM(current_version),0) AS v FROM build_projects').get();
+    const archRow = db.prepare('SELECT COUNT(*) AS n FROM project_archive').get();
+    const entry = campus.hub.cachedSync(`projects-list:${inc}`, ['projects'], () => listProjectsStmt.all(inc).map(r => ({
+      archivedAt: r.archivedAt ?? null,
+      id: r.id,
+      version: r.version,
+      title: r.title,
+      summary: r.summary,
+      updatedAt: r.updatedAt,
+      status: r.status,
+      ...(r.blueprintCount != null ? { blueprintCount: r.blueprintCount } : {}),
+    })), { extraStamp: `${stampRow.n}:${stampRow.u}:${stampRow.v}:${archRow.n}`, etagPrefix: 'projects' });
+    return sendCachedJson(req, reply, entry);
   });
   app.get('/api/projects/:id', async (req, reply) => {
     requireActor(req, 'read');
-    const r = get(req.params.id);
-    if (!r) throw new HttpError(404, 'Bauprojekt nicht gefunden.');
-    reply.header('Cache-Control', 'private, no-store');
-    return decode(r);
+    const id = req.params.id;
+    const meta = db.prepare('SELECT current_version, updated_at FROM build_projects WHERE id = ?').get(id);
+    if (!meta) throw new HttpError(404, 'Bauprojekt nicht gefunden.');
+    const arch = archivedAt(id) || '';
+    const entry = campus.hub.cachedSync(`project:${id}`, ['projects'], () => decode(get(id)), {
+      extraStamp: `${meta.current_version}:${meta.updated_at}:${arch}`,
+      etagPrefix: `project-${id}`,
+    });
+    return sendCachedJson(req, reply, entry);
   });
   app.post('/api/projects/:id/archive',async req=>{
     const actor=requireActor(req,'admin');
     if(req.headers.origin&&req.headers.origin!==campus.config.publicUrl)throw new HttpError(403,'Fremder Origin.');
-    return setProjectArchive(db,req.params.id,req.body?.baseVersion,req.body?.archived,actor);
+    const result = setProjectArchive(db,req.params.id,req.body?.baseVersion,req.body?.archived,actor);
+    campus.hub.bump('projects');
+    return result;
   });
   app.put('/api/projects/:id', { bodyLimit: 512 * 1024 }, async req => {
     const actor = requireActor(req, 'write'), id = req.params.id, body = req.body;
@@ -107,6 +140,7 @@ export function registerProjectRoutes(app, campus) {
         ON CONFLICT(id) DO UPDATE SET current_version=excluded.current_version, plan_json=excluded.plan_json, updated_at=excluded.updated_at`).run(id, version, text, at, at);
       db.prepare('INSERT INTO build_project_versions (project_id, version, plan_json, saved_at, user_id) VALUES (?, ?, ?, ?, ?)').run(id, version, text, at, actor.user.id);
       logActivity(db, actor, 'project.save', id, { version, title: plan.title });
+      campus.hub.bump('projects');
       return { project: decode(get(id)) };
     });
   });

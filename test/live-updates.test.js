@@ -1,6 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createRefreshQueue} from '../public/assets/live-updates.js';
+import {createRefreshQueue, connectPolling, connectLiveSync} from '../public/assets/live-updates.js';
+
+test('live-updates exports createRefreshQueue, connectPolling, and connectLiveSync', () => {
+  assert.equal(typeof createRefreshQueue, 'function');
+  assert.equal(typeof connectPolling, 'function');
+  assert.equal(typeof connectLiveSync, 'function');
+});
 
 function queueHarness(run,canRun=()=>true) {
   const timers=new Map();let id=0;

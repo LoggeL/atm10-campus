@@ -9,6 +9,7 @@ import { loadGrid, worldStamp } from './snapshot.js';
 import { analyzeBlueprint, findOverlaps, statusOf } from './analysis.js';
 import { now, tx, logActivity } from './db.js';
 import { HttpError } from './auth.js';
+import { createStateHub } from './state-hub.js';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 export const blueprintIdFromFile = f => String(f).replace(/\.nbt$/i, '').replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 120);
@@ -25,6 +26,7 @@ export class Campus {
   constructor(db, config) {
     this.db = db; this.config = config;
     this.events = new EventEmitter();
+    this.hub = createStateHub();
     this.structures = new Map(); // version id -> parsed structure
     this.grids = new Map();      // snapshot id -> grid (small LRU)
     this.statusCache = null;
@@ -36,6 +38,7 @@ export class Campus {
 
   invalidate(topic = 'blueprints') {
     this.statusCache = null; this.binCache = null; this.knownNamesCache = null;
+    this.hub.bump(topic);
     this.events.emit('change', topic);
   }
 

@@ -1,30 +1,67 @@
 export async function api(path, opts = {}) {
-  const headers = { 'x-campus-csrf': '1', ...(opts.headers || {}) };
-  let body = opts.body;
+  const { etag, returnMeta = false, fetchImpl = globalThis.fetch, ...rest } = opts;
+  const headers = { 'x-campus-csrf': '1', ...(rest.headers || {}) };
+  if (etag) headers['if-none-match'] = etag;
+  let body = rest.body;
   if (body && !(body instanceof Blob) && !(body instanceof ArrayBuffer) && typeof body !== 'string') {
     body = JSON.stringify(body);
     headers['content-type'] = 'application/json';
   }
-  const read = !opts.method || opts.method === 'GET';
-  const response = await fetch(path, {
-    ...opts,
-    cache: opts.cache ?? 'no-store',
+  const read = !rest.method || rest.method === 'GET';
+  const response = await fetchImpl(path, {
+    ...rest,
+    cache: rest.cache ?? 'no-store',
     headers,
     body,
-    signal: opts.signal ?? (read ? AbortSignal.timeout(20000) : undefined),
+    signal: rest.signal ?? (read && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(20000) : undefined),
   });
   if (response.status === 401) {
-    location.assign('/login');
+    if (typeof location !== 'undefined') location.assign('/login');
     throw Error('Anmeldung abgelaufen.');
   }
-  const result = response.headers.get('content-type')?.includes('json') ? await response.json() : null;
+  if (response.status === 304) {
+    const nextEtag = response.headers?.get?.('etag') || etag || null;
+    return returnMeta ? { data: undefined, etag: nextEtag, notModified: true, status: 304 } : null;
+  }
+  const result = response.headers?.get?.('content-type')?.includes('json') ? await response.json() : null;
   if (!response.ok) {
     const error = Error(result?.error || response.statusText || 'HTTP ' + response.status);
     error.data = result;
     error.status = response.status;
     throw error;
   }
+  if (returnMeta) {
+    return { data: result, etag: response.headers?.get?.('etag') || null, notModified: false, status: response.status };
+  }
   return result;
+}
+
+export function createEtagFetcher(fetchApi = api) {
+  const cache = new Map();
+  return {
+    async get(path, opts = {}) {
+      const prev = cache.get(path);
+      const res = await fetchApi(path, {
+        ...opts,
+        method: 'GET',
+        etag: opts.force ? undefined : prev?.etag,
+        returnMeta: true,
+      });
+      if (res.notModified && prev) {
+        return { data: prev.data, etag: res.etag || prev.etag, notModified: true };
+      }
+      if (res.etag) cache.set(path, { etag: res.etag, data: res.data });
+      else cache.delete(path);
+      return { data: res.data, etag: res.etag, notModified: false };
+    },
+    peek(path) {
+      return cache.get(path)?.data;
+    },
+    invalidate(path) {
+      if (path) cache.delete(path);
+      else cache.clear();
+    },
+  };
 }
 
 export function linkStation(site) {

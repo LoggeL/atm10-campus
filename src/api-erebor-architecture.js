@@ -10,6 +10,7 @@ import {ereborViewTarget} from './erebor-view-target.js';
 import {sendPackagePreview} from './preview/service.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {dispatchRepair,replacementParents,neighborPack} from './erebor-dispatch-repair.js';
+import {sendCachedJson} from './http-cache.js';
 
 export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){const db=campus.db,previews=new Map(),manifests=new Map();let busy=false;
  db.exec(`CREATE TABLE IF NOT EXISTS project_architecture_packages(project_id TEXT NOT NULL REFERENCES build_projects(id),base_version INTEGER NOT NULL,revision INTEGER NOT NULL,package_id TEXT NOT NULL,sha256 TEXT NOT NULL,zip BLOB NOT NULL,report_json TEXT NOT NULL,saved_at TEXT NOT NULL,user_id INTEGER REFERENCES users(id),PRIMARY KEY(project_id,base_version,revision,package_id))`);
@@ -18,9 +19,9 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
  const manifest=async p=>{const key=p.id+':'+p.version;if(!manifests.has(key)){const m=await run({project:p});manifests.clear();manifests.set(key,m);}return manifests.get(key);};
  const row=(p,id,revision=DESIGN_REVISION,version=p.version)=>db.prepare('SELECT * FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? AND package_id=?').get(p.id,version,revision,id);
  const summary=r=>({...JSON.parse(r.report_json),savedAt:r.saved_at,sha256:r.sha256});
- app.get('/api/projects/:id/architecture/manifest',async(req,reply)=>{const p=project(req);return reply.header('Cache-Control','no-store').send({project:p.id,baseVersion:p.version,...await manifest(p)});});
+ app.get('/api/projects/:id/architecture/manifest',async(req,reply)=>{const p=project(req);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,...await manifest(p)});});
  app.get('/api/projects/:id/architecture/preview',async(req,reply)=>{const p=project(req);if(!ereborViewTarget(p.plan,req.query.zone))throw new HttpError(400,'Gültiger Bauteil erforderlich');return reply.header('Cache-Control','private, no-store').send({baseVersion:p.version,...await run({project:p,preview:req.query.zone,cut:req.query.cut==='1',navigation:req.query.navigation==='1'})});});
- app.get('/api/projects/:id/architecture',async(req,reply)=>{const p=project(req),rows=db.prepare('SELECT report_json,saved_at,sha256 FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? ORDER BY package_id').all(p.id,p.version,DESIGN_REVISION);return reply.header('Cache-Control','no-store').send({project:p.id,baseVersion:p.version,revision:DESIGN_REVISION,packages:rows.map(summary)});});
+ app.get('/api/projects/:id/architecture',async(req,reply)=>{const p=project(req),rows=db.prepare('SELECT report_json,saved_at,sha256 FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? ORDER BY package_id').all(p.id,p.version,DESIGN_REVISION);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,revision:DESIGN_REVISION,packages:rows.map(summary)});});
  app.post('/api/projects/:id/architecture/prepare',async req=>{const actor=requireActor(req,'write'),p=project(req),b=req.body;if(!b||b.baseVersion!==p.version)throw new HttpError(409,'Aktuelle baseVersion verwenden.');if(typeof b.dryRun!=='boolean'||!/^([ES]\d{1,2}[AB]?)_\d{3}$/.test(b.package||''))throw new HttpError(400,'dryRun und gültige Paketkennung erforderlich.');const exists=row(p,b.package);
   const split=b.package===hallPackage;
   const parents=replacementParents(b.package);
@@ -85,7 +86,7 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
     if(v.previousSha!==b.previousSha||v.report.clearBlocks||v.report.unknownCells||v.report.protectedCells)throw new HttpError(409,'Stand oder Bauzellen der Hanggruppen prüfen.');
     db.prepare('UPDATE project_architecture_packages SET sha256=?,zip=?,report_json=?,saved_at=?,user_id=? WHERE project_id=? AND base_version=? AND revision=? AND package_id=? AND sha256=?').run(v.sha256,v.bytes,JSON.stringify(v.report),at,actor.user.id,p.id,p.version,DESIGN_REVISION,b.package,b.previousSha);
    }else db.prepare('INSERT INTO project_architecture_packages VALUES(?,?,?,?,?,?,?,?,?)').run(p.id,p.version,DESIGN_REVISION,b.package,v.sha256,v.bytes,JSON.stringify(v.report),at,actor.user.id);
-   logActivity(db,actor,'project.architecture.prepare',p.id,{baseVersion:p.version,revision:DESIGN_REVISION,package:b.package,files:v.report.files.length,blocks:v.report.blocks});previews.delete(b.preview);if(split||parents.length)campus.hallSplitPublished();return{saved:true,package:summary(row(p,b.package)),worldPlacement:false};});
+   logActivity(db,actor,'project.architecture.prepare',p.id,{baseVersion:p.version,revision:DESIGN_REVISION,package:b.package,files:v.report.files.length,blocks:v.report.blocks});previews.delete(b.preview);if(split||parents.length)campus.hallSplitPublished();campus.hub?.bump('erebor.catalog');return{saved:true,package:summary(row(p,b.package)),worldPlacement:false};});
  });
  const downloadRow=req=>{const p=project(req),revision=Number(req.query.revision),version=Number(req.query.version);if(!Number.isSafeInteger(revision)||!Number.isSafeInteger(version))throw new HttpError(400,'version und revision fehlen');const r=row(p,req.params.package,revision,version);if(!r)throw new HttpError(404,'Architekturpaket nicht veröffentlicht');return r;};
  app.get('/api/projects/:id/architecture/:package/:file/preview.png',async(req,reply)=>{

@@ -27,6 +27,7 @@ import {requireActor,HttpError} from './auth.js';
 import {logActivity,tx} from './db.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {replacementFor,replacementParents,gateTerrainEligible,neighborPack} from './erebor-dispatch-repair.js';
+import {sendCachedJson} from './http-cache.js';
 
 const layout=JSON.parse(readFileSync(new URL('./erebor-fleet/stations.json',import.meta.url)));
 const sites=layout.sites.map(s=>s.site);
@@ -326,7 +327,9 @@ export function registerEreborQueue(app,campus){
     if(j.massif)massif.finish(j.desired.version,j.massif,site,'A');
     if(j.surface)landscape.finish(j.desired.version,site,'A',j);
     choices.mark(j.selection,'finished');persist(site,s);
-   });return true;
+   });
+   campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);
+   return true;
   }
   if(j.loaded){
    if(o.item||o.state!=='STOPPED'||o.status!=='finished')j.tainted=true;
@@ -619,6 +622,7 @@ export function registerEreborQueue(app,campus){
     state.cursor=job.next;state.completed++;state.job=null;state.inserted=false;
     state.status='Cleanstone am Urnenziel bestätigt';persist(site,state);
    });
+   campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);
   }
  }
  // A full fleet rotation can outlast short excavations. Pick up their actual
@@ -748,6 +752,7 @@ export function registerEreborQueue(app,campus){
      choices.mark(job.selection,'finished');
      state.cursor=job.next;state.completed++;state.job=null;state.inserted=false;state.status='Abschluss bestätigt, nächster Bauabschnitt folgt';persist(site,state);
     });
+    campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);
     if(slot!=='A'&&active()){
      refillChecks.set(key,Date.now());
      await helpers.refill(p,site,slot,report,active,read(site),()=>current(v));
@@ -828,14 +833,38 @@ export function registerEreborQueue(app,campus){
  const timer=setInterval(()=>{if(!working)wake();},10000);timer.unref();
  app.addHook('onClose',async()=>{closed=true;clearInterval(timer);stopWorker();await working;});
  const throughput=placementThroughput();
- let liveFetch=null,liveCache=null,readAt=0;
+ const liveTtlMs=config.ereborLiveTtlMs??(config.cannonBridgeRequest?1500:4000);
+ const dbChangesStmt=db.prepare('SELECT total_changes() AS c');
+ let liveFetch=null,liveCache=null,readAt=0,lastLiveAt=0;
  async function liveReport(version){
   if(!Number.isInteger(version))return null;
-  if(Date.now()-readAt<1500)return liveCache;
-  if(!liveFetch)liveFetch=request('erebor-live',{version}).then(r=>r.version===version&&Math.abs(Date.now()-r.at)<45000?r:null).catch(()=>null).then(r=>{readAt=Date.now();liveCache=r;throughput.observe(r);return r;}).finally(()=>{liveFetch=null;});
+  if(Date.now()-readAt<liveTtlMs)return liveCache;
+  if(!liveFetch)liveFetch=request('erebor-live',{version}).then(r=>r&&r.version===version&&Math.abs(Date.now()-r.at)<45000?r:null).catch(()=>null).then(r=>{
+   readAt=Date.now();liveCache=r;throughput.observe(r);
+   if(r?.at&&r.at!==lastLiveAt){
+    lastLiveAt=r.at;
+    campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.watercity','erebor.queue']);
+   }
+   return r;
+  }).finally(()=>{liveFetch=null;});
   return liveFetch;
  }
  campus.ereborLiveReport=liveReport;
+ campus.ereborLiveCached=()=>liveCache;
+ if(campus.hub&&(!config.cannonBridgeRequest||config.ereborLivePollMs)){
+  campus.hub.configureLivePoller({
+   activeMs:config.ereborLivePollMs??4500,
+   topicPrefix:'erebor.',
+   isActive:()=>{const c=cfg();return Boolean(c&&c.enabled&&c.phase!=='finished');},
+   poll:async()=>{
+    const v=cfg()?.version??project()?.current_version;
+    if(!Number.isInteger(v))return false;
+    const prev=lastLiveAt;
+    await liveReport(v);
+    return lastLiveAt!==prev;
+   },
+  });
+ }
  function assignments(version) {
   const mains=db.prepare('SELECT site,state FROM erebor_queue_sites ORDER BY site').all().map(r=>({site:r.site,...JSON.parse(r.state)}));
   return {mains,helperJobs:version?helpers.jobs(version):[]};
@@ -888,9 +917,8 @@ export function registerEreborQueue(app,campus){
     baseline:job.baseline??null,placed:job.placed??null,phase:job.phase,witnessAt:job.readyWitness?.at??null,
     retryAt:job.lastReadyRetry??null,startError:job.startError??null}}:row):c?helpers.list(c.version):[]};
  }
- function buildingProgress(req,reply,dashboard){
-  requireActor(req,'read');
-  const p=project();if(!p)throw new HttpError(404,'Erebor nicht verfügbar.');
+ function computeBuildingProgress(dashboard){
+  const p=project();if(!p)return null;
   const assignmentsNow=assignments(p.current_version),helperJobs=assignmentsNow.helperJobs;
   const mains=cfg()?.version===p.current_version?assignmentsNow.mains:[];
   const {counter,filling}=projectProgress(db,production,p,sites,[...mains,...helperJobs]);
@@ -908,7 +936,24 @@ export function registerEreborQueue(app,campus){
    counter.overall=overallProgress(db,p.current_version,production,filling,counter.stages.stone,counter.surface?.task,jobs);
    counter.forecast=massifForecast(db,p.current_version,filling,counter.balance.enabled);
   }
-  return reply.header('Cache-Control','private, no-store').send(counter);
+  return counter;
+ }
+ campus.hub?.registerProducer('erebor.dashboard',()=>computeBuildingProgress(true)??undefined);
+ campus.hub?.registerProducer('erebor.queue:',topic=>{
+  const site=topic.slice('erebor.queue:'.length);
+  if(!sites.includes(site))return undefined;
+  const report=liveCache?.version===cfg()?.version?liveCache:null;
+  return status(report,site,true);
+ });
+ function buildingProgress(req,reply,dashboard){
+  requireActor(req,'read');
+  if(!project())throw new HttpError(404,'Erebor nicht verfügbar.');
+  const key=dashboard?'erebor.dashboard':'erebor.bauzaehler';
+  const extraStamp=`${dbChangesStmt.get().c}:${liveCache?.at??0}`;
+  const entry=campus.hub
+   ? campus.hub.cachedSync(key,['erebor.dashboard','erebor.queue','erebor.catalog'],()=>computeBuildingProgress(dashboard),{extraStamp,ttlMs:2500})
+   : computeBuildingProgress(dashboard);
+  return sendCachedJson(req,reply,entry,{cacheControl:dashboard?'private, no-cache':'private, no-store'});
  }
  app.get('/api/projects/erebor/bauzaehler',(req,reply)=>buildingProgress(req,reply,false));
  let missingRead=null,missingAt=0;
@@ -1004,7 +1049,17 @@ export function registerEreborQueue(app,campus){
    .header('Content-Disposition','attachment; filename="erebor-setzlingswechsel.pyz"').type('application/octet-stream').send(bytes);
  });
  app.get('/api/projects/erebor/dashboard',(req,reply)=>buildingProgress(req,reply,true));
- app.get(base,async(req,reply)=>{requireActor(req,'read');const report=await liveReport(cfg()?.version);return reply.header('Cache-Control','private, no-store').send(status(report,req.query.site,req.query.view==='orders'));});
+ app.get(base,async(req,reply)=>{
+  requireActor(req,'read');
+  const site=req.query.site||null,ordersOnly=req.query.view==='orders';
+  const report=await liveReport(cfg()?.version);
+  const key=`erebor.planfolge:${site||'*'}:${ordersOnly?1:0}`;
+  const extraStamp=`${dbChangesStmt.get().c}:${report?.at??0}`;
+  const entry=campus.hub
+   ? campus.hub.cachedSync(key,['erebor.queue','erebor.dashboard','erebor.catalog'],()=>status(report,site,ordersOnly),{extraStamp,ttlMs:2500})
+   : status(report,site,ordersOnly);
+  return sendCachedJson(req,reply,entry);
+ });
  app.get(base+'/drucker-reparatur.zip',async(req,reply)=>{
   requireActor(req,'admin');
   const version=cfg()?.version,report=await liveReport(version);
@@ -1092,6 +1147,7 @@ export function registerEreborQueue(app,campus){
    return slots;
   });
   wake();
+  campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);
   return reply.code(202).send({queued,expires});
  });
  app.post(base+'/start',async req=>{
@@ -1106,6 +1162,7 @@ export function registerEreborQueue(app,campus){
    observe(b.site,s,result.observed);s.job.started=true;s.checked=new Date().toISOString();persist(b.site,s);
   }
   logActivity(db,actor,'erebor.plan.start',b.site,{file:b.file,version:b.version,alreadyRunning:!!result.alreadyRunning});
+  campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);
   return {started:true,alreadyRunning:!!result.alreadyRunning,waiting:!!result.waiting,site:b.site};
  });
  function productionContext(req){
@@ -1128,13 +1185,13 @@ export function registerEreborQueue(app,campus){
    if(b.allMains)for(const site of sites)production.switch(b.version,site,b.enabled);
    logActivity(db,actor,'erebor.helpers.mode','erebor',{version:b.version,enabled:b.enabled,allMains:!!b.allMains});
   });
-  wake();return {enabled:b.enabled};
+  wake();campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);return {enabled:b.enabled};
  });
  app.post(base+'/automatik',async req=>{
   const {actor,b}=productionContext(req);
   if(typeof b.enabled!=='boolean')throw new HttpError(400,'Automatikzustand fehlt.');
   tx(db,()=>{production.switch(b.version,b.site,b.enabled);logActivity(db,actor,'erebor.automatic.mode',b.site,{enabled:b.enabled,version:b.version});});
-  wake();return {site:b.site,enabled:b.enabled};
+  wake();campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);return {site:b.site,enabled:b.enabled};
  });
  app.post(base+'/vorziehen',async req=>{
   const {actor,b,p}=productionContext(req);
@@ -1142,7 +1199,7 @@ export function registerEreborQueue(app,campus){
   const entry=production.ordered(p,b.site).open.find(f=>f.name===b.file&&f.sha256===b.sha256);
   if(!entry||entry.slot||entry.name===read(b.site).job?.desired.blueprint)throw new HttpError(409,'Nur einen offenen Abschnitt dieser Kanone vorziehen.');
   tx(db,()=>{production.promote(b.version,b.site,entry.name);logActivity(db,actor,'erebor.plan.priority',b.site,{file:entry.name,version:b.version});});
-  wake();return {site:b.site,file:entry.name};
+  wake();campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);return {site:b.site,file:entry.name};
  });
  app.post(base+'/laden',async(req,reply)=>{
   const actor=requireActor(req,'admin'),b=req.body,p=project();
@@ -1167,7 +1224,7 @@ export function registerEreborQueue(app,campus){
    const r=choices.add(b.version,b.site,job,bytes,old?.desired.file??null);
    logActivity(db,actor,'erebor.plan.laden',b.site,{file:b.file,version:b.version,id:r.id});return r;
   });
-  wake();return reply.code(202).send({...receipt,site:b.site});
+  wake();campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);return reply.code(202).send({...receipt,site:b.site});
  });
  app.post(base,async req=>{
   const actor=requireActor(req,'admin');
@@ -1175,6 +1232,7 @@ export function registerEreborQueue(app,campus){
   const b=req.body;
   configureEreborQueue(db,b,actor);
   if(b.action==='prepare')wake();
+  campus.hub?.bumpMany(['erebor.dashboard','erebor.fleet','erebor.queue']);
   return status();
  });
 }

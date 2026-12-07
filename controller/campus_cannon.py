@@ -95,6 +95,7 @@ class CannonBridge:
         self.path = self.base / 'discord/cannon-registry.json'
         self.pending = {}
         self.lock = threading.Lock()
+        self._hash_cache = {}
 
     def registry(self):
         return json.loads(self.path.read_text()) if self.path.exists() else {}
@@ -154,8 +155,17 @@ class CannonBridge:
         path = root / owner / filename
         try:
             if path.is_symlink() or path.parent.is_symlink() or not path.resolve().is_relative_to(root): return None
-            if path.stat().st_size > 16*1024*1024: return None
-            return hashlib.sha256(path.read_bytes()).hexdigest()
+            st = path.stat()
+            if st.st_size > 16*1024*1024: return None
+            cache_key = (str(path), st.st_mtime_ns, st.st_size)
+            cached = self._hash_cache.get(cache_key)
+            if cached is not None:
+                return cached
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if len(self._hash_cache) >= 512:
+                self._hash_cache.pop(next(iter(self._hash_cache)))
+            self._hash_cache[cache_key] = digest
+            return digest
         except OSError:
             return None
 

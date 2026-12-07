@@ -43,14 +43,27 @@ export function createApiToken(db, userId, name, scope) {
 }
 
 // Resolves the caller from a bearer token or session cookie. Returns null when anonymous.
-export function resolveActor(db, req) {
+// Throttle api_tokens.last_used_at SQLite writes to max once per 60s per token to eliminate WAL write churn.
+const tokenLastUsedWrite = new WeakMap(); // db -> Map<tokenId, ms>
+const TOKEN_TOUCH_INTERVAL_MS = 60_000;
+
+export function resolveActor(db, req, { touch = true } = {}) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) {
     const token = auth.slice(7).trim();
     const row = db.prepare(`SELECT t.id AS token_id, t.scope, t.name AS token_name, u.* FROM api_tokens t JOIN users u ON u.id = t.user_id
       WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.disabled_at IS NULL`).get(sha256(token));
     if (!row) return { invalid: true };
-    db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now(), row.token_id);
+    if (touch) {
+      let seen = tokenLastUsedWrite.get(db);
+      if (!seen) { seen = new Map(); tokenLastUsedWrite.set(db, seen); }
+      const nowMs = Date.now();
+      const prev = seen.get(row.token_id) || 0;
+      if (!prev || nowMs - prev >= TOKEN_TOUCH_INTERVAL_MS) {
+        seen.set(row.token_id, nowMs);
+        db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now(), row.token_id);
+      }
+    }
     return { via: 'token', scope: row.scope, tokenId: row.token_id, tokenName: row.token_name, user: { id: row.id, username: row.username, role: row.role } };
   }
   const cookie = req.cookies?.[SESSION_COOKIE];

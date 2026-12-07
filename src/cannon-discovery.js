@@ -1,4 +1,5 @@
 import {reportsComputerId} from './feeder-version.js';
+import {isEreborStation} from './erebor-feeder.js';
 // Match a reporting CC computer to the saved world, then require the signed host
 // to prove that exact computer/chest/cannon chain against the live game.
 import { isDeepStrictEqual } from 'node:util';
@@ -16,7 +17,8 @@ const same = isDeepStrictEqual;
 export function createCannonDiscovery({ app, campus, schematics, request, row, record, withStationsLocked, busy, afterBound }) {
   const db = campus.db, config = campus.config;
   const configured = config.cannonDiscoveryEnabled !== false;
-  const intervalMs = config.cannonDiscoveryIntervalMs ?? 30_000;
+  const intervalMs = config.cannonDiscoveryIntervalMs ?? 120_000;
+  const boundReverifyMs = config.cannonDiscoveryBoundMs ?? 300_000;
   const scan = config.cannonDiscoveryScan || (async (...args) => (await import('./cannon-discovery-map.js')).discoverCannon(...args));
   const bridgeAvailable = !!(config.cannonBridgeRequest || (config.cannonBridgeUrl && config.cannonBridgeSecret?.length >= 32));
   db.exec(`CREATE TABLE IF NOT EXISTS cannon_discovery (
@@ -25,7 +27,9 @@ export function createCannonDiscovery({ app, campus, schematics, request, row, r
   )`);
   const saved = name => db.prepare('SELECT * FROM cannon_discovery WHERE name=?').get(name);
   let timer, kickTimer, running = null, closing = false;
+  // Erebor stations have fixed surveyed coordinates and never use Campus-box discovery.
   const managed = name => {
+    if (isEreborStation(name)) return false;
     const stored = saved(name);
     if (stored) return !!stored.automatic;
     return configured && reportsComputerId(statusOf(row(name))?.script);
@@ -37,7 +41,8 @@ export function createCannonDiscovery({ app, campus, schematics, request, row, r
       return {state:'pending',message:'Warte auf die Computer-ID des aktuellen Versorgers.'};
     }
     if (!fresh(status)) return {state:'offline',message:'Computer meldet sich nicht mehr. Gespeicherte Position bleibt erhalten; Vorbereitung wartet.'};
-    const duplicate = db.prepare('SELECT name,status_json FROM cannons WHERE name<>? COLLATE NOCASE').all(name).find(other => {
+    // Filter by computerId in SQLite instead of JSON.parsing every station row (avoids O(N^2) work across 87+ stations).
+    const duplicate = db.prepare("SELECT name,status_json FROM cannons WHERE name<>? COLLATE NOCASE AND json_extract(status_json,'$.computerId')=?").all(name, status.computerId).find(other => {
       const reported = statusOf(other);
       return fresh(reported) && reported?.computerId === status.computerId;
     });
@@ -45,13 +50,14 @@ export function createCannonDiscovery({ app, campus, schematics, request, row, r
     return null;
   }
   function view(name) {
+    if (isEreborStation(name)) return null;
     const stored = saved(name), status = statusOf(row(name));
     if (!managed(name)) return null;
     const previous = stored && JSON.parse(stored.state_json);
     const invalid = eligibility(name,status);
     if (invalid) return {...invalid,automatic:true,computerId:status?.computerId ?? null,checkedAt:previous?.checkedAt ?? null};
     if (!stored || stored.identity_json !== identityOf(status)) return {state:'pending',message:'Computer erkannt. Position von Kiste und Kanone wird geprüft.',automatic:true,computerId:status.computerId,checkedAt:previous?.checkedAt ?? null};
-    if (previous.state === 'bound' && (!record(name) || Date.now()-Date.parse(previous.checkedAt)>90_000)) return {...previous,state:'pending',message:'Gespeicherte Position wird erneut live geprüft.'};
+    if (previous.state === 'bound' && (!record(name) || Date.now()-Date.parse(previous.checkedAt)>boundReverifyMs)) return {...previous,state:'pending',message:'Gespeicherte Position wird erneut live geprüft.'};
     return previous;
   }
   function save(name, status, state, candidate = null) {
@@ -129,9 +135,12 @@ export function createCannonDiscovery({ app, campus, schematics, request, row, r
     return {identity:identityOf(statusOf(current)),assignment:current?.assignment,binding:record(name)?.binding_json};
   }
   async function discover(name, actor = null, force = false) {
+    if (!force && isEreborStation(name)) return;
     const stored = saved(name), reported = statusOf(row(name));
     if (!force && (!managed(name) || busy(name))) return;
-    if (!force && stored && stored.identity_json === identityOf(reported) && Date.now()-Date.parse(JSON.parse(stored.state_json).checkedAt)<intervalMs) return;
+    const prevState = stored ? JSON.parse(stored.state_json) : null;
+    const cooldown = prevState?.state === 'bound' ? Math.max(intervalMs, boundReverifyMs / 2) : intervalMs;
+    if (!force && stored && stored.identity_json === identityOf(reported) && Date.now()-Date.parse(prevState.checkedAt)<cooldown) return;
     const result = await ensure(name,{actor,automatic:force});
     if (result?.changed && !closing) await afterBound(name,actor);
     return result?.discovery;
@@ -141,6 +150,7 @@ export function createCannonDiscovery({ app, campus, schematics, request, row, r
     running = (async()=>{
       for (const r of db.prepare('SELECT name FROM cannons ORDER BY name').all()) {
         if (closing) break;
+        if (isEreborStation(r.name)) continue;
         try { await discover(r.name); } catch { /* Stored diagnosis is returned by alignment.view. */ }
       }
     })();
@@ -154,7 +164,14 @@ export function createCannonDiscovery({ app, campus, schematics, request, row, r
       ON CONFLICT(name) DO UPDATE SET automatic=0,state_json=excluded.state_json`).run(name,JSON.stringify({state:'manual',message:'Kanonenblock manuell bestätigt.',checkedAt:now()}));
   }
   app.addHook('onResponse',async(req,reply)=>{
-    if (req.method==='POST' && req.routeOptions.url==='/api/cannons/:name/status' && reply.statusCode<300) kick();
+    if (req.method==='POST' && req.routeOptions.url==='/api/cannons/:name/status' && reply.statusCode<300) {
+      const name = req.params?.name;
+      if (!name || isEreborStation(name) || !managed(name)) return;
+      const stored = saved(name), reported = statusOf(row(name));
+      const prevState = stored ? JSON.parse(stored.state_json) : null;
+      // Only wake discovery on identity change or when unbound/stale, never on steady-state heartbeats.
+      if (!stored || stored.identity_json !== identityOf(reported) || prevState?.state !== 'bound') kick();
+    }
   });
   app.addHook('onReady',async()=>{kick();timer=setInterval(kick,intervalMs);timer.unref();});
   app.addHook('preClose',async()=>{closing=true;clearTimeout(kickTimer);clearInterval(timer);});

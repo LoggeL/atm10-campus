@@ -5,6 +5,7 @@ import {regionMtime} from './region.js';
 import {stoneBatchTiles} from '../public/assets/stone-placement.js';
 import {storedZipEntry} from './zip.js';
 import {sendPackagePreview} from './preview/service.js';
+import {sendCachedJson} from './http-cache.js';
 
 // Immutable, authenticated server downloads. Preparing never changes Minecraft or the plan.
 export function registerPreparedStoneRoutes(app,campus,{project,manifest,run,blueprintPreviews}) {
@@ -41,7 +42,7 @@ export function registerPreparedStoneRoutes(app,campus,{project,manifest,run,blu
     rows.push(...db.prepare('SELECT project_id,version,cannon,part,sha256,report_json,saved_at FROM project_stone_packages WHERE project_id=? AND version=? ORDER BY cannon,part').all(p.id,source).filter(r=>!found.has(r.cannon+':'+r.part)));
    }
   }
-  return reply.header('Cache-Control','private, no-store').send({project:p.id,version:p.version,packages:rows.map(summary)});
+  return sendCachedJson(req,reply,{project:p.id,version:p.version,packages:rows.map(summary)});
  });
  app.post('/api/projects/:id/stone/prepared',async req=>{
   const actor=requireActor(req,'write'),p=project(req),b=req.body;
@@ -73,6 +74,7 @@ export function registerPreparedStoneRoutes(app,campus,{project,manifest,run,blu
    db.prepare('INSERT INTO project_stone_packages(project_id,version,cannon,part,sha256,zip,report_json,saved_at,user_id) VALUES(?,?,?,?,?,?,?,?,?)').run(p.id,p.version,b.cannon,b.part,pending.sha256,pending.bytes,JSON.stringify(pending.report),at,actor.user.id);
    logActivity(db,actor,'project.stone.prepare',p.id,{version:p.version,cannon:b.cannon,part:b.part,files:pending.report.files.length,blocks:pending.report.blocks,sha256:pending.sha256});
    previews.delete(b.preview);
+   campus.hub?.bump('erebor.catalog');
    return {saved:true,package:summary(find(p,b.cannon,b.part)),worldPlacement:false};
   });
  });

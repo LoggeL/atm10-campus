@@ -134,6 +134,13 @@ export function projectProgress(db, production, project, sites, active) {
   };
 }
 
+const indexedDbs = new WeakSet();
+function ensureFinishedIndex(db) {
+  if (indexedDbs.has(db)) return;
+  db.exec('CREATE INDEX IF NOT EXISTS idx_erebor_finished_v_at ON erebor_finished_plans(version, finished_at)');
+  indexedDbs.add(db);
+}
+
 // Completed plan volume and unfinished plan volume use the same unit. The rolling
 // wall-clock window includes pauses and plan changes and survives a server restart.
 export function massifForecast(db, version, filling, enabled, now = Date.now()) {
@@ -146,19 +153,32 @@ export function massifForecast(db, version, filling, enabled, now = Date.now()) 
   if (!(remainingBlocks > 0)) return { state: 'unknown' };
   if (!enabled) return { state: 'paused', remainingBlocks };
 
+  ensureFinishedIndex(db);
   const published = db.prepare('SELECT created FROM erebor_massif_runs WHERE v=?').get(version);
   const started = Date.parse(published?.created);
   const since = Math.max(now - 2 * 3600000, Number.isFinite(started) ? started : 0);
   const windowSeconds = (now - since) / 1000;
-  const receipts = db
-    .prepare(
-      `SELECT count(*) AS parts, coalesce(sum(t.blocks),0) AS blocks, max(f.finished_at) AS latest
-    FROM erebor_massif_tiles t JOIN erebor_finished_plans f
-    ON f.version=t.v AND f.site=t.site AND f.name='EREBOR_STEIN_' || t.site || '_MASSIV_' || t.tile || '_V' || t.v
-    WHERE t.v=? AND t.done=1 AND (t.special=0 OR t.tile GLOB '*_URN_*_BE')
-    AND (?=0 OR t.tile GLOB '*_URN_*_BE') AND f.finished_at BETWEEN ? AND ?`,
-    )
-    .get(version, Number(filling.solid.done===filling.solid.total&&filling.cavity.done===filling.cavity.total), new Date(since).toISOString(), new Date(now).toISOString());
+  // Filter finished plans by indexed 2h time window FIRST, then lookup tiles by PK (v, tile).
+  const urnsOnly = filling.solid.done === filling.solid.total && filling.cavity.done === filling.cavity.total;
+  const recent = db.prepare(
+    'SELECT site, name, finished_at FROM erebor_finished_plans WHERE version=? AND finished_at BETWEEN ? AND ?',
+  ).all(version, new Date(since).toISOString(), new Date(now).toISOString());
+  const tileLookup = db.prepare('SELECT blocks, special, site FROM erebor_massif_tiles WHERE v=? AND tile=? AND done=1');
+  let parts = 0, blocks = 0, latest = null;
+  for (const r of recent) {
+    const prefix = 'EREBOR_STEIN_' + r.site + '_MASSIV_';
+    const suffix = '_V' + version;
+    if (!r.name.startsWith(prefix) || !r.name.endsWith(suffix)) continue;
+    const tile = r.name.slice(prefix.length, -suffix.length);
+    const isUrn = tile.includes('_URN_') && tile.endsWith('_BE');
+    if (urnsOnly && !isUrn) continue;
+    const t = tileLookup.get(version, tile);
+    if (!t || t.site !== r.site || (t.special && !isUrn)) continue;
+    parts++;
+    blocks += t.blocks;
+    if (!latest || r.finished_at > latest) latest = r.finished_at;
+  }
+  const receipts = { parts, blocks, latest };
   const sample = { remainingBlocks, windowSeconds, completedParts: receipts.parts };
   if (windowSeconds < 900 || receipts.parts < 2 || !receipts.blocks) return { state: 'sampling', ...sample };
   if (now - Date.parse(receipts.latest) > 30 * 60000) return { state: 'inactive', ...sample };

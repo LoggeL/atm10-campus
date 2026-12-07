@@ -5,6 +5,7 @@ import {tx,logActivity} from './db.js';
 import {surfaceParts} from './erebor-surface.js';
 import {storedZipEntry} from './zip.js';
 import {landscapeProgress,carrySurfaceJobs} from './erebor-landscape-work.js';
+import {sendCachedJson} from './http-cache.js';
 
 // Publication totals are distinct from blocks placed in the Minecraft world.
 export function surfaceOverview(db,project){
@@ -35,15 +36,15 @@ export function registerSurface(app,campus){
   const part=surfaceParts(src.plan,src.draft).find(p=>p.id===id);
   if(!part)throw new HttpError(404,'Region fehlt.');return part;
  }
- app.get(path,async req=>{
+ app.get(path,async(req,reply)=>{
   requireActor(req,'read');const s=source();
-  return {projectVersion:s.v,revision:s.r,parts:surfaceParts(s.plan,s.draft).map(p=>{
+  return sendCachedJson(req,reply,{projectVersion:s.v,revision:s.r,parts:surfaceParts(s.plan,s.draft).map(p=>{
    const r=summary.get(s.v,s.r,p.id);return {id:p.id,published:!!r,version:r?.version??0,...r&&JSON.parse(r.summary)};
-  })};
+  })});
  });
- app.get(path+'/:id',async req=>{
+ app.get(path+'/:id',async(req,reply)=>{
   requireActor(req,'read');const s=source(),row=detail.get(s.v,s.r,req.params.id);
-  if(!row)throw new HttpError(404,'Paket noch nicht veröffentlicht.');return JSON.parse(row.report);
+  if(!row)throw new HttpError(404,'Paket noch nicht veröffentlicht.');return sendCachedJson(req,reply,JSON.parse(row.report));
  });
  app.get(path+'/:id/:file',async(req,reply)=>{
   requireActor(req,'read');const s=source(),{id,file}=req.params;
@@ -85,7 +86,7 @@ export function registerSurface(app,campus){
    const report=check.report,stats={files:report.files.length,blocks:report.blocks,trees:report.trees,treeMode:report.treeMode,unknown:report.unknown.length,supportedLater:report.supportedLater,savedAt:report.savedAt};
    if(convert){const old=select('report,zip').get(...keys);carrySurfaceJobs(db,s.v,s.r,JSON.parse(old.report),old.zip,report);}
    db.prepare('INSERT OR REPLACE INTO erebor_surface_parts VALUES(?,?,?,?,?,?,?)').run(...keys,b.baseVersion+1,JSON.stringify(stats),JSON.stringify(report),check.zip);
-   logActivity(db,actor,'project.landscape.publish',id,{projectVersion:s.v,revision:s.r,...stats});latest=null;return stats;
+   logActivity(db,actor,'project.landscape.publish',id,{projectVersion:s.v,revision:s.r,...stats});latest=null;campus.hub?.bumpMany(['erebor.catalog','erebor.dashboard']);return stats;
   });
  });
 }

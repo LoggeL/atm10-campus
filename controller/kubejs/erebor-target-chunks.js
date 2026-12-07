@@ -17,17 +17,18 @@
   if (!survey || survey.project !== 'erebor' || survey.sites.length !== 37)
     throw Error('Erebor: Kanonenstandorte fehlen.')
   var stations = []
+  function position(v) { return new BlockPos(v[0],v[1],v[2]) }
   survey.sites.forEach(function (s) {
     var p = s.cannon
-    stations.push({site:s.site, pos:new BlockPos(p[0],p[1],p[2]), chest:s.chest, active:false, lastError:-1200})
+    stations.push({site:s.site, pos:new BlockPos(p[0],p[1],p[2]), chest:s.chest, chestPos:position(s.chest), active:false, lastError:-1200})
   })
   var pairs = JsonIO.read('kubejs/config/erebor-parallel.json')
-  function position(v) { return new BlockPos(v[0],v[1],v[2]) }
   if (pairs && pairs.version === survey.version) {
     pairs.sites.forEach(function (pair) {
       if (!pair.B || !pair.C) return
+      var pairChestPos = position(pair.chest)
       ;['B','C'].forEach(function (slot) {
-        stations.push({site:pair.site+slot,pos:position(pair[slot]),pair:pair,active:false,lastError:-1200})
+        stations.push({site:pair.site+slot,pos:position(pair[slot]),pair:pair,chestPos:pairChestPos,active:false,lastError:-1200})
       })
     })
   }
@@ -35,8 +36,9 @@
   var k09 = JsonIO.read('kubejs/config/k09-groups.json')
   if(k09 && k09.version===survey.version && k09.site==='K09') {
     k09.groups.forEach(function(g) {
+      var chestPos=position(g.chest), feederPos=position(g.computer)
       Object.keys(g.slots).forEach(function(slot) {
-        stations.push({site:'K09'+slot,pos:position(g.slots[slot]),chest:g.chest,feeder:g.computer,label:'erebor-'+g.name,active:false,lastError:-1200})
+        stations.push({site:'K09'+slot,pos:position(g.slots[slot]),chest:g.chest,chestPos:chestPos,feeder:g.computer,feederPos:feederPos,label:'erebor-'+g.name,active:false,lastError:-1200})
       })
     })
   }
@@ -46,35 +48,42 @@
   if (expansion && expansion.project === 'erebor-cannon-expansion' && expansion.version === survey.version) {
     expansion.sites.forEach(function (site) {
       site.groups.forEach(function (group) {
+        var chestPos=position(group.chest), feederPos=position(group.computer)
         Object.keys(group.slots).forEach(function (slot) {
-          stations.push({site:site.site+slot,pos:position(group.slots[slot]),chest:group.chest,
-            feeder:group.computer,label:'erebor-'+group.name,active:false,lastError:-1200})
+          stations.push({site:site.site+slot,pos:position(group.slots[slot]),chest:group.chest,chestPos:chestPos,
+            feeder:group.computer,feederPos:feederPos,label:'erebor-'+group.name,active:false,lastError:-1200})
         })
       })
     })
   }
   // END campus expansion groups
 
-  function renew(level, chunks, station, row) {
+  function renew(level, chunks, station, row, fullCheck) {
     var pos = station.pos
     // Reading a sleeping station must not create a new chunk ticket.
     if (!chunks.getChunkNow(pos.getX() >> 4, pos.getZ() >> 4)) return false
     var c = level.getBlockEntity(pos)
     if (!(c instanceof Cannon)) return false
-    if (station.chest || station.pair) {
-      var chestState = level.getBlockState(position(station.chest || station.pair.chest))
+    if (station.chestPos) {
+      var chestState = level.getBlockState(station.chestPos)
       row.chestBlock = String(Registries.BLOCK.getKey(chestState.getBlock()))
       row.ready = supplyChests.indexOf(row.chestBlock) >= 0 &&
         String(chestState.getValue(chestState.getBlock().getStateDefinition().getProperty('type')).name()).toLowerCase() === 'single'
     }
-    if(station.feeder) {
-      var fp=position(station.feeder)
+    if(station.feederPos) {
+      var fp=station.feederPos
       if(!chunks.getChunkNow(fp.getX() >> 4,fp.getZ() >> 4)) return false
       var computer=level.getBlockEntity(fp)
-      if(!computer || String(Registries.BLOCK.getKey(level.getBlockState(fp).getBlock()))!=='computercraft:computer_advanced')return false
-      var tag=computer.saveWithoutMetadata(level.registryAccess())
-      if(!tag || !tag.contains('ComputerId') || String(tag.getString('Label'))!==station.label || !tag.getBoolean('On'))return false
-      row.feederId=Number(tag.getInt('ComputerId'))
+      if(!computer || String(Registries.BLOCK.getKey(level.getBlockState(fp).getBlock()))!=='computercraft:computer_advanced'){
+        station.feederOk=false; station.feederId=undefined; return false
+      }
+      if(fullCheck || station.feederId===undefined) {
+        var tag=computer.saveWithoutMetadata(level.registryAccess())
+        station.feederOk=!!(tag && tag.contains('ComputerId') && String(tag.getString('Label'))===station.label && tag.getBoolean('On'))
+        station.feederId=station.feederOk ? Number(tag.getInt('ComputerId')) : undefined
+      }
+      if(!station.feederOk)return false
+      row.feederId=station.feederId
     }
     var item = c.inventory.getStackInSlot(0)
     row.upload=String(item.get(Components.SCHEMATIC_FILE)||'')
@@ -184,13 +193,17 @@ function campusReadNetwork(level,survey) {
   var ticks = 0
   ServerEvents.tick(function (event) {
     if (++ticks % 10 !== 0) return
+    var writeReport = ticks % 80 === 0
+    var sweepAll = writeReport || ticks % 40 === 0 || ticks === 10
     var level = event.server.overworld(), chunks = level.getChunkSource()
     var report={}
     stations.forEach(function (station) {
+      if (!sweepAll && station.idle) return
       try {
         var row = {}
-        var active = renew(level,chunks,station,row)
-        report[station.site]=row
+        var active = renew(level, chunks, station, row, writeReport)
+        station.idle = !active && !station.previous
+        if (writeReport) report[station.site] = row
         if (active !== station.active) {
           console.info('Erebor-Zielchunks '+station.site+': '+(active?'aktiv':'laufen aus'))
           station.active = active
@@ -202,7 +215,7 @@ function campusReadNetwork(level,survey) {
         }
       }
     })
-    if (ticks%80===0) {
+    if (writeReport) {
       if(ticks%240===0 || !network)network=campusReadNetwork(level,survey)
       JsonIO.write('kubejs/config/erebor-target-live.json',{version:survey.version,sharedChest:4,chestTracker:5,at:Date.now(),stations:report,network:network})
     }

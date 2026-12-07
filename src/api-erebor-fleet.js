@@ -1,5 +1,5 @@
 import {groupOf,slotsFor} from './erebor-groups.js';
-import {ASSET_VERSION,campusPage} from './campus-page.js';
+import {campusReportPage} from './campus-page.js';
 import {readFileSync} from 'node:fs';
 import {stationSource} from './erebor-me-order.js';
 import {Worker} from 'node:worker_threads';
@@ -8,6 +8,7 @@ import {tx,now,logActivity} from './db.js';
 import {normalizeOptions} from './api-stations.js';
 import {zipStore} from './zip.js';
 import {parallelLayout} from './erebor-parallel.js';
+import {sendCachedJson} from './http-cache.js';
 
 const folder=new URL('./erebor-fleet/',import.meta.url);
 const file=name=>readFileSync(new URL(name,folder));
@@ -24,18 +25,25 @@ function linkPage(report,actor) {
     const portCell=head.present===null
       ?'<span class="c-badge c-badge--neutral">Unbekannt</span>'
       :head.present
-        ?'<span class="c-badge c-badge--ok">Belegt: '+head.ports.length+'/8</span>'+(ports?'<div class="cell-note">'+ports+'</div>':'')
+        ?'<span class="c-badge c-badge--ok">Belegt: '+head.ports.length+'/8</span>'+(ports?'<div class="c-mono muted" style="font-size:var(--text-xs);margin-top:4px">'+ports+'</div>':'')
         :'<span class="c-badge c-badge--danger">Hub fehlt</span>';
     const checkCell=pending.length
-      ?'<span class="c-badge c-badge--warn">Offen</span><div class="cell-note">'+pending.join(', ')+'</div>'
+      ?'<span class="c-badge c-badge--warn">Offen</span><div class="muted" style="font-size:var(--text-xs);margin-top:4px">'+pending.join(', ')+'</div>'
       :'<span class="c-badge c-badge--ok">Alle gekoppelt</span>';
     return '<tr><th scope="row">'+label(id)+'</th><td class="c-mono">'+(head.position||pos).join(' / ')+'</td><td>'+links.map(name).join(', ')+'</td><td>'+portCell+'</td><td>'+checkCell+'</td></tr>';
   }).join('');
   const surveyed=new Date(report.surveyedAt).toLocaleString('de-DE',{timeZone:'Europe/Berlin'});
-  return campusPage('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Funkverbindungen · ATM10 Campus</title><link rel="stylesheet" href="/assets/app.css?v='+ASSET_VERSION+'"></head><body><a class="skip-link" href="#main">Zum Inhalt</a><!-- campus-navigation --><main id="main" class="c-shell">'+
-    '<div class="c-page-head"><div class="c-page-head-main"><p class="c-eyebrow">Bauprojekt Erebor · Stationstechnik</p><h1>Funkverbindungen bei Erebor</h1><p class="c-page-sub">Mit dem ME Wireless Setup Kit beide Partner eines Paars rechtsklicken. Bei einer Kanone den Wireless Connector anklicken. Eine Hub-Verbindung wird nur einmal gekoppelt.</p></div>'+
-    '<div class="c-page-actions"><span class="c-status-pill c-status-pill--info"><span class="c-status-dot c-status-dot--info" aria-hidden="true"></span>Weltstand: '+surveyed+' Uhr (Berlin)</span><a class="c-btn c-btn--sm" href="/app?project=erebor#cannon-coordinates">← Kanonenstandorte</a></div></div>'+
-    '<div class="c-table-wrap table-wrap" role="region" aria-label="Funkverbindungen" tabindex="0"><table><thead><tr><th scope="col">Hub</th><th scope="col">X / Y / Z</th><th scope="col">Vorgesehene Partner</th><th scope="col">Gespeicherte Ports</th><th scope="col">Zu prüfen</th></tr></thead><tbody>'+rows+'</tbody></table></div></main></body></html>',actor,'tech');
+  return campusReportPage({
+    title:'Funkverbindungen bei Erebor',
+    eyebrow:'Bauprojekt Erebor · Stationstechnik',
+    subtitle:'Mit dem ME Wireless Setup Kit beide Partner eines Paars rechtsklicken. Bei einer Kanone den Wireless Connector anklicken. Eine Hub-Verbindung wird nur einmal gekoppelt.',
+    backHref:'/app?project=erebor#cannon-coordinates',
+    backLabel:'← Kanonenstandorte',
+    actionsHtml:'<span class="c-sync-pill" data-mode="sse"><span class="c-led c-led--fluix" aria-hidden="true"></span><span class="c-sync-time">Weltstand: '+surveyed+' Uhr (Berlin)</span></span>',
+    bodyHtml:'<div class="c-table-wrap" role="region" aria-label="Funkverbindungen" tabindex="0"><table class="c-table c-table--dense"><thead><tr><th scope="col">Hub</th><th scope="col">X / Y / Z</th><th scope="col">Vorgesehene Partner</th><th scope="col">Gespeicherte Ports</th><th scope="col">Zu prüfen</th></tr></thead><tbody>'+rows+'</tbody></table></div>',
+    actor,
+    section:'tech',
+  });
 }
 function checkedLayout(req,campus,permission='read') {
   const actor=requireActor(req,permission);
@@ -47,12 +55,18 @@ function checkedLayout(req,campus,permission='read') {
   return actor;
 }
 export function registerEreborFleet(app,campus) {
+  function networkViewFrom(name,report){
+    const site=groupOf(name)?.name.split('-')[0]??/^erebor-(K\d{2})$/i.exec(name)?.[1]?.toUpperCase();
+    if(!site)return null;
+    const network=report?.network;
+    const group=groupOf(name),key=group?.name.includes('-2')?group.name:site;
+    return network?.stations?.[key]?{...network.stations[key],at:network.at,source:network.source,power:network.power}:{stale:true,at:null};
+  }
+  campus.ereborNetworkViewSync=(name,report=campus.ereborLiveCached?.())=>networkViewFrom(name,report);
   campus.ereborNetworkView=async name=>{
     const site=groupOf(name)?.name.split('-')[0]??/^erebor-(K\d{2})$/i.exec(name)?.[1]?.toUpperCase();
     if(!site)return null;
-    const network=(await campus.ereborLiveReport(parallelLayout.version))?.network;
-    const group=groupOf(name),key=group?.name.includes('-2')?group.name:site;
-    return network?.stations?.[key]?{...network.stations[key],at:network.at,source:network.source,power:network.power}:{stale:true,at:null};
+    return networkViewFrom(name,await campus.ereborLiveReport(parallelLayout.version));
   };
   const prefix='/api/projects/erebor/cannon-sites';
   const profile={bufferStacks:16,gunpowder:64};
@@ -93,31 +107,47 @@ export function registerEreborFleet(app,campus) {
       const verified=supplySettings(sites).filter(matches).length;
       if(verified!==sites.length)throw new HttpError(409,'Die gespeicherten Puffer konnten nicht vollständig bestätigt werden.');
       if(pending.length)logActivity(campus.db,actor,'erebor.supply.settings','erebor',{...changes,sites:pending.map(s=>s.site)});
+      campus.hub?.bump('erebor.fleet');
       return {verified,total:sites.length};
     });
   });
-  app.get(prefix+'/dreierbetrieb',async(req,reply)=>{
-    requireActor(req,'read');
-    if(req.query.format!=='json')return reply.redirect('/app?project=erebor#cannons');
-    checkedLayout(req,campus);
+  function buildFleetPayload(report){
     const version=parallelLayout.version;
-    const report=await campus.ereborLiveReport(version);
     const jobs=campus.ereborHelpers.list(version);
-    const diagnostics=await Promise.all(layout.sites.map(async s=>{
-      const row=campus.db.prepare('SELECT status_json,last_seen_at FROM cannons WHERE name=?').get('erebor-'+s.site);
+    const cannonRows=new Map(campus.db.prepare("SELECT name,status_json,last_seen_at FROM cannons WHERE name LIKE 'erebor-K%'").all().map(r=>[r.name,r]));
+    const diagnostics=layout.sites.map(s=>{
+      const full='erebor-'+s.site,row=cannonRows.get(full);
       const status=JSON.parse(row?.status_json||'null');
-      return {name:s.site,online:!!row?.last_seen_at&&Date.now()-Date.parse(row.last_seen_at)<180000,status,network:await campus.ereborNetworkView('erebor-'+s.site)};
-    }));
+      return {name:s.site,online:!!row?.last_seen_at&&Date.now()-Date.parse(row.last_seen_at)<180000,status,network:networkViewFrom(full,report)};
+    });
     const stations=parallelLayout.sites.map(pair=>({...pair,helpers:slotsFor(pair.site).slice(1).map(slot=>({
       slot,job:jobs.find(j=>j.site===pair.site&&j.slot===slot)||null,live:report?.stations?.[pair.site+slot]||null
     }))}));
-    reply.header('Cache-Control','private, no-store');
     const enabled=campus.ereborHelpers.isEnabled(version);
     const queue=campus.db.prepare('SELECT version,enabled FROM erebor_queue_config WHERE id=1').get();
     const settings=supplySettings();
     const stoneOrders=JSON.parse(stationOptions.get('erebor-K02')?.options_json||'{}')?.stoneAutoCraft===true;
     const resume=campus.db.prepare('SELECT site,slot,result,expires FROM erebor_resume WHERE version=? ORDER BY site,slot').all(version);
     return {version,enabled,stoneOrders,autoLoad:!!queue?.enabled,staleQueue:!!queue&&queue.version!==version,at:report?.at||null,chestTracker:report?.chestTracker??null,chestController:report?.chestController??null,stations,diagnostics,power:report?.network?.power||[],supplySettings:settings,resume};
+  }
+  campus.hub?.registerProducer('erebor.fleet',()=>{
+    const row=campus.db.prepare('SELECT plan_json FROM build_projects WHERE id=?').get('erebor');
+    if(!row)return undefined;
+    const report=campus.ereborLiveCached?.()??null;
+    return buildFleetPayload(report);
+  });
+  const fleetChangesStmt=campus.db.prepare('SELECT total_changes() AS c');
+  app.get(prefix+'/dreierbetrieb',async(req,reply)=>{
+    requireActor(req,'read');
+    if(req.query.format!=='json')return reply.redirect('/app?project=erebor#cannons');
+    checkedLayout(req,campus);
+    const version=parallelLayout.version;
+    const report=await campus.ereborLiveReport(version);
+    const extraStamp=`${fleetChangesStmt.get().c}:${report?.at??0}`;
+    const entry=campus.hub
+      ? campus.hub.cachedSync('erebor.fleet',['erebor.fleet','cannons'],()=>buildFleetPayload(report),{extraStamp,ttlMs:2500})
+      : buildFleetPayload(report);
+    return sendCachedJson(req,reply,entry);
   });
   app.get(prefix+'/installer.zip',async(req,reply)=>{
     checkedLayout(req,campus);

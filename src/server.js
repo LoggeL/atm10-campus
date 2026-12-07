@@ -5,7 +5,7 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { config as defaultConfig } from './config.js';
 import { openDb, now } from './db.js';
 import { Campus, parseOrigin } from './campus.js';
@@ -19,7 +19,10 @@ import { registerMaterialRoutes } from './api-materials.js';
 import { registerAlignment } from './alignment.js';
 import { createSchematics } from './schematics.js';
 import { registerStationRoutes, endCannonJobs } from './api-stations.js';
-import { readAtmStarPlan } from './atm-star.js';
+import { readAtmStarPlanEntry } from './atm-star.js';
+import { registerHttpOptimization, sendCachedJson } from './http-cache.js';
+import { createWorldWatcher } from './world-watcher.js';
+import { invalidateDiscoveryMap } from './cannon-discovery-map.js';
 import { sceneJson, blueprintsBinary } from './viewer-data.js';
 import { registerPreviewRoutes } from './preview/service.js';
 import { registerRealtime } from './realtime.js';
@@ -32,7 +35,13 @@ import {registerP02} from './watercity-p02.js';
 import {registerWaterQueue} from './watercity-queue.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const page = name => readFileSync(join(root, 'public', name), 'utf8');
+const pageCache = new Map();
+const page = name => {
+  if (process.env.NODE_ENV === 'production' && pageCache.has(name)) return pageCache.get(name);
+  const content = readFileSync(join(root, 'public', name), 'utf8');
+  if (process.env.NODE_ENV === 'production') pageCache.set(name, content);
+  return content;
+};
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 export async function buildServer(config = defaultConfig) {
@@ -49,11 +58,9 @@ export async function buildServer(config = defaultConfig) {
   }
 
   app.addHook('onRequest', async req => { req.actor = resolveActor(db, req); });
-  app.addHook('onSend', async (req, reply, payload) => {
-    reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('Referrer-Policy', 'same-origin');
-    return payload;
-  });
+  registerHttpOptimization(app);
+  app.addHook('onClose', async () => { campus.hub?.close(); });
+  const dbChangesStmt = db.prepare('SELECT total_changes() AS c');
   app.setErrorHandler((err, req, reply) => {
     const status = err.statusCode || 500;
     if (status >= 500) req.log.error(err);
@@ -82,27 +89,44 @@ export async function buildServer(config = defaultConfig) {
   workspacePage('/erebor/wasserstadt','projects.html','watercity');
   registerP02(app,campus);
   registerWaterQueue(app,campus);
+  function buildWatercity(report) {
+    const betrieb = campus.waterQueueReport();
+    return { ...watercityData(db, report), betrieb, automaticNextJob: betrieb.some(r => r.at && Date.now() - r.at < 90000) };
+  }
+  campus.hub?.registerProducer('erebor.watercity', () => {
+    const ver = db.prepare("SELECT current_version FROM build_projects WHERE id='erebor'").get()?.current_version;
+    if (!ver) return undefined;
+    const report = campus.ereborLiveCached?.()?.watercity ?? null;
+    return buildWatercity(report);
+  });
   app.get('/api/projects/erebor/wasserstadt', async (req, reply) => {
-    requireActor(req,'session');
-    reply.header('Cache-Control','private, no-store');
-    const version=db.prepare("SELECT current_version FROM build_projects WHERE id='erebor'").get()?.current_version;
-    let report=null;
-    if(version)try{report=(await campus.ereborLiveReport?.(version))?.watercity??null;}catch{/* Last native snapshot stays explicitly historical. */}
-    const betrieb=campus.waterQueueReport();
-    return {...watercityData(db,report),betrieb,automaticNextJob:betrieb.some(r=>r.at&&Date.now()-r.at<90000)};
+    requireActor(req, 'session');
+    const ver = db.prepare("SELECT current_version FROM build_projects WHERE id='erebor'").get()?.current_version;
+    let report = null;
+    if (ver) try { report = (await campus.ereborLiveReport?.(ver))?.watercity ?? null; } catch { /* Last native snapshot stays explicitly historical. */ }
+    const extraStamp = `${dbChangesStmt.get().c}:${report?.at ?? 0}`;
+    const entry = campus.hub
+      ? campus.hub.cachedSync('erebor.watercity', ['erebor.watercity'], () => buildWatercity(report), { extraStamp, ttlMs: 2500 })
+      : buildWatercity(report);
+    return sendCachedJson(req, reply, entry, { cacheControl: 'private, no-store' });
   });
   workspacePage('/atm-star', 'atm-star.html', 'atm-star');
   app.get('/api/atm-star', async (req, reply) => {
     if (req.actor?.via !== 'session') throw new HttpError(401, 'Anmeldung erforderlich.');
-    reply.header('Cache-Control', 'private, no-store');
-    return readAtmStarPlan(db);
+    return sendCachedJson(req, reply, readAtmStarPlanEntry(db), { cacheControl: 'private, no-store' });
   });
+  let placementDraftCache = null;
   app.get('/api/projects/erebor/placement-draft', async (req, reply) => {
     if (req.actor?.via !== 'session') throw new HttpError(401, 'Anmeldung erforderlich.');
-    reply.header('Cache-Control', 'no-store');
     if (!config.placementDraftPath) throw new HttpError(503, 'Noch kein geprüfter Aufstellungsplan hinterlegt.');
     try {
-      return validatePlacementDraft(JSON.parse(readFileSync(config.placementDraftPath, 'utf8')));
+      const st = statSync(config.placementDraftPath);
+      const stamp = `${config.placementDraftPath}:${st.mtimeMs}:${st.size}`;
+      if (placementDraftCache?.stamp !== stamp) {
+        const value = validatePlacementDraft(JSON.parse(readFileSync(config.placementDraftPath, 'utf8')));
+        placementDraftCache = { stamp, value };
+      }
+      return sendCachedJson(req, reply, placementDraftCache.value, { cacheControl: 'private, no-store' });
     } catch {
       throw new HttpError(503, 'Aufstellungsplan nicht verfügbar oder ungültig.');
     }
@@ -125,12 +149,19 @@ export async function buildServer(config = defaultConfig) {
   });
 
   // ---------- status ----------
-  app.get('/api/status', async req => { requireActor(req, 'read'); return campus.status(); });
-  app.get('/api/activity', async req => {
+  app.get('/api/status', async (req, reply) => {
+    requireActor(req, 'read');
+    const entry = campus.hub
+      ? campus.hub.cachedSync('campus-status', ['blueprints', 'snapshots'], () => campus.status(), { extraStamp: String(dbChangesStmt.get().c), ttlMs: 5000 })
+      : campus.status();
+    return sendCachedJson(req, reply, entry);
+  });
+  app.get('/api/activity', async (req, reply) => {
     requireActor(req, 'read');
     const limit = Math.min(Number(req.query.limit) || 100, 500);
-    return db.prepare(`SELECT a.id, a.at, u.username AS user, a.via, a.action, a.target, a.detail_json AS detail FROM activity a
+    const rows = db.prepare(`SELECT a.id, a.at, u.username AS user, a.via, a.action, a.target, a.detail_json AS detail FROM activity a
       LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT ?`).all(limit).map(r => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
+    return sendCachedJson(req, reply, rows);
   });
 
   const blueprintPreviews = registerPreviewRoutes(app, campus);
@@ -138,9 +169,13 @@ export async function buildServer(config = defaultConfig) {
 
   // ---------- blueprints ----------
   const actorVia = a => (a.via === 'token' ? 'api' : 'web');
-  app.get('/api/blueprints', async req => {
+  app.get('/api/blueprints', async (req, reply) => {
     requireActor(req, 'read');
-    return campus.listBlueprints({ includeArchived: req.query.archived === '1' });
+    const inc = req.query.archived === '1';
+    const entry = campus.hub
+      ? campus.hub.cachedSync(`blueprints:${inc ? 1 : 0}`, ['blueprints'], () => campus.listBlueprints({ includeArchived: inc }), { extraStamp: String(dbChangesStmt.get().c) })
+      : campus.listBlueprints({ includeArchived: inc });
+    return sendCachedJson(req, reply, entry);
   });
   app.get('/api/blueprints.zip', async (req, reply) => {
     requireActor(req, 'read');
@@ -222,6 +257,7 @@ export async function buildServer(config = defaultConfig) {
   const materials = registerMaterialRoutes(app, campus);
   const schematics = createSchematics(campus, materials);
   const alignment = registerAlignment(app, campus, schematics);
+  campus.kickDiscovery = alignment.kickDiscovery;
   registerStationRoutes(app, campus, materials, alignment, schematics);
 
   // ---------- viewer data ----------
@@ -237,7 +273,13 @@ export async function buildServer(config = defaultConfig) {
   });
 
   // ---------- snapshots ----------
-  app.get('/api/snapshots', async req => { requireActor(req, 'read'); return { sources: Object.keys(config.worldSources), snapshots: campus.listSnapshots() }; });
+  app.get('/api/snapshots', async (req, reply) => {
+    requireActor(req, 'read');
+    const entry = campus.hub
+      ? campus.hub.cachedSync('snapshots-list', ['snapshots'], () => ({ sources: Object.keys(config.worldSources), snapshots: campus.listSnapshots() }), { extraStamp: String(dbChangesStmt.get().c) })
+      : { sources: Object.keys(config.worldSources), snapshots: campus.listSnapshots() };
+    return sendCachedJson(req, reply, entry);
+  });
   app.post('/api/snapshots', async req => {
     const a = requireActor(req, 'write');
     const b = req.body || {};
@@ -272,18 +314,42 @@ export async function seed(app, config) {
   }
 }
 
-// Periodic live capture; only rebuilds when region files changed.
+// Event-driven + periodic live capture; only rebuilds when region files changed.
 export function startScheduler(app, config) {
   if (!config.snapshotIntervalMin) return null;
+  let running = false;
+  let lastCaptureAt = 0;
+  const minIntervalMs = Math.min(config.snapshotIntervalMin * 60e3, 60_000);
   const tick = async () => {
+    if (running) return;
+    running = true;
     try {
+      lastCaptureAt = Date.now();
       const r = await app.campus.capture({ source: 'live' });
       if (!r.skipped) app.log.info({ snapshot: r.snapshot.id }, 'live snapshot captured');
       app.campus.status(); // warm analyses
     } catch (e) { app.log.warn({ err: e.message }, 'live snapshot failed'); }
+    finally { running = false; }
   };
-  setTimeout(tick, 3000);
-  return setInterval(tick, config.snapshotIntervalMin * 60e3);
+  const bootTimer = setTimeout(tick, 3000);
+  bootTimer.unref();
+  const interval = setInterval(tick, config.snapshotIntervalMin * 60e3);
+  interval.unref();
+  const watcher = createWorldWatcher(config.worldSources?.live, {
+    debounceMs: 5000,
+    onSave: () => {
+      invalidateDiscoveryMap();
+      app.campus.wakeMassifScan?.();
+      app.campus.kickDiscovery?.();
+      if (Date.now() - lastCaptureAt >= minIntervalMs) void tick();
+    },
+  });
+  app.addHook('onClose', async () => {
+    clearTimeout(bootTimer);
+    clearInterval(interval);
+    watcher.close();
+  });
+  return interval;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

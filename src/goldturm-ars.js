@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { parseNBT } from './nbt.js';
+import { sendCachedJson } from './http-cache.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
@@ -153,15 +154,16 @@ export function registerGoldArs(app, campus) {
   app.post('/api/goldturm/ars/stars17',async req=>{
     const actor=requireActor(req,'admin');
     db.prepare('INSERT OR IGNORE INTO gold_star_essences VALUES(1,?,?)').run(actor.user.id,new Date().toISOString());
+    campus.hub?.bump('goldturm.ars');
     return batch();
   });
   app.post('/api/goldturm/ars/abjuration',async req=>{
     const actor=requireActor(req,'admin');
     db.prepare('INSERT OR IGNORE INTO gold_ars_abjuration VALUES(1,?,?)').run(actor.user.id,new Date().toISOString());
+    campus.hub?.bump('goldturm.ars');
     return order();
   });
-  app.get('/api/goldturm/ars', async (req, reply) => {
-    const actor=requireActor(req,'read');
+  function buildGoldPayload(canOrder) {
     const time = Date.now();
     if (!cached || time-sampled > 20000) {
       const region = Region.open(campus.config.worldSources.live,0,0);
@@ -180,9 +182,15 @@ export function registerGoldArs(app, campus) {
     }
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);
     const status=JSON.parse(row?.status_json || '{}');
-    return reply.header('Cache-Control','private, no-store').send({...cached, station:goldStation,
-      abjurationOrder:order()?.ordered??null,starOrder:batch()?.ordered??null,canOrder:actor.via==='session'&&actor.user.role==='admin',
-      computer:status.computerId, reportedAt:status.at ?? null, test:status.goldturmArs ?? null});
+    return {...cached, station:goldStation,
+      abjurationOrder:order()?.ordered??null,starOrder:batch()?.ordered??null,canOrder,
+      computer:status.computerId, reportedAt:status.at ?? null, test:status.goldturmArs ?? null};
+  }
+  campus.hub?.registerProducer('goldturm.ars',()=>buildGoldPayload(false),{debounceMs:300});
+  app.get('/api/goldturm/ars', async (req, reply) => {
+    const actor=requireActor(req,'read');
+    const payload = buildGoldPayload(actor.via==='session'&&actor.user.role==='admin');
+    return sendCachedJson(req, reply, payload);
   });
   return ()=>({goldAbjuration:Boolean(order()),goldStarBatch:Boolean(batch())});
 }

@@ -18,6 +18,7 @@ import { landscapeFiles } from './erebor-landscape-work.js';
 import { registerEreborMeOrder, stationSource } from './erebor-me-order.js';
 import { registerGoldArs, goldStation, goldComputer, goldVersion, goldReport, goldBuildRelease } from './goldturm-ars.js';
 import { cannonReset, foreignInput } from './alignment.js';
+import { sendCachedJson } from './http-cache.js';
 
 const ccDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'cc');
 const NAME = /^[A-Za-z0-9_-]{1,40}$/;
@@ -89,6 +90,16 @@ export function endCannonJobs(db, bpId, actor) {
   return rows.length;
 }
 
+const SEEN_THROTTLE_MS = 30_000;
+const STOCK_LEADER = 'erebor-K02';
+const STOCK_STALE_MS = 180_000;
+
+function statusSignature(status) {
+  if (!status || typeof status !== 'object') return null;
+  const { at: _at, ...rest } = status;
+  return JSON.stringify(rest);
+}
+
 export function registerStationRoutes(app, campus, mat, alignment, schematics) {
   const db = campus.db;
   const meOrder = registerEreborMeOrder(app,campus);
@@ -114,7 +125,42 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     }
     return r;
   };
-  const seen = name => db.prepare('UPDATE cannons SET last_seen_at = ? WHERE name = ?').run(now(), name);
+  const lastSeenMem = new Map();
+  const lastSeenDb = new Map();
+  const seenStmt = db.prepare('UPDATE cannons SET last_seen_at = ? WHERE name = ?');
+  const seen = (name, force = false) => {
+    const t = Date.now();
+    lastSeenMem.set(name, t);
+    const prev = lastSeenDb.get(name) ?? 0;
+    if (force || t - prev >= SEEN_THROTTLE_MS) {
+      seenStmt.run(new Date(t).toISOString(), name);
+      lastSeenDb.set(name, t);
+    }
+  };
+  const effectiveLastSeen = row => {
+    const mem = lastSeenMem.get(row.name) ?? 0;
+    const dbMs = row.last_seen_at ? Date.parse(row.last_seen_at) : 0;
+    const best = Math.max(mem, Number.isFinite(dbMs) ? dbMs : 0);
+    return best ? new Date(best).toISOString() : row.last_seen_at;
+  };
+  app.addHook('onClose', async () => {
+    for (const [name, t] of lastSeenMem) {
+      if ((lastSeenDb.get(name) ?? 0) < t) {
+        try { seenStmt.run(new Date(t).toISOString(), name); } catch { /* closing */ }
+      }
+    }
+  });
+  // Single elected Erebor stock reporter (auto-failover if stale > 180s) avoids 87x duplicate AE2 scans
+  // while keeping diamond telemetry single-source and below its 120s freshness threshold.
+  const latestStockMetaStmt = db.prepare('SELECT at, source FROM me_stock ORDER BY id DESC LIMIT 1');
+  function ereborStockInterval(name) {
+    const s = latestStockMetaStmt.get();
+    const age = s?.at ? Date.now() - Date.parse(s.at) : Infinity;
+    const fresh = Number.isFinite(age) && age >= 0 && age < STOCK_STALE_MS;
+    if (!fresh) return 90;
+    const leader = s.source === STOCK_LEADER || !isEreborStation(s.source) ? STOCK_LEADER : s.source;
+    return name === leader ? 90 : 3600;
+  }
   const rangeFor = row => {
     const target = cannonTarget(campus, row, schematics.settingsFor(row.name));
     const range = cannonRange(alignment.binding(row.name), target?.origin);
@@ -163,11 +209,16 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     };
   };
 
-  const cannonView = async (row, snap) => {
+  const cannonView = async (row, snap, { cached = false, fresh = false } = {}) => {
+    const lastSeenAt = effectiveLastSeen(row);
+    const online = !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < ONLINE_MS;
     if(isEreborStation(row.name)){
-      const live=campus.ereborFeeder.view(row.name),status=JSON.parse(row.status_json||'null'),online=!!row.last_seen_at&&Date.now()-Date.parse(row.last_seen_at)<ONLINE_MS;
+      const live=campus.ereborFeeder.view(row.name),status=JSON.parse(row.status_json||'null');
       const message=live?.message||(live?null:'Wartet auf die nächste Live-Prüfung der Erebor-Station.');
-      return {name:row.name,network:await campus.ereborNetworkView?.(row.name)||null,assignment:live?.assignment??row.assignment,online,createdAt:row.created_at,updatedAt:row.updated_at,lastSeenAt:row.last_seen_at,
+      const network = campus.ereborLiveCached?.() && campus.ereborNetworkViewSync
+        ? campus.ereborNetworkViewSync(row.name)
+        : (await campus.ereborNetworkView?.(row.name) || null);
+      return {name:row.name,network,assignment:live?.assignment??row.assignment,online,createdAt:row.created_at,updatedAt:row.updated_at,lastSeenAt,
         options:normalizeOptions(JSON.parse(row.options_json||'{}')),state:online?(live?.state||'alignment'):'offline',message,blueprint:live?.blueprint||null,
         totals:live?.totals||null,done:false,items:live?.items||[],status:status&&{...status,stale:status.assignment!==live?.assignment},
         alignment:{...(live?.alignment||{enabled:true,state:'blocked'}),binding:campus.ereborStationBinding(row.name),message},
@@ -176,7 +227,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     const planOf = () => { try { return planFor(row, snap); } catch (e) { return { state: 'error', message: e.message }; } };
     let plan = planOf();
     const status = JSON.parse(row.status_json || 'null');
-    const alignmentView = await alignment.view(row.name);
+    const alignmentView = await alignment.view(row.name, { cached, fresh, rateLimit: fresh });
     // The live read may have just found the schematic consumed.
     if (alignmentView.consumed) plan = planOf();
     const blocked = alignmentView.enabled && alignmentView.state !== 'aligned';
@@ -188,9 +239,9 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     else if(blocked&&plan.state==='preparing')plan={...plan,message:plan.schematic?.job?.message??alignmentView.message};
     const state = plan.state === 'outofrange' ? 'outofrange' : plan.done || plan.state === 'preparing' ? plan.state : blocked ? 'alignment' : plan.state;
     return {
-      name: row.name, assignment: row.assignment, alignment: alignmentView, createdAt: row.created_at, updatedAt: row.updated_at, lastSeenAt: row.last_seen_at,
+      name: row.name, assignment: row.assignment, alignment: alignmentView, createdAt: row.created_at, updatedAt: row.updated_at, lastSeenAt,
       nativeProgress:alignmentView.nativeProgress??null,
-      online: !!row.last_seen_at && Date.now() - new Date(row.last_seen_at) < ONLINE_MS,
+      online,
       options: normalizeOptions(JSON.parse(row.options_json || '{}')),
       blueprint: plan.blueprint ?? null, state, message: state === 'alignment' ? alignmentView.message : plan.message ?? null, totals: plan.totals ?? null, done: !!plan.done,
       restNbt: plan.restNbt ?? null, items: plan.items ?? [],
@@ -221,17 +272,22 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
   };
 
   // ---------- cannons ----------
-  app.get('/api/cannons', async req => {
+  app.get('/api/cannons', async (req, reply) => {
     requireActor(req, 'read');
+    const fresh = req.query.fresh === '1';
+    const cached = req.query.cached === '1' || (!fresh && alignment.defaultCachedViews);
     const snap = liveSnap();
-    return Promise.all(db.prepare('SELECT * FROM cannons ORDER BY name').all().map(r => cannonView(r, snap)));
+    const rows = await Promise.all(db.prepare('SELECT * FROM cannons ORDER BY name').all().map(r => cannonView(r, snap, { cached, fresh })));
+    return sendCachedJson(req, reply, rows);
   });
 
-  app.get('/api/cannons/:name', async req => {
+  app.get('/api/cannons/:name', async (req, reply) => {
     requireActor(req, 'read');
     const r = getRow(req.params.name);
     if (!r) throw new HttpError(404, 'Kanone nicht gefunden: ' + req.params.name);
-    return cannonView(r, liveSnap());
+    const fresh = req.query.fresh === '1';
+    const cached = req.query.cached === '1' || (!fresh && alignment.defaultCachedViews);
+    return sendCachedJson(req, reply, await cannonView(r, liveSnap(), { cached, fresh }));
   });
 
   app.post('/api/cannons/:name/transfer', async req => {
@@ -417,7 +473,12 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     }
     if (isEreborStation(row.name)) {
       const options=normalizeOptions(JSON.parse(row.options_json || '{}'));
-      const plan = await campus.ereborFeeder(row,{options,script:currentVersion,intervals:INTERVALS});
+      const intervals = {
+        ...INTERVALS,
+        status: row.name === STOCK_LEADER ? 30 : 60,
+        stock: ereborStockInterval(row.name),
+      };
+      const plan = await campus.ereborFeeder(row,{options,script:currentVersion,intervals});
       const reported=JSON.parse(row.status_json || '{}');
       // Erebor's shared AE2 reserve belongs to K02's installed main computer.
       // A transient printer lease gates chest transfers, not crafting into ME storage.
@@ -436,7 +497,10 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
       const spruceReserve=surfaceReserve('minecraft:spruce_sapling',64,hasFeederPatch(reported.script,16));
       return {...plan,powderReserve,brickReserve,grassReserve,mossReserve,podzolReserve,spruceReserve,connectingOrder:reported.script === currentVersion ? meOrder.attemptFor(row.name,actor) : null};
     }
-    const plan = await alignment.gate(row.name, planFor(row, liveSnap()));
+    const gated = await alignment.gate(row.name, planFor(row, liveSnap()));
+    const plan = gated.intervals && ['paused', 'done', 'unassigned', 'missing', 'outofrange'].includes(gated.state)
+      ? { ...gated, intervals: { ...gated.intervals, plan: Math.max(gated.intervals.plan ?? 5, 20) } }
+      : gated;
     if (row.name === goldStation && JSON.parse(row.status_json || '{}').computerId === goldComputer) {
       return {...plan,script:goldVersion,goldturmArs:true,...abjurationRequested(),goldBuildRelease:goldBuildRelease(plan)};
     }
@@ -447,7 +511,28 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     requireActor(req, 'station');
     const row = ensureRow(req.params.name);
     const status = normalizeStatus(req.body || {});
-    db.prepare('UPDATE cannons SET status_json = ?, last_seen_at = ? WHERE name = ?').run(JSON.stringify(status), status.at, row.name);
+    const prev = row.status_json ? JSON.parse(row.status_json) : null;
+    const unchanged = !!prev && statusSignature(status) === statusSignature(prev);
+    const refreshWindow = row.name === STOCK_LEADER ? 25_000 : 60_000;
+    const prevAt = prev?.at ? Date.parse(prev.at) : 0;
+    const needsTimestampRefresh = !Number.isFinite(prevAt) || Date.now() - prevAt >= refreshWindow;
+    if (unchanged) {
+      req.statusUnchanged = true;
+      if (needsTimestampRefresh) {
+        db.prepare('UPDATE cannons SET status_json = ?, last_seen_at = ? WHERE name = ?').run(JSON.stringify(status), status.at, row.name);
+        const t = Date.now();
+        lastSeenMem.set(row.name, t);
+        lastSeenDb.set(row.name, t);
+      } else {
+        seen(row.name);
+      }
+    } else {
+      db.prepare('UPDATE cannons SET status_json = ?, last_seen_at = ? WHERE name = ?').run(JSON.stringify(status), status.at, row.name);
+      const t = Date.now();
+      lastSeenMem.set(row.name, t);
+      lastSeenDb.set(row.name, t);
+      if (row.name === goldStation) campus.hub?.bump('goldturm.ars');
+    }
     return { ok: true, assignment: row.assignment };
   });
 
@@ -457,7 +542,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
   const ereborReports = `FROM project_architecture_packages a JOIN build_projects p
     ON p.id=a.project_id AND p.current_version=a.base_version
     WHERE p.id='erebor' AND a.revision=?`;
-  app.get('/api/me/wanted', async req => {
+  app.get('/api/me/wanted', async (req, reply) => {
     requireActor(req, 'read');
     const snap = mat.snapshotOf(req.query);
     const bps = mat.selection({});
@@ -492,7 +577,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
       for (const id of DIAMOND_ITEMS) if (!items.includes(id)) items.push(id);
       wantedCache = { key, items: items.sort() };
     }
-    return { snapshot: snap.id, items: wantedCache.items, atmStar: atmStarStockRequest };
+    return sendCachedJson(req, reply, { snapshot: snap.id, items: wantedCache.items, atmStar: atmStarStockRequest });
   });
 
   app.post('/api/me/stock', async req => {
@@ -501,16 +586,17 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     const source = clip(b.source || a.tokenName || a.user.username, 60);
     const items = normalizeStockItems(b.items);
     const s = saveStock(db, a, source, items);
-    saveAtmStarStock(db, source, b.atmStar);
+    const atmChanged = saveAtmStarStock(db, source, b.atmStar);
+    if (atmChanged) campus.hub?.bump('atm-star');
     return { ok: true, at: s.at, kinds: s.kinds, total: s.total };
   });
 
-  app.get('/api/me/stock', async req => {
+  app.get('/api/me/stock', async (req, reply) => {
     requireActor(req, 'read');
     const s = latestStock(db);
-    if (!s) return { stock: null };
+    if (!s) return sendCachedJson(req, reply, { stock: null });
     const { items, id, ...info } = s;
-    return { stock: { ...info, ageMin: Math.round((Date.now() - new Date(s.at)) / 6e4), ...(mat.flag(req.query.items, false) ? { items } : {}) } };
+    return sendCachedJson(req, reply, { stock: { ...info, ageMin: Math.round((Date.now() - new Date(s.at)) / 6e4), ...(mat.flag(req.query.items, false) ? { items } : {}) } });
   });
 
   // ---------- scripts for the computers (no secrets inside, the token is entered on the computer) ----------

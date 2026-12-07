@@ -1,4 +1,4 @@
-import {ASSET_VERSION,campusPage} from './campus-page.js';
+import {ASSET_VERSION,campusReportPage} from './campus-page.js';
 import {planMassifWork} from './erebor-balance.js';
 import {Worker} from 'node:worker_threads';
 import {randomUUID,createHash} from 'node:crypto';
@@ -9,6 +9,7 @@ import {ereborUploadName} from './erebor-file.js';
 import {parseStructure} from './nbt.js';
 import {registerUrnPacks} from './erebor-urn-packs.js';
 import {manualUrn} from './erebor-manual-urn.js';
+import {sendCachedJson} from './http-cache.js';
 
 const api='/api/projects/erebor/stone/massif';
 const filename=(v,site,tile)=>'EREBOR_STEIN_'+site+'_MASSIV_'+tile+'_V'+v;
@@ -108,15 +109,17 @@ export function registerMassif(app,campus,stations,availableSlots=()=>[],urnCont
     db.prepare('UPDATE erebor_massif_columns SET state=?,next=?,problem=?,protected=?,unbreakable=? WHERE v=? AND ix=? AND iz=?')
       .run(missing?'unknown':'done',missing?Date.now()+3600000:0,missing?'Ungespeicherte Chunks: '+data.missing.join(' '):null,data.protected,data.unbreakable,v,col.ix,col.iz);
    });
+   if(data.rows.length||col.generation!==undefined)campus.hub?.bump('erebor.dashboard');
   }catch(e){
    if(!closed){
     if(col.urnsOnly)db.prepare('INSERT OR REPLACE INTO erebor_urn_surveys VALUES(?,?,?,?)').run(v,col.ix,col.iz,Date.now()+300000);
     else if(col.generation!==undefined)later.run(Date.now()+300000,v,col.ix,col.iz);
     else db.prepare("UPDATE erebor_massif_columns SET state='retry',next=?,problem=? WHERE v=? AND ix=? AND iz=?").run(Date.now()+60000,e.message,v,col.ix,col.iz);
    }
-  }finally{working=false;if(!closed){const pause=setTimeout(scan,200);pause.unref();}}
+  }finally{working=false;if(!closed){const pause=setTimeout(scan,1000);pause.unref();}}
  }
- const timer=setInterval(scan,5000);timer.unref();
+ campus.wakeMassifScan=()=>{void scan();};
+ const timer=setInterval(scan,15000);timer.unref();
  app.addHook('onClose',async()=>{closed=true;clearInterval(timer);if(worker)await worker.terminate();});
  const status=v=>({version:v,enabled:enabled(v),columns:db.prepare('SELECT state,count(*) AS count FROM erebor_massif_columns WHERE v=? GROUP BY state').all(v),
   worldVerifiedColumns:db.prepare('SELECT count(*) AS n FROM erebor_massif_audits WHERE v=? AND verified IS NOT NULL').get(v).n,
@@ -138,7 +141,7 @@ export function registerMassif(app,campus,stations,availableSlots=()=>[],urnCont
    const expected=ereborUploadName(filename(v,row.site,row.tile)+'.nbt',r.sha);
    if(native?.upload===expected)row.live={at:report.at,state:native.state,status:native.status,placed:native.placed,options:native.options};
   }
-  return reply.header('Cache-Control','no-store').send(s);
+  return sendCachedJson(req,reply,s);
  });
  app.post(api,async req=>{
   const actor=requireActor(req,'write'),p=project(),b=req.body,v=p?.current_version;
@@ -153,29 +156,30 @@ export function registerMassif(app,campus,stations,availableSlots=()=>[],urnCont
   }
   const checked=previews.get(actor.user.id);
   if(!checked||checked.v!==v||checked.preview!==b.preview||checked.until<Date.now())throw new HttpError(409,'Aktuellen dryRun vor dem Speichern ausführen.');
-  return tx(db,()=>{
-   db.prepare('INSERT INTO erebor_massif_runs VALUES(?,?,?)').run(v,actor.user.id,new Date().toISOString());
-   const add=db.prepare("INSERT INTO erebor_massif_columns(v,ix,iz,priority,state) VALUES(?,?,?,?,'pending')");
-   const k35=stations.find(s=>s.site==='K35').main;
-   for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
-    const x=lo[0]+ix*64,z=lo[2]+iz*64;
-    const inside=(a,b)=>a>=x&&a<x+64&&b>=z&&b<z+64;
-    const rank=inside(149,-9387)?0:inside(k35[0],k35[2])?1:2+Math.floor(Math.hypot(x+32-149,z+32+9387)/64);
-    add.run(v,ix,iz,rank);
-   }
-   logActivity(db,actor,'erebor.massif.publish','erebor',{version:v,columns:nx*nz});previews.delete(actor.user.id);return status(v);
+   return tx(db,()=>{
+    db.prepare('INSERT INTO erebor_massif_runs VALUES(?,?,?)').run(v,actor.user.id,new Date().toISOString());
+    const add=db.prepare("INSERT INTO erebor_massif_columns(v,ix,iz,priority,state) VALUES(?,?,?,?,'pending')");
+    const k35=stations.find(s=>s.site==='K35').main;
+    for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
+     const x=lo[0]+ix*64,z=lo[2]+iz*64;
+     const inside=(a,b)=>a>=x&&a<x+64&&b>=z&&b<z+64;
+     const rank=inside(149,-9387)?0:inside(k35[0],k35[2])?1:2+Math.floor(Math.hypot(x+32-149,z+32+9387)/64);
+     add.run(v,ix,iz,rank);
+    }
+    logActivity(db,actor,'erebor.massif.publish','erebor',{version:v,columns:nx*nz});previews.delete(actor.user.id);campus.hub?.bump('erebor.dashboard');return status(v);
+   });
   });
- });
- app.post(api+'/bauphase',async req=>{
-  const actor=requireActor(req,'admin'),v=project()?.current_version,b=req.body;
-  if(req.headers.origin&&req.headers.origin!==config.publicUrl)throw new HttpError(403,'Fremder Origin.');
-  if(!published(v)||v!==b?.baseVersion||typeof b.stoneOnly!=='boolean')throw new HttpError(409,'Projektversion und Bauphase prüfen.');
-  return tx(db,()=>{
-   db.prepare('INSERT INTO erebor_massif_control VALUES(?,?) ON CONFLICT(v) DO UPDATE SET stoneOnly=excluded.stoneOnly').run(v,Number(b.stoneOnly));
-   logActivity(db,actor,'erebor.massif.phase','erebor',{version:v,stoneOnly:b.stoneOnly});
-   return {version:v,stoneOnly:enabled(v)};
+  app.post(api+'/bauphase',async req=>{
+   const actor=requireActor(req,'admin'),v=project()?.current_version,b=req.body;
+   if(req.headers.origin&&req.headers.origin!==config.publicUrl)throw new HttpError(403,'Fremder Origin.');
+   if(!published(v)||v!==b?.baseVersion||typeof b.stoneOnly!=='boolean')throw new HttpError(409,'Projektversion und Bauphase prüfen.');
+   return tx(db,()=>{
+    db.prepare('INSERT INTO erebor_massif_control VALUES(?,?) ON CONFLICT(v) DO UPDATE SET stoneOnly=excluded.stoneOnly').run(v,Number(b.stoneOnly));
+    logActivity(db,actor,'erebor.massif.phase','erebor',{version:v,stoneOnly:b.stoneOnly});
+    campus.hub?.bump('erebor.dashboard');
+    return {version:v,stoneOnly:enabled(v)};
+   });
   });
- });
  app.get(api+'/plans',async(req,reply)=>{
   const actor=requireActor(req,'read');const v=project()?.current_version,site=req.query.site||'',column=req.query.column||'';
   if(site&&!stations.some(s=>s.site===site))throw new HttpError(400,'Unbekannter Standort.');
@@ -196,19 +200,43 @@ export function registerMassif(app,campus,stations,availableSlots=()=>[],urnCont
    return '<tr><td class="c-mono"><a download href="'+api+'/'+r.tile+'.nbt?version='+v+'">'+r.tile+'</a></td><td>'+(r.site?r.site+r.slot:r.home||'Außer Reichweite')+'</td><td class="c-mono">'+[r.x,r.y,r.z].join(' / ')+'</td><td class="num">'+r.blocks.toLocaleString('de-DE')+'</td><td>'+statusCell+'</td></tr>';
   }).join('')||'<tr><td colspan="5" class="muted">Keine passenden Massiv-Baupläne gefunden.</td></tr>';
   const control=actor.via==='session'&&actor.user.role==='admin'&&published(v)
-   ?'<div class="c-card" style="margin:14px 0"><div class="row"><button type="button" class="c-btn c-btn--primary" id="phaseButton" data-version="'+v+'" data-stone="'+(!st.enabled)+'">'+(st.enabled?'Zur regulären Baufolge wechseln':'Nur Cleanstone bauen')+'</button><span id="phaseResult" class="muted" role="status"></span></div></div><script type="module" src="/assets/massif-phase.js?v='+ASSET_VERSION+'"></script>':'';
+   ?'<div class="c-panel" style="margin:14px 0"><div class="c-row"><button type="button" class="c-btn c-btn--primary c-btn--chamfer" id="phaseButton" data-version="'+v+'" data-stone="'+(!st.enabled)+'">'+(st.enabled?'Zur regulären Baufolge wechseln':'Nur Cleanstone bauen')+'</button><span id="phaseResult" class="muted" role="status"></span></div></div>':'';
+  const scripts=control?'<script type="module" src="/assets/massif-phase.js?v='+ASSET_VERSION+'"></script>':'';
   const controllerVersion=Number(urnControllerReady(v));
   const counts=urnCounts.get(v);
-  const urnInfo='<div class="c-card c-card--subtle" style="margin:14px 0"><div class="row" style="justify-content:space-between"><div><a class="c-btn c-btn--sm" href="'+api+'/urnenpakete">Urnen-Sammelpläne</a> <a class="c-btn c-btn--sm" href="?urns=1">Urnen-Einzelziele</a> <span class="muted" style="margin-left:8px">'+counts.found.toLocaleString('de-DE')+' erfasst · '+counts.assigned+' vergeben · '+counts.finished+' im Weltstand bestätigt</span></div><div class="row"><span class="c-badge '+(controllerVersion>=2?'c-badge--ok':'c-badge--warn')+'">'+(controllerVersion>=2?'Zielchunk-Ladehilfe und Zusatzkanonen bereit':controllerVersion===1?'V1 aktiv · Zielchunk-Ladehilfe benötigt V2':'Wartet auf Homebox-Erweiterung')+'</span><a class="c-btn c-btn--sm" download href="/assets/erebor-urnen-v2.py">V2-Update für Logge</a></div></div></div>';
-  const overview='<div class="c-kpi-grid c-kpi-grid--4"><div class="c-kpi"><span class="c-kpi-label">Baupläne</span><b class="c-kpi-value">'+st.tiles.published.toLocaleString('de-DE')+'</b></div><div class="c-kpi"><span class="c-kpi-label">Geplante Platzierungen</span><b class="c-kpi-value">'+st.tiles.blocks.toLocaleString('de-DE')+'</b></div><div class="c-kpi"><span class="c-kpi-label">Kanonenabschlüsse</span><b class="c-kpi-value">'+st.tiles.finished.toLocaleString('de-DE')+'</b></div><div class="c-kpi"><span class="c-kpi-label">Weltgeprüfte Spalten</span><b class="c-kpi-value">'+st.worldVerifiedColumns.toLocaleString('de-DE')+'</b></div></div>'+urnInfo+control;
-  return reply.header('Cache-Control','no-store').type('text/html; charset=utf-8').send(campusPage('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Massiver Cleanstone · ATM10 Campus</title><link rel="stylesheet" href="/assets/app.css?v='+ASSET_VERSION+'"></head><body><a class="skip-link" href="#main">Zum Inhalt</a><!-- campus-navigation --><main id="main" class="c-shell"><div class="c-page-head"><div class="c-page-head-main"><p class="c-eyebrow">Bauprojekt Erebor · Massiv</p><h1>Massiver Cleanstone</h1><p class="c-page-sub">Vollstein-Schematics nach Bergspalten, Standorten und Sonderzielen.</p></div><div class="c-page-actions"><a class="c-btn c-btn--sm" href="/app?project=erebor#overview">← Erebor-Baupläne</a><a class="c-btn c-btn--sm" href="'+api+'/urnenpakete">Urnen-Sammelpläne</a></div></div>'+overview+'<div class="toolbar"><div class="c-seg"><a href="?" class="'+(!site&&!column&&!urns&&!other?'is-active':'')+'">Gesamtes Massiv</a><a href="?site=K35" class="'+(site==='K35'?'is-active':'')+'">K35</a><a href="?column=X23_Z25" class="'+(column==='X23_Z25'?'is-active':'')+'">Dungeon X 149 / Z −9387</a></div><form class="row toolbar-end">'+(other?'<input type="hidden" name="special" value="1">':'')+(urns?'<input type="hidden" name="urns" value="1">':'')+'<label class="row"><span class="muted">Standort</span><select class="c-select" name="site"><option value="">Alle</option>'+stations.map(s=>'<option '+(site===s.site?'selected':'')+'>'+s.site+'</option>').join('')+'</select></label><button class="c-btn">Filtern</button></form></div><div class="c-table-wrap table-wrap" role="region" aria-label="Massiv-Baupläne" tabindex="0"><table><thead><tr><th scope="col">NBT herunterladen</th><th scope="col">Kanone</th><th scope="col">Anker X / Y / Z</th><th scope="col" class="num">Stein</th><th scope="col">Status</th></tr></thead><tbody>'+html+'</tbody></table></div><div class="row" style="margin-top:14px">'+(page>1?'<a class="c-btn c-btn--sm" href="'+link(page-1)+'">← Zurück</a>':'')+(rows.length>100?'<a class="c-btn c-btn--sm" href="'+link(page+1)+'">Weiter →</a>':'')+'</div></main></body></html>',req.actor,'orders'));
+  const urnInfo='<div class="c-panel c-panel--elevated" style="margin:14px 0"><div class="c-row" style="justify-content:space-between"><div class="c-row"><a class="c-btn c-btn--sm" href="'+api+'/urnenpakete">Urnen-Sammelpläne</a><a class="c-btn c-btn--sm" href="?urns=1">Urnen-Einzelziele</a><span class="c-mono muted">'+counts.found.toLocaleString('de-DE')+' erfasst · '+counts.assigned+' vergeben · '+counts.finished+' im Weltstand bestätigt</span></div><div class="c-row"><span class="c-badge '+(controllerVersion>=2?'c-badge--ok':'c-badge--warn')+'">'+(controllerVersion>=2?'Zielchunk-Ladehilfe und Zusatzkanonen bereit':controllerVersion===1?'V1 aktiv · Zielchunk-Ladehilfe benötigt V2':'Wartet auf Homebox-Erweiterung')+'</span><a class="c-btn c-btn--sm" download href="/assets/erebor-urnen-v2.py">V2-Update für Logge</a></div></div></div>';
+  const overview='<div class="c-kpi-grid c-kpi-grid--4"><div class="c-kpi c-kpi--gold"><span class="c-kpi-label">Baupläne</span><b class="c-kpi-value">'+st.tiles.published.toLocaleString('de-DE')+'</b></div><div class="c-kpi"><span class="c-kpi-label">Geplante Platzierungen</span><b class="c-kpi-value">'+st.tiles.blocks.toLocaleString('de-DE')+'</b></div><div class="c-kpi c-kpi--ok"><span class="c-kpi-label">Kanonenabschlüsse</span><b class="c-kpi-value">'+st.tiles.finished.toLocaleString('de-DE')+'</b></div><div class="c-kpi c-kpi--fluix"><span class="c-kpi-label">Weltgeprüfte Spalten</span><b class="c-kpi-value">'+st.worldVerifiedColumns.toLocaleString('de-DE')+'</b></div></div>'+urnInfo+control;
+  const bodyHtml=overview+'<div class="c-toolbar"><div class="c-seg"><a href="?" class="'+(!site&&!column&&!urns&&!other?'is-active':'')+'">Gesamtes Massiv</a><a href="?site=K35" class="'+(site==='K35'?'is-active':'')+'">K35</a><a href="?column=X23_Z25" class="'+(column==='X23_Z25'?'is-active':'')+'">Dungeon X 149 / Z −9387</a></div><form class="c-row c-toolbar-end">'+(other?'<input type="hidden" name="special" value="1">':'')+(urns?'<input type="hidden" name="urns" value="1">':'')+'<label class="c-row"><span class="muted">Standort</span><select class="c-select" name="site"><option value="">Alle</option>'+stations.map(s=>'<option '+(site===s.site?'selected':'')+'>'+s.site+'</option>').join('')+'</select></label><button class="c-btn c-btn--sm">Filtern</button></form></div><div class="c-table-wrap" role="region" aria-label="Massiv-Baupläne" tabindex="0"><table class="c-table c-table--dense"><thead><tr><th scope="col">NBT herunterladen</th><th scope="col">Kanone</th><th scope="col">Anker X / Y / Z</th><th scope="col" class="num">Stein</th><th scope="col">Status</th></tr></thead><tbody>'+html+'</tbody></table></div><div class="c-row" style="margin-top:14px">'+(page>1?'<a class="c-btn c-btn--sm" href="'+link(page-1)+'">← Zurück</a>':'')+(rows.length>100?'<a class="c-btn c-btn--sm" href="'+link(page+1)+'">Weiter →</a>':'')+'</div>';
+  return reply.header('Cache-Control','no-store').type('text/html; charset=utf-8').send(campusReportPage({
+   title:'Massiver Cleanstone',
+   eyebrow:'Bauprojekt Erebor · Massiv',
+   subtitle:'Vollstein-Schematics nach Bergspalten, Standorten und Sonderzielen.',
+   backHref:'/app?project=erebor#overview',
+   backLabel:'← Erebor-Baupläne',
+   actionsHtml:'<a class="c-btn c-btn--sm" href="'+api+'/urnenpakete">Urnen-Sammelpläne</a>',
+   bodyHtml,
+   scripts,
+   actor:req.actor,
+   section:'orders',
+  }));
  });
  app.get(api+'/sonderziele',async(req,reply)=>{
   requireActor(req,'read');const v=project()?.current_version,r=rowFor.get(v,String(req.query.tile||''));
   if(!r?.special)throw new HttpError(404,'Kein Einzelzielplan gefunden.');
   const {bytes}=db.prepare('SELECT bytes FROM erebor_massif_blobs WHERE sha=?').get(r.sha);
   const rows=parseStructure(Buffer.from(bytes)).placed.map(p=>'<li class="c-mono">'+[r.x+p.x,r.y+p.y,r.z+p.z].join(' / ')+'</li>').join('');
-  return reply.type('text/html; charset=utf-8').send(campusPage('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Einzelziele · ATM10 Campus</title><link rel="stylesheet" href="/assets/app.css?v='+ASSET_VERSION+'"></head><body><a class="skip-link" href="#main">Zum Inhalt</a><!-- campus-navigation --><main id="main" class="c-shell c-shell--narrow"><div class="c-page-head"><div class="c-page-head-main"><p class="c-eyebrow">Bauprojekt Erebor · Massiv</p><h1>Einzelziele · '+r.tile+'</h1></div><div class="c-page-actions"><a class="c-btn c-btn--sm" href="'+api+'/plans?column='+r.tile.slice(0,7)+'">← Zur Bergspalte</a><a class="c-btn c-btn--primary c-btn--sm" download href="'+api+'/'+r.tile+'.nbt?version='+v+'">NBT herunterladen</a></div></div><div class="c-card"><p style="margin-top:0">'+(r.tile.includes('_URN_')?'An dieser Position wurde eine Urne erfasst. Mit der Homebox-Erweiterung prüft die Hauptkanone ihr Einzelziel. Der Controller räumt eine vorhandene Urne samt möglicher Beute. Die Kanone füllt den Platz mit einem Stein aus der Materialkiste.':'Diese Positionen enthielten beim Export eine natürliche Block-Entity oder ein Objekt des freigegebenen Dungeons. Die automatische Kanone schützt Block-Entities. Nach dem Abbauen lassen sich die Positionen mit diesem Steinplan schließen.')+'</p><h2 style="margin:18px 0 10px">Weltkoordinaten X / Y / Z</h2><ul>'+rows+'</ul></div></main></body></html>',req.actor,'orders'));
+  const bodyHtml='<div class="c-panel"><p style="margin-top:0">'+(r.tile.includes('_URN_')?'An dieser Position wurde eine Urne erfasst. Mit der Homebox-Erweiterung prüft die Hauptkanone ihr Einzelziel. Der Controller räumt eine vorhandene Urne samt möglicher Beute. Die Kanone füllt den Platz mit einem Stein aus der Materialkiste.':'Diese Positionen enthielten beim Export eine natürliche Block-Entity oder ein Objekt des freigegebenen Dungeons. Die automatische Kanone schützt Block-Entities. Nach dem Abbauen lassen sich die Positionen mit diesem Steinplan schließen.')+'</p><h2 style="margin:18px 0 10px">Weltkoordinaten X / Y / Z</h2><ul>'+rows+'</ul></div>';
+  return reply.type('text/html; charset=utf-8').send(campusReportPage({
+   title:'Einzelziele · '+r.tile,
+   eyebrow:'Bauprojekt Erebor · Massiv',
+   backHref:api+'/plans?column='+r.tile.slice(0,7),
+   backLabel:'← Zur Bergspalte',
+   actionsHtml:'<a class="c-btn c-btn--primary c-btn--chamfer c-btn--sm" download href="'+api+'/'+r.tile+'.nbt?version='+v+'">NBT herunterladen</a>',
+   bodyHtml,
+   narrow:true,
+   actor:req.actor,
+   section:'orders',
+  }));
  });
  app.get(api+'/:tile.nbt',async(req,reply)=>{
   requireActor(req,'read');const v=Number(req.query.version),r=rowFor.get(v,req.params.tile);

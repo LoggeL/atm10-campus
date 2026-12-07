@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {Region} from './region.js';
+import {Region,regionMtime} from './region.js';
 import {chunkBlockReader} from './terrain.js';
 import {mountainTop,stoneNBT,validateMountain} from './project-stone.js';
 import {parseStructure} from './nbt.js';
@@ -45,7 +45,7 @@ export function combineRepairLayers(rows,stations){
  return out;
 }
 
-export function scanMassifColumn(world,plan,ix,iz,stations,urnsOnly=false){
+export function scanMassifColumn(world,plan,ix,iz,stations,urnsOnly=false,regionCache=null){
  validateMountain(plan);
  const [lo,hi]=plan.mountainFill.bounds,ox=lo[0]+64*ix,oz=lo[2]+64*iz;
  const sx=Math.min(64,hi[0]-ox),sz=Math.min(64,hi[2]-oz);
@@ -63,8 +63,25 @@ export function scanMassifColumn(world,plan,ix,iz,stations,urnsOnly=false){
  const special=new Set(),missing=new Set(),unknownColumns=new Set(),saved=new Map(),urnSections=new Set();
  const index=(x,y,z)=>((y-lo[1])*sz+(z-oz))*sx+x-ox;
  for(let cz=cz0;cz<=cz1;cz++)for(let cx=cx0;cx<=cx1;cx++){
-  const rk=(cx>>5)+','+(cz>>5);
-  if(!regions.has(rk))regions.set(rk,Region.open(world,cx>>5,cz>>5));
+  const rx=cx>>5,rz=cz>>5,rk=rx+','+rz;
+  if(!regions.has(rk)){
+   let region;
+   if(regionCache){
+    const mtime=regionMtime(world,rx,rz);
+    const hit=regionCache.get(rk);
+    if(hit&&hit.mtime===mtime){
+     regionCache.delete(rk);regionCache.set(rk,hit);
+     region=hit.region;
+    }else{
+     region=Region.open(world,rx,rz);
+     if(regionCache.size>=4)regionCache.delete(regionCache.keys().next().value);
+     regionCache.set(rk,{mtime,region});
+    }
+   }else{
+    region=Region.open(world,rx,rz);
+   }
+   regions.set(rk,region);
+  }
   const region=regions.get(rk),chunk=region?.chunk(cx,cz);
   if(!chunk?.sections||chunk.xPos!==cx||chunk.zPos!==cz||!['full','minecraft:full'].includes(chunk.Status)){
    unknownColumns.add(cx+','+cz);continue;

@@ -9,6 +9,7 @@ import {Worker} from 'node:worker_threads';
 import {ereborUploadName} from './erebor-file.js';
 import {r010Excluded} from './watercity-r010-exclusion.js';
 import {assertR010Context} from './watercity-r010-ledger.js';
+import {sendCachedJson} from './http-cache.js';
 
 export const positions=Object.fromEntries([
   ...WATER_GROUPS.filter(g=>g.positions).flatMap(g=>Object.entries(g.positions).map(([s,p])=>[g.id+s,p])),
@@ -95,6 +96,7 @@ export function registerWaterQueue(app,campus,check=terrain){
         if(!b.dryRun){
           if(b.expect!==f.id)fail('Vorprüfung wiederholen.');
           db.prepare('INSERT OR IGNORE INTO watercity_dispatch(id,slot) VALUES(?,?)').run(existing.id,slot);
+          campus.hub?.bump('erebor.watercity');
         }
         return materialize(existing,f);
       }
@@ -105,13 +107,15 @@ export function registerWaterQueue(app,campus,check=terrain){
             used.has(f.id))fail('Eingelegter Plan ist unbekannt, bereits verbucht oder anderweitig vergeben.');
         if(b.dryRun)return {...materialize(null,f),adopted:true};
         if(b.expect!==f.id)fail('Eingelegter Plan geändert.');
-        return tx(db,()=>{
+        const adopted=tx(db,()=>{
           if(ownership(slot)||usage().has(f.id))fail('Eingelegter Plan inzwischen vergeben.');
           const {job}=desc(f);
           const id=Number(db.prepare("INSERT INTO erebor_selections(version,site,name,sha,job,status) VALUES(?,?,?,?,?,'loaded')").run(version,'WC-'+slot,f.id,f.sha256,JSON.stringify({...job,adopted:true})).lastInsertRowid);
           db.prepare('INSERT INTO watercity_dispatch(id,slot) VALUES(?,?)').run(id,slot);
           return {id,part:f.part,job,adopted:true};
         });
+        campus.hub?.bump('erebor.watercity');
+        return adopted;
       }
       for(const tile of idx.tiles.values()){
         const f=candidate(tile,used);
@@ -127,13 +131,15 @@ export function registerWaterQueue(app,campus,check=terrain){
         valid(slot,b);
         if(approved!==true){skipped.set(f.id,Date.now()+1800000);continue;}
         if(b.dryRun)return {id:null,part:f.part,job};
-        return tx(db,()=>{
+        const assigned=tx(db,()=>{
           valid(slot,b);
           if(ownership(slot)||candidate(tile,usage())?.id!==f.id)fail('Bauplan inzwischen vergeben.');
           const id=Number(db.prepare("INSERT INTO erebor_selections(version,site,name,sha,job,status) VALUES(?,?,?,?,?,'waiting')").run(version,'WC-'+slot,f.id,f.sha256,JSON.stringify(job)).lastInsertRowid);
           db.prepare('INSERT INTO watercity_dispatch(id,slot) VALUES(?,?)').run(id,slot);
           return {id,part:f.part,job};
         });
+        campus.hub?.bump('erebor.watercity');
+        return assigned;
       }
       return {id:null,job:null};
     }finally{busy=false;}
@@ -155,7 +161,7 @@ export function registerWaterQueue(app,campus,check=terrain){
          b.witness===true&&Number.isSafeInteger(b.outputBefore)&&b.outputBefore>=0&&b.outputAfter===b.outputBefore+1&&b.placed>=last.placed)finished=true;
       if(!finished)return {closed:false};
     }
-    return tx(db,()=>{
+    const res=tx(db,()=>{
       valid(slot,b);
       if(active(slot)?.id!==b.id)return {closed:true};
       const j=doc(stored);j.loaded ||= ['RUNNING','PAUSED','LOADED'].includes(b.state);
@@ -166,10 +172,12 @@ export function registerWaterQueue(app,campus,check=terrain){
       db.prepare('UPDATE erebor_selections SET job=?,status=? WHERE id=?').run(JSON.stringify(j),finished?'finished':j.loaded?'loaded':'waiting',b.id);
       return {closed:finished};
     });
+    campus.hub?.bump('erebor.watercity');
+    return res;
   });
   const report=()=>db.prepare(`SELECT w.slot,w.id,w.closed,w.at,w.state,w.detail,w.placed,w.total,s.name FROM watercity_dispatch w JOIN erebor_selections s ON s.id=w.id ORDER BY w.id DESC`).all();
   campus.waterQueueReport=report;
-  app.get(base,async(req,reply)=>{requireActor(req,'read');return reply.header('Cache-Control','no-store').send({version,at:Date.now(),rows:report()});});
+  app.get(base,async(req,reply)=>{requireActor(req,'read');return sendCachedJson(req,reply,{version,at:Date.now(),rows:report()});});
   let saved;
   app.get(base+'/weltstand',async(req,reply)=>{
     requireActor(req,'read');

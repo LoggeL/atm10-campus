@@ -13,8 +13,9 @@ const CANNON = 'create:schematicannon';
 const SIDES = new Set(['front','back','left','right','top','bottom']);
 const FRONT = {north:[0,0,-1],east:[1,0,0],south:[0,0,1],west:[-1,0,0]};
 const NEIGHBORS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-const CACHE_MS = 30_000, MAX_MAPS = 4, MAX_CHUNKS = 1024, MAX_REGION_BYTES = 64 * 1024 * 1024;
+const CACHE_MS = 300_000, MAX_MAPS = 4, MAX_CHUNKS = 1024, MAX_REGION_BYTES = 64 * 1024 * 1024;
 const cache = new Map();
+export function invalidateDiscoveryMap() { cache.clear(); }
 let activeScans = 0;
 const keyOf = (x,y,z) => `${x},${y},${z}`;
 const failure = (state, message) => ({state,message,candidate:null});
