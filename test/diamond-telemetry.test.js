@@ -76,4 +76,3 @@ test('missing, old, mismatched and non-simultaneous data never produce a numeric
   assert.ok(r.reasons.includes(reason),reason);
  }
 });
-
