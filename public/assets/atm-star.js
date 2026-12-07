@@ -325,39 +325,20 @@ function renderHero() {
         ? '<span class="is-ok">Alle 13 Bauteile gedeckt</span>'
         : `${fmt(ms.partsTotalCount - ms.partsReadyCount)} Bauteile noch offen`;
 
-  // KPI 3: Diamond 4x demand after existing Stars and finished Seeds are allocated.
-  const diamond = ms.parts.find((part) => part.key === 'allthetweaks:dimensional_seed')
-    ?.ingredients.find((ingredient) => ingredient.key === 'allthecompressed:diamond_block_4x');
-  const hasDiamondStock = hasStock && diamond?.inMe != null;
-  const kpi3Main = `${hasDiamondStock ? fmt(diamond.inMe) : '–'} / ${fmt(diamond?.needed)}`;
-  const kpi3Badge = hasDiamondStock && diamond.coveragePct != null
-    ? `<span class="c-badge ${diamond.coveragePct >= 100 ? 'c-badge--ok' : 'c-badge--neutral'}">${esc(fmtPercent(diamond.coveragePct))}</span>`
+  // KPI 3: Nether Stars
+  const ns = ms.netherStarSummary;
+  const rate = ns.ratePerHour ?? plan.history?.netherStarRatePerHour;
+  const etaText = formatDurationHours(ns.etaHours);
+  const kpi3Main = hasStock ? fmt(ns.totalEquivalent) : '–';
+  const kpi3Badge = hasStock && ns.coveragePct != null
+    ? `<span class="c-badge ${ns.coveragePct >= 100 ? 'c-badge--ok' : 'c-badge--neutral'}">${esc(fmtPercent(ns.coveragePct))}</span>`
     : '';
-  // Generic compressibleFromLower=0 and Seed craftability do not measure diamond craftability.
-  const kpi3Bits = [
-    'Im ME / Restbedarf',
-    hasDiamondStock && diamond.missing != null ? `Fehlen: <strong>${fmt(diamond.missing)}</strong>` : 'Fehlen: unbekannt',
-    'Zusätzlich craftbar: Menge unbekannt',
-  ];
-
-  const telemetry = plan.diamondTelemetry;
-  if (telemetry) {
-    kpi3Bits.push('Aktive ME-Patternroute: unbekannt');
-    if (telemetry.inventory) {
-      const n = id => telemetry.inventory[id] == null ? '?' : fmt(telemetry.inventory[id]);
-      kpi3Bits.push(`Eingänge: ${esc(n('minecraft:diamond'))} Diamanten / ${esc(n('mysticalagriculture:diamond_essence'))} Essenz / ${esc(n('minecraft:diamond_block'))} Blöcke`);
-      kpi3Bits.push(`Kompression 1x–9x: ${Array.from({length:9},(_,i)=>esc(n(`allthecompressed:diamond_block_${i+1}x`))).join(' / ')}`);
-    }
-    if (telemetry.status === 'conditional-inventory-bound') {
-      kpi3Bits.push(`Bedingte Bestandsgrenze: ${esc(fmt(telemetry.additional4xBound))} zusätzliche 4x (keine Craft-Zusage)`);
-      kpi3Bits.push(`Diamanten/Essenz: ${esc(fmt(telemetry.additionalOrdinaryBound))} gewöhnliche Blöcke als Bestandsgrenze`);
-    }
-    kpi3Bits.push('Bestandsgrenze nur bei installierter Standardroute: 9 Essenz → Diamant, 9 Diamanten → Block, 9 je Kompressionsstufe');
-    kpi3Bits.push('Reserve: 500 je Eingang · Reservierungen/Varianten/Grid-Identität ungeprüft');
-    if (telemetry.missing?.length) kpi3Bits.push(`Unbekannte Eingänge: ${esc(fmt(telemetry.missing.length))}`);
-    if (telemetry.reasons?.includes('stale-stock')) kpi3Bits.push('Bestandsmeldung veraltet');
-    if (telemetry.reasons?.includes('non-simultaneous-stock')) kpi3Bits.push('Bestandsmeldungen nicht zeitgleich');
-    if (telemetry.source) kpi3Bits.push(`Quelle: ${esc(telemetry.source)} · ${esc(telemetry.at)}`);
+  const kpi3Bits = [`Bedarf: <strong>${fmt(ns.neededNetherStars)}</strong>`];
+  if (hasStock && rate != null && rate > 0) {
+    kpi3Bits.push(`<span class="is-ok">+${fmt(Math.round(rate))}/h</span>`);
+    if (etaText) kpi3Bits.push(`ETA ${esc(etaText)}`);
+  } else if (hasStock && ns.missingNetherStars === 0) {
+    kpi3Bits.push('<span class="is-ok">Vollständig gedeckt</span>');
   }
 
   els.heroKpis.innerHTML = `
@@ -384,8 +365,8 @@ function renderHero() {
     </div>
     <div class="star-kpi">
       <div class="star-kpi-head">
-        <span class="star-kpi-label">Diamantblöcke 4x</span>
-        ${iconHtml(diamond?.icon, { size: 'sm', title: 'Diamantblock 4x' })}
+        <span class="star-kpi-label">Nethersterne gesamt</span>
+        ${iconHtml(ns.tiers?.[0]?.icon ?? 2, { size: 'sm', title: 'Netherstern' })}
       </div>
       <div class="star-kpi-value-row">
         <strong class="star-kpi-value">${esc(kpi3Main)}</strong>
@@ -493,66 +474,50 @@ function renderActionDeck() {
   els.actionDeck.hidden = false;
 }
 
-/* ---------- Render: Zone 3 Nether Star Compression Strip ---------- */
+/* ---------- Render: Zone 3 Diamond Blocks ---------- */
 function renderNetherBar() {
-  const plan = state.plan;
-  const ms = activeMilestone();
-  if (!plan || !ms) return;
-  const hasStock = plan.stock !== null;
-  const ns = ms.netherStarSummary;
-  const rate = ns.ratePerHour ?? plan.history?.netherStarRatePerHour;
-  const eta = formatDurationHours(ns.etaHours);
-
-  els.netherSub.textContent = hasStock
-    ? `${fmt(ns.effective3xAvailable)} / ${fmt(ns.needed3x)} effektive 3x-Blöcke (${fmt(ns.direct3x)} direkt + ${fmt(ns.compressible3xFromLower)} komprimierbar)`
-    : `15× 3x-Blöcke (= 98.415 Nethersterne) je Star · ${fmt(ns.needed3x)} Blöcke für ${esc(ms.label)}`;
-
-  const badges = [];
-  if (hasStock) {
-    badges.push(`<span class="c-badge ${ns.missing3xEffective === 0 ? 'c-badge--ok' : 'c-badge--warn'}">${ns.missing3xEffective === 0 ? '3x-Bedarf gedeckt' : `${fmt(ns.missing3xEffective)}× 3x fehlen effektiv`}</span>`);
-    if (ns.compressible3xFromLower > 0) {
-      badges.push(`<span class="c-badge c-badge--craftable">+${fmt(ns.compressible3xFromLower)}× 3x komprimierbar</span>`);
-    }
-    if (rate != null && rate > 0) {
-      badges.push(`<span class="c-badge c-badge--ok">+${fmt(Math.round(rate))} Sterne/h${eta ? ` · ETA ${esc(eta)}` : ''}</span>`);
-    }
-  } else {
-    badges.push(`<span class="c-badge c-badge--neutral">${fmt(ns.neededNetherStars)} Sterne Bedarf</span>`);
+  const plan=state.plan, ms=activeMilestone();
+  if(!plan||!ms) return;
+  const d=ms.parts.find(p=>p.key==='allthetweaks:dimensional_seed')?.ingredients.find(i=>i.key==='allthecompressed:diamond_block_4x');
+  const t=plan.diamondTelemetry, h=t?.history;
+  const inventory=t?.inventory??{};
+  const n=id=>inventory[id]==null?'unbekannt':inventory[id]===Number.MAX_SAFE_INTEGER?`≥ ${fmt(inventory[id])} (gedeckelt)`:fmt(inventory[id]);
+  const known=plan.stock!==null && d?.inMe!=null;
+  const missing=known?d.missing:null;
+  els.netherSub.textContent=`${known?fmt(d.inMe):'–'} / ${fmt(d?.needed)} Diamantblöcke 4x im ME / Restbedarf · Fehlen: ${missing==null?'unbekannt':fmt(missing)} · ${ms.label}`;
+  els.netherBadges.innerHTML=`<span class="c-badge ${missing===0?'c-badge--ok':'c-badge--neutral'}">${missing===0?'Ziel gedeckt':'Live-Bestand · nur lesend'}</span>`;
+  const net=h?.netDiamonds;
+  const flow=net==null?'Noch nicht messbar':`${net>0?'+':''}${fmt(net)} Diamant-Äquivalente`;
+  const window=net==null?'Warte auf vollständige, frische Meldungen derselben Quelle.':`${fmt(h.windowMinutes)} min · ${fmt(h.ratePerHour)} / h · ${h.sampleCount} Messpunkte`;
+  const candidate=t?.status==='conditional-inventory-bound' && t.additional4xBound!=null;
+  const remaining=missing==null||!candidate||t.additionalDiamondEquivalent==null?null:Math.max(0,missing*59049-t.additionalDiamondEquivalent);
+  let eta='Nicht belastbar', etaNote='Keine stabile positive Netto-Rate; keine Zeit-Zusage.';
+  if(missing===0) {eta='Ziel gedeckt';etaNote='Kein weiterer Diamond-Bedarf.';}
+  else if(remaining===0) {eta='Material rechnerisch gedeckt';etaNote='Standardroute vorausgesetzt; Craft-Dauer unbekannt.';}
+  else if(remaining!=null && h?.stable && h.ratePerHour>0) {
+    eta=formatDurationHours(remaining/h.ratePerHour)||'< 1 min';
+    etaNote=`Bedingte Material-ETA für ${fmt(remaining)} fehlende Diamant-Äquivalente, bei gleichbleibendem Netto; keine Craft-Dauer.`;
   }
-  els.netherBadges.innerHTML = badges.join('');
-
-  els.netherTiers.innerHTML = ns.tiers.map((tier, index) => {
-    const arrow = index > 0 ? '<span class="star-nether-arrow" aria-hidden="true">→</span>' : '';
-    const isFinal = index === ns.tiers.length - 1;
-    const eqText = hasStock
-      ? (tier.units === 1 ? 'Basisstufe' : `= ${fmt(tier.equivalentNetherStars)} Sterne`)
-      : `${fmt(tier.units)} Sterne/Stück`;
-    return `${arrow}<button type="button" class="star-tier${isFinal ? ' star-tier--final' : ''}" data-inspect-nether="${esc(tier.key)}">
-      ${iconHtml(tier.icon, { size: 'md', title: tier.label })}
-      <span class="star-tier-copy">
-        <span class="star-tier-name"><span>${esc(tier.label.replace('Nethersternblock', 'Block'))}</span><span class="star-tier-units">×${fmt(tier.units)}</span></span>
-        <strong class="star-tier-count">${hasStock ? fmt(tier.inMe) : '–'}</strong>
-        <span class="star-tier-eq">${esc(eqText)}</span>
-      </span>
-    </button>`;
-  }).join('');
-
-  const direct3xPct = hasStock && ns.neededNetherStars > 0
-    ? Math.min(100, ((ns.direct3x * 6561) / ns.neededNetherStars) * 100)
-    : hasStock && ns.neededNetherStars === 0 ? 100 : 0;
-  const lowerPct = hasStock && ns.neededNetherStars > 0
-    ? Math.min(100 - direct3xPct, (ns.lowerThan3xUnits / ns.neededNetherStars) * 100)
-    : 0;
-  els.netherProgress.setAttribute('aria-valuenow', String(hasStock ? (ns.coveragePct ?? 0) : 0));
-  els.netherProgress.innerHTML = `
-    <span class="c-progress-bar c-progress-bar--ok" style="width:${direct3xPct}%"></span>
-    ${lowerPct > 0 ? `<span class="c-progress-bar c-progress-bar--craftable" style="width:${lowerPct}%"></span>` : ''}`;
-
-  els.netherNote.textContent = hasStock
-    ? `${fmt(ns.totalEquivalent)} / ${fmt(ns.neededNetherStars)} Nethersterne im ME (${fmtPercent(ns.coveragePct)})${ns.missingNetherStars > 0 ? ` · noch ${fmt(ns.missingNetherStars)} Nethersterne zu farmen` : ' · vollständig gedeckt'}.`
-    : 'Niedrigere Kompressionsstufen (Netherstern bis 2x) werden automatisch auf den 3x-Bedarf angerechnet.';
-
-  els.netherBar.hidden = false;
+  const card=(title,value,note)=>`<article class="star-tier"><span class="star-tier-copy"><span class="star-tier-name">${esc(title)}</span><strong class="star-tier-count">${esc(value)}</strong><span class="star-tier-eq">${esc(note)}</span></span></article>`;
+  els.netherTiers.innerHTML=[
+    card('Diamanten im ME',n('minecraft:diamond'),`Diamond Essence: ${n('mysticalagriculture:diamond_essence')} · gewöhnliche Blöcke: ${n('minecraft:diamond_block')}`),
+    card('Nettoänderung · kein Bruttozufluss',flow,window),
+    card('Verifiziert craftbar','Unbekannt',candidate?`Kandidat: bis zu ${fmt(t.additional4xBound)} zusätzliche 4x aus Bestand (keine Craft-Zusage)`:'Kandidat: unbekannt · aktive ME-Patternroute nicht geprüft'),
+    card('ETA · verbleibender Diamond-Bedarf',eta,etaNote),
+  ].join('');
+  const pct=known?Math.min(100,Math.max(0,d.coveragePct??0)):0;
+  els.netherProgress.setAttribute('aria-valuenow',String(pct));
+  els.netherProgress.innerHTML=`<span class="c-progress-bar c-progress-bar--ok" style="width:${pct}%"></span>`;
+  const notes=[
+    `Kompression 1x–9x: ${Array.from({length:9},(_,i)=>n(`allthecompressed:diamond_block_${i+1}x`)).join(' / ')}`,
+    'Netto normalisiert Essenz, Diamanten und alle Blockstufen; interne Standard-Konversion ist kein Zufluss. Standardroute: 9 Essenz → Diamant, 9 Diamanten → Block, 9 je Stufe.',
+    'Kandidat/ETA: Reserve 500 je Eingang; vorhandene 4x nicht doppelt gezählt. Aktive Pattern, Reservierungen, Varianten und CPU-Verfügbarkeit unbekannt. Quelle ist keine verifizierte Grid-ID.',
+    t?.status==='unknown'?`Bestandsgrenze nicht verfügbar (${(t.reasons??[]).join(', ')}).`:'',
+    h?`Messstatus: ${h.status}${h.from?` · ${h.from} bis ${h.to}`:''}`:'Messhistorie noch nicht verfügbar.',
+    t?.source?`Quelle: ${t.source} · Stand: ${t.at}`:'Quelle/Bestandsmeldung unbekannt.',
+  ];
+  els.netherNote.textContent=notes.filter(Boolean).join(' ');
+  els.netherBar.hidden=false;
 }
 
 /* ---------- Search & Filtering Helpers ---------- */

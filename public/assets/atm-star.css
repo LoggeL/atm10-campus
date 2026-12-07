@@ -592,11 +592,17 @@
 
 .star-nether-chain {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
   gap: 8px;
   margin-bottom: 12px;
 }
+
+#netherBar .star-tier { cursor: default; }
+#netherBar .star-tier-count { white-space: normal; overflow-wrap: anywhere; }
+#netherBar .star-tier-eq { margin-top: 6px; line-height: 1.5; }
+#netherBar details { color: var(--muted); font-size: var(--text-xs); }
+#netherBar summary { cursor: pointer; }
 
 .star-nether-arrow {
   display: grid;

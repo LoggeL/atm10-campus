@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { now } from './db.js';
-import { diamondTelemetry, DIAMOND_ITEMS } from './diamond-telemetry.js';
+import { diamondTelemetry, diamondHistory, DIAMOND_ITEMS } from './diamond-telemetry.js';
 import {
   ATM_STAR_GOAL,
   NETHER_STARS_PER_STAR,
@@ -831,10 +831,10 @@ export function saveAtmStarStock(db, source, report, { at = now() } = {}) {
     .run(at, source, revision, countsJson);
 
   const last = db.prepare(
-    'SELECT id, at, counts_json FROM atm_star_stock_history WHERE revision=? ORDER BY id DESC LIMIT 1',
+    'SELECT id, at, source, counts_json FROM atm_star_stock_history WHERE revision=? ORDER BY id DESC LIMIT 1',
   ).get(revision);
   const elapsedMs = last ? Date.parse(at) - Date.parse(last.at) : Infinity;
-  const shouldRecord = !last || last.counts_json !== countsJson || !Number.isFinite(elapsedMs) || elapsedMs >= HISTORY_MIN_INTERVAL_MS;
+  const shouldRecord = !last || last.source !== source || last.counts_json !== countsJson || !Number.isFinite(elapsedMs) || elapsedMs >= HISTORY_MIN_INTERVAL_MS;
   if (shouldRecord) {
     db.prepare('INSERT INTO atm_star_stock_history (at, source, revision, counts_json) VALUES (?, ?, ?, ?)')
       .run(at, source, revision, countsJson);
@@ -849,14 +849,14 @@ export function readAtmStarPlan(db) {
   const stock = row ? { at: row.at, source: row.source, counts: JSON.parse(row.counts_json) } : null;
   if (!stock) return buildAtmStarPlan(null, []);
   const historyRows = db.prepare(
-    'SELECT at, revision, counts_json FROM atm_star_stock_history WHERE revision IN (?, ?) ORDER BY id DESC LIMIT ?',
+    'SELECT at, source, revision, counts_json FROM atm_star_stock_history WHERE revision IN (?, ?) ORDER BY id DESC LIMIT ?',
   ).all(revision, previousAlloyRevision, HISTORY_READ_LIMIT).reverse().map(r => {
     const counts = JSON.parse(r.counts_json);
     if (r.revision === previousAlloyRevision) {
       counts['awakened-alloy-block'] = null;
       counts['allthemodium:unobtainium_vibranium_alloy_block'] = null;
     }
-    return { at: r.at, counts };
+    return { at: r.at, source:r.source, counts };
   });
   const plan = buildAtmStarPlan(stock, historyRows);
   // Optional dynamic rules are evaluated against the SAME getItems list by installed feeders.
@@ -865,6 +865,7 @@ export function readAtmStarPlan(db) {
     .filter(({key})=>Object.hasOwn(stock.counts,key)).map(({key,id})=>[id,[stock.counts[key],0]]))}
     : db.prepare('SELECT at, source, items_json FROM me_stock WHERE source=? ORDER BY id DESC LIMIT 1').get(stock.source);
   plan.diamondTelemetry = diamondTelemetry(me ? {...me, items:me.items??JSON.parse(me.items_json)} : null, stock);
+  plan.diamondTelemetry.history = diamondHistory(stock, historyRows);
   return plan;
 }
 

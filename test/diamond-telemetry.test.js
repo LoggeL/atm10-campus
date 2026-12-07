@@ -76,3 +76,16 @@ test('missing, old, mismatched and non-simultaneous data never produce a numeric
   assert.ok(r.reasons.includes(reason),reason);
  }
 });
+test('history records producer transitions even with identical counts so source movement cannot create a rate',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'diamond-history-source-'));
+ const app=await buildServer({dataDir:dir,worldSources:{},snapshotIntervalMin:0});
+ try {
+  const counts=Object.fromEntries(atmStarStockRequest.rules.map(r=>[r.key,0]));
+  const report={revision:atmStarStockRequest.revision,counts};
+  const now=Date.now();
+  for(const [i,source] of ['A','B','A'].entries()) saveAtmStarStock(app.campus.db,source,report,{at:new Date(now-60000+i*30000).toISOString()});
+  const sources=app.campus.db.prepare('SELECT source FROM atm_star_stock_history ORDER BY id').all().map(r=>r.source);
+  assert.deepEqual(sources,['A','B','A']);
+  assert.equal(readAtmStarPlan(app.campus.db).diamondTelemetry.history.ratePerHour,null);
+ } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
+});
