@@ -38,6 +38,16 @@ local function goldArsWorker()
   local finishing=ticket..".return"
   local abjurationReceipt=path..".abjuration-delivered"
   local abjurationDirect=path..".abjuration-direct"
+  local batchFile=path..".stars17"
+  local function contentsOf(file)
+    if not fs.exists(file) then return nil end
+    local f=assert(fs.open(file,"r"));local value=f.readAll();f.close();return value
+  end
+  local function batchDelivered()
+    local n=0
+    while n<17 and fs.exists(batchFile.."."..(n+1)) do n=n+1 end
+    return n
+  end
   local ingredientJobs={}
   local function mark(file,body)
     local f=assert(fs.open(file..".tmp","w")); f.write(body or "1"); f.close()
@@ -92,11 +102,21 @@ local function goldArsWorker()
     end
     local inside=current("top")
     local kind
-    local direct=fs.exists(abjurationDirect)
+    local direct=contentsOf(abjurationDirect)
+    local batchSize=tonumber(contentsOf(batchFile))
+    if plan.goldStarBatch and amounts and not batchSize then
+      local stars=(amounts["allthetweaks:atm_star"] or 0)+9*(amounts["allthetweaks:atm_star_block"] or 0)
+      batchSize=math.max(0,math.min(17,18-stars)-(amounts["allthetweaks:withers_compass"] or 0)-
+        (amounts["ars_nouveau:glyph_wither"] or 0)-(amounts["ars_nouveau:abjuration_essence"] or 0))
+      mark(batchFile,tostring(batchSize))
+    end
+    local nextBatch=plan.goldStarBatch and batchSize and batchDelivered()+1
+    local pendingBatch=nextBatch and nextBatch<=batchSize
+    local single=plan.goldAbjuration and not fs.exists(abjurationReceipt)
     -- A previously emptied chamber may still have a barrel ticket for a lapis
     -- that was already sent. Preserve that ticket and never send a second lapis.
     local emptyOldTicket=active and not inside and fs.exists(loaded) and not fs.exists(finishing)
-    if plan.goldAbjuration and amounts and not fs.exists(abjurationReceipt) and (not active or emptyOldTicket) and not direct and
+    if (slots[gem] or single or pendingBatch) and amounts and (not active or emptyOldTicket) and not direct and
         not fs.exists(preparing) and not fs.exists(makingGem) and not inside and not slots[recipes.abjuration[3]] then
       local shortage
       for _,id in ipairs(recipes.abjuration) do
@@ -113,9 +133,11 @@ local function goldArsWorker()
       end
       if shortage then
         if emptyOldTicket or not next(contents) then return shortage end
-      elseif (amounts[gem] or 0)>0 then
+      elseif slots[gem] or (amounts[gem] or 0)>0 or (pendingBatch and (amounts[lapis] or 0)>0) then
         if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then return "Abjuration: Podest belegt" end
-        mark(abjurationDirect); direct=true
+        direct=slots[gem] and "provider" or (single and "1" or ("star:"..nextBatch))
+        fs.delete(abjurationDirect..".loaded"); fs.delete(abjurationDirect..".return")
+        mark(abjurationDirect,direct)
       elseif not active and not next(contents) then
         mark(preparing,"abjuration")
       end
@@ -172,9 +194,16 @@ local function goldArsWorker()
       elseif inside then return "Unerwartetes Item bei der Auftragsrueckgabe" end
       if current(pads[1]) and (current(pads[1])~=marker or not clearPad(pads[1])) then return "Auftragsmarker belegt" end
       if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrueckgabe wartet" end
-      if kind=="abjuration" and plan.goldAbjuration and not fs.exists(abjurationReceipt) then mark(abjurationReceipt) end
+      if kind=="abjuration" then
+        local n=direct and direct:match("^star:(%d+)$")
+        if n then
+          local receiptFile=batchFile.."."..n
+          if not fs.exists(receiptFile) then mark(receiptFile) end
+        elseif direct~="provider" and plan.goldAbjuration and not fs.exists(abjurationReceipt) then mark(abjurationReceipt) end
+      end
       if direct then
-        fs.delete(abjurationDirect); fs.delete(jobLoaded); fs.delete(jobFinishing)
+        fs.delete(abjurationDirect)
+        fs.delete(jobLoaded); fs.delete(jobFinishing)
       else
         fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
       end
@@ -184,14 +213,22 @@ local function goldArsWorker()
     -- the Source Gem needs exactly three, so stage these recipes separately.
     if direct and not inside then
       if fs.exists(jobLoaded) then return "Abjuration: Kammer nach Einwurf leer" end
+      if direct~="provider" and (amounts[gem] or 0)==0 then
+        if not transfer(bridge.exportItem,"top",lapis) then return "Lapislazuli fuer die Kammer fehlt" end
+        mark(jobLoaded)
+        return "Abjuration: Source Gem aus Lapislazuli"
+      end
       -- ImbuementTile.canPlaceItem accepts a Source Gem only when the
       -- three placed catalysts already match a recipe.
       local missing=fillRecipe()
       if missing then return missing end
-      if not transfer(bridge.exportItem,"top",gem) then return "Abjuration: Source Gem wartet auf die Kammer" end
+      if direct=="provider" then
+        if not slots[gem] or peripheral.call("bottom","pushItems","top",slots[gem],1)~=1 then return "Abjuration: Source Gem im Auftragsfass wartet" end
+      elseif not transfer(bridge.exportItem,"top",gem) then return "Abjuration: Source Gem wartet auf die Kammer" end
       mark(jobLoaded)
       return "Abjuration: Source Gem in die Kammer gelegt"
     end
+    if direct and inside==lapis then return "Abjuration: Kammer wandelt Lapislazuli um" end
     if not inside or inside==lapis then
       local first=current(pads[1])
       if first and first==marker then
@@ -340,6 +377,9 @@ local function goldArsWorker()
     end
     report.stock = amounts[alloy] or 0
     report.abjuration={stock=amounts["ars_nouveau:abjuration_essence"] or 0,delivered=fs.exists(abjurationReceipt),
+      batch=tonumber(contentsOf(batchFile)),completed=batchDelivered(),pattern=craftables["ars_nouveau:abjuration_essence"]==true,
+      glyphs=amounts["ars_nouveau:glyph_wither"] or 0,skulls=amounts["minecraft:wither_skeleton_skull"] or 0,
+      glyphPattern=craftables["ars_nouveau:glyph_wither"]==true,
       eyeCraftable=craftables["minecraft:fermented_spider_eye"]==true,spiderEyes=amounts["minecraft:spider_eye"] or 0,
       mushrooms=amounts["minecraft:brown_mushroom"] or 0}
     report.materials={}

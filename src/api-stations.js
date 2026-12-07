@@ -438,7 +438,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     }
     const plan = await alignment.gate(row.name, planFor(row, liveSnap()));
     if (row.name === goldStation && JSON.parse(row.status_json || '{}').computerId === goldComputer) {
-      return {...plan,script:goldVersion,goldturmArs:true,goldAbjuration:abjurationRequested(),goldBuildRelease:goldBuildRelease(plan)};
+      return {...plan,script:goldVersion,goldturmArs:true,...abjurationRequested(),goldBuildRelease:goldBuildRelease(plan)};
     }
     return plan;
   });

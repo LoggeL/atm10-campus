@@ -10,6 +10,8 @@
   <p>Der Goldturm stellt eine Essenz in der Imbuement Chamber her und legt sie ins ME.</p>
   <button id="order" disabled>Eine Essenz herstellen</button>
   <p id="result" role="status">Goldturm wird abgefragt …</p>
+  <button id="stars" disabled>Fehlende Essenzen für die 17 Stars bestellen</button>
+  <p id="progress" role="status"></p>
   <a href="/atm-star">Zur ATM-Star-Checkliste</a>
 </main>
 <script type="module">
@@ -19,6 +21,10 @@ async function refresh(){
   const response=await fetch(url,{cache:'no-store'});
   if(!response.ok)throw Error('Bitte am Campus anmelden.');
   const data=await response.json(),current=data.test?.abjuration;
+  const stars=document.querySelector('#stars'); stars.disabled=!data.canOrder||Boolean(data.starOrder);
+  document.querySelector('#progress').textContent=data.starOrder?
+    (current?.batch==null?'Bestellung erteilt. Computer 95 ermittelt die Fehlmenge.':
+    (current.completed??0)+' von '+current.batch+' bestellten Essenzen geliefert.'):'';
   button.disabled=!data.canOrder||Boolean(data.abjurationOrder);
   result.textContent=current?.delivered?'Eine Essenz ins ME geliefert.':
     data.abjurationOrder?'Auftrag erteilt. '+(data.test?.detail??'Der Stationscomputer übernimmt ihn.'):'Ein Auftrag ist verfügbar.';
@@ -30,6 +36,14 @@ button.onclick=async()=>{
   try{
     const response=await fetch(url+'/abjuration',{method:'POST',headers:{'x-campus-csrf':'1'}});
     if(!response.ok)throw Error('Campus hat die Bestellung abgelehnt ('+response.status+').');
+    await refresh();
+  }catch(e){error(e);}
+};
+document.querySelector('#stars').onclick=async e=>{
+  e.currentTarget.disabled=true;
+  try{
+    const response=await fetch(url+'/stars17',{method:'POST',headers:{'x-campus-csrf':'1'}});
+    if(!response.ok)throw Error('Bestellung abgelehnt ('+response.status+').');
     await refresh();
   }catch(e){error(e);}
 };

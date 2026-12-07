@@ -66,7 +66,8 @@ class GoldturmTest(unittest.TestCase):
                 barrel[#barrel+1]={name=pads[dest]}; pads[dest]=nil; return 1 end
               assert(s=="bottom" and op=="pushItems" and n==1)
               local it=barrel[slot]; if pads[dest] or not it then return 0 end
-              if dest=="top" and (pads.left or pads.right or pads["@up"]) then return 0 end
+              if dest=="top" and it.name==lapis and (pads.left or pads.right or pads["@up"]) then return 0 end
+              if dest=="top" and it.name==gem and not (pads.left and pads.right and pads["@up"]) then return 0 end
               pads[dest]=it.name
               if (it.count or 1)>1 then it.count=it.count-1 else barrel[slot]=nil end
               if it.name==lapis then used=used+1 end
@@ -132,6 +133,17 @@ class GoldturmTest(unittest.TestCase):
             tick();assert(pads.left==eye and pads.right==milk and pads["@up"]==sugar)
             pads.top=abj;tick();tick();tick()
             assert(storage[abj]==2 and view.goldturmArs.abjuration.delivered and not next(pads))
+            -- The provider supplies its own gem, even with a stale lapis ticket.
+            barrel[2]={name=gem};tick();assert(pads.top==gem and not barrel[2])
+            pads.top=abj;tick();tick();assert(storage[abj]==3)
+            -- Already finished compasses, glyphs and essences reduce this single order.
+            plan.goldStarBatch=true;storage["ars_nouveau:glyph_wither"]=12
+            storage["allthetweaks:withers_compass"]=1;storage[gem]=1
+            tick();assert(pads.top==gem and fsdata["/.campus-goldturm-ars-v1.stars17"]=="1")
+            pads.top=abj;tick();tick();storage[abj]=0;tick()
+            assert(view.goldturmArs.abjuration.completed==1 and not pads.top)
+            plan.goldStarBatch=nil;outputs=outputs-2
+            fsdata["/.campus-goldturm-ars-v1.stars17"]=nil;fsdata["/.campus-goldturm-ars-v1.stars17.1"]=nil
             assert(fsdata[old]=="earth" and fsdata[old..".loaded"]=="1")
             fsdata[old]=nil;fsdata[old..".loaded"]=nil
             assert(barrel[1].count==42);barrel[1]=nil;outputs=outputs-1
