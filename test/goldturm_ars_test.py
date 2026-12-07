@@ -74,6 +74,7 @@ class GoldturmTest(unittest.TestCase):
           moved=function(n) return n end
           bridge={getItems=function()return {}end,getCraftableItems=function()return {}end,
             exportItem=function(s,it)
+              if s=="top" and it.name==gem and not (pads.left and pads.right and pads["@up"]) then return 0 end
               if s=="bottom" then
                 if (storage[it.name] or 0)<1 then return 0 end
                 storage[it.name]=storage[it.name]-1

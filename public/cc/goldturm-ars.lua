@@ -151,6 +151,21 @@ local function goldArsWorker()
     local recipe=recipes[kind]
     local marker=recipe and recipe[3]
     local raw=recipe and ("ars_nouveau:"..kind.."_essence") or gem
+    local function fillRecipe()
+      local first=current(pads[1])
+      if first~=marker then
+        local placed=false
+        if not first then
+          if direct then placed=transfer(bridge.exportItem,pads[1],marker)
+          elseif slots[marker] then placed=peripheral.call("bottom","pushItems",pads[1],slots[marker],1)==1 end
+        end
+        if not placed then return "Auftragsmarker fehlt: "..marker end
+      end
+      if current(pads[2])~=recipe[1] then
+        if not clearPad(pads[2]) or not transfer(bridge.exportItem,pads[2],recipe[1]) then return "Katalysator fehlt: "..recipe[1] end
+      end
+      if not remotePad(recipe[2]) then return "Katalysator fehlt: "..recipe[2] end
+    end
     if fs.exists(jobFinishing) then
       if inside==raw then
         if not transfer(bridge.importItem,"top",raw) then return "Rueckgabe an AE2 wartet: "..kind end
@@ -169,6 +184,10 @@ local function goldArsWorker()
     -- the Source Gem needs exactly three, so stage these recipes separately.
     if direct and not inside then
       if fs.exists(jobLoaded) then return "Abjuration: Kammer nach Einwurf leer" end
+      -- ImbuementTile.canPlaceItem accepts a Source Gem only when the
+      -- three placed catalysts already match a recipe.
+      local missing=fillRecipe()
+      if missing then return missing end
       if not transfer(bridge.exportItem,"top",gem) then return "Abjuration: Source Gem wartet auf die Kammer" end
       mark(jobLoaded)
       return "Abjuration: Source Gem in die Kammer gelegt"
@@ -189,21 +208,8 @@ local function goldArsWorker()
     end
     if inside==raw then mark(jobFinishing); return "Kammerauftrag fertig: "..kind end
     if inside==gem and recipe then
-      local first=current(pads[1])
-      if first~=marker then
-        local placed=false
-        if not first then
-          if direct then placed=transfer(bridge.exportItem,pads[1],marker)
-          elseif slots[marker] then placed=peripheral.call("bottom","pushItems",pads[1],slots[marker],1)==1 end
-        end
-        if not placed then
-          return "Auftragsmarker fehlt: "..marker
-        end
-      end
-      if current(pads[2])~=recipe[1] then
-        if not clearPad(pads[2]) or not transfer(bridge.exportItem,pads[2],recipe[1]) then return "Katalysator fehlt: "..recipe[1] end
-      end
-      if not remotePad(recipe[2]) then return "Katalysator fehlt: "..recipe[2] end
+      local missing=fillRecipe()
+      if missing then return missing end
       return "Stelle bestellte "..kind.." Essence aus Source Gem her"
     end
     return "Bestellte Essenz: Kammerinhalt pruefen"
