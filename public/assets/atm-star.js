@@ -340,6 +340,26 @@ function renderHero() {
     'Zusätzlich craftbar: Menge unbekannt',
   ];
 
+  const telemetry = plan.diamondTelemetry;
+  if (telemetry) {
+    kpi3Bits.push('Aktive ME-Patternroute: unbekannt');
+    if (telemetry.inventory) {
+      const n = id => telemetry.inventory[id] == null ? '?' : fmt(telemetry.inventory[id]);
+      kpi3Bits.push(`Eingänge: ${esc(n('minecraft:diamond'))} Diamanten / ${esc(n('mysticalagriculture:diamond_essence'))} Essenz / ${esc(n('minecraft:diamond_block'))} Blöcke`);
+      kpi3Bits.push(`Kompression 1x–9x: ${Array.from({length:9},(_,i)=>esc(n(`allthecompressed:diamond_block_${i+1}x`))).join(' / ')}`);
+    }
+    if (telemetry.status === 'conditional-inventory-bound') {
+      kpi3Bits.push(`Bedingte Bestandsgrenze: ${esc(fmt(telemetry.additional4xBound))} zusätzliche 4x (keine Craft-Zusage)`);
+      kpi3Bits.push(`Diamanten/Essenz: ${esc(fmt(telemetry.additionalOrdinaryBound))} gewöhnliche Blöcke als Bestandsgrenze`);
+    }
+    kpi3Bits.push('Bestandsgrenze nur bei installierter Standardroute: 9 Essenz → Diamant, 9 Diamanten → Block, 9 je Kompressionsstufe');
+    kpi3Bits.push('Reserve: 500 je Eingang · Reservierungen/Varianten/Grid-Identität ungeprüft');
+    if (telemetry.missing?.length) kpi3Bits.push(`Unbekannte Eingänge: ${esc(fmt(telemetry.missing.length))}`);
+    if (telemetry.reasons?.includes('stale-stock')) kpi3Bits.push('Bestandsmeldung veraltet');
+    if (telemetry.reasons?.includes('non-simultaneous-stock')) kpi3Bits.push('Bestandsmeldungen nicht zeitgleich');
+    if (telemetry.source) kpi3Bits.push(`Quelle: ${esc(telemetry.source)} · ${esc(telemetry.at)}`);
+  }
+
   els.heroKpis.innerHTML = `
     <div class="star-kpi">
       <div class="star-kpi-head">

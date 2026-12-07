@@ -11,7 +11,8 @@ const group = (plan, id) => plan.groups.find(g => g.alternatives[0].id === id);
 
 test('atmStarStockRequest revision stays pinned for live CC station compatibility', () => {
   assert.equal(atmStarStockRequest.revision, 'cde9ddd1effb15a5');
-  assert.equal(atmStarStockRequest.rules.length, 109);
+  assert.equal(atmStarStockRequest.rules.filter(r=>!r.key.startsWith('diamond-input-v1/')).length, 109);
+  assert.equal(atmStarStockRequest.rules.filter(r=>r.key.startsWith('diamond-input-v1/')).length, 12);
 });
 
 test('the two-level startup recipe lists 18 Stars and the unobserved stock stays unknown', () => {

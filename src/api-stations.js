@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { requireActor, HttpError } from './auth.js';
 import { now, logActivity, tx } from './db.js';
 import { CANNON_ME_RESERVE, normalizeStockItems, saveStock, latestStock } from './me-stock.js';
+import { DIAMOND_ITEMS } from './diamond-telemetry.js';
 import { atmStarStockRequest, saveAtmStarStock } from './atm-star.js';
 import { cannonRange, cannonTarget, reachableCannons } from './cannon-range.js';
 import { createCannonBlueprints } from './cannon-blueprints.js';
@@ -488,6 +489,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
           if (!items.includes(input)) items.push(input);
         }
       }
+      for (const id of DIAMOND_ITEMS) if (!items.includes(id)) items.push(id);
       wantedCache = { key, items: items.sort() };
     }
     return { snapshot: snap.id, items: wantedCache.items, atmStar: atmStarStockRequest };

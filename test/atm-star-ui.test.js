@@ -6,6 +6,18 @@ import { atmStarStockRequest, buildAtmStarPlan } from '../src/atm-star.js';
 import * as format from '../public/assets/format.js';
 
 const DIAMOND = 'allthecompressed:diamond_block_4x';
+
+test('diamond telemetry renders conditional inventory only, escaping producer labels', async () => {
+  const plan=stockPlan();
+  plan.diamondTelemetry={status:'conditional-inventory-bound',additional4xBound:3,additionalOrdinaryBound:19683,
+    source:'<script>bad</script>',at:'2026-12-07T10:00:00Z',missing:[],reasons:[]};
+  const ui=await mount(plan);
+  assert.match(ui.hero(), /Bedingte Bestandsgrenze: 3 zusätzliche 4x/);
+  assert.match(ui.hero(), /Aktive ME-Patternroute: unbekannt/);
+  assert.match(ui.hero(), /keine Craft-Zusage/);
+  assert.match(ui.hero(), /Reserve: 500/);
+  assert.doesNotMatch(ui.hero(), /<script>bad/);
+});
 const stockPlan = (overrides = {}) => buildAtmStarPlan({
   at: '2026-12-07T07:00:00.000Z', source: 'ME fixture',
   counts: {
@@ -125,5 +137,5 @@ test('an achieved goal needs no more diamond blocks even with measured zero stoc
 
 test('ATM-Star page cache revision identifies the new diamond KPI without changing shared asset v', () => {
   const html = readFileSync(new URL('../public/atm-star.html', import.meta.url), 'utf8');
-  assert.match(html, /atm-star\.js\?v=20261125-overhaul-1&amp;revision=diamond-kpi-1/);
+  assert.match(html, /atm-star\.js\?v=20261125-overhaul-1&amp;revision=diamond-telemetry-1/);
 });

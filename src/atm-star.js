@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { now } from './db.js';
+import { diamondTelemetry, DIAMOND_ITEMS } from './diamond-telemetry.js';
 import {
   ATM_STAR_GOAL,
   NETHER_STARS_PER_STAR,
@@ -16,7 +17,9 @@ import {
 import iconAtlas from './atm-star-icons.json' with { type: 'json' };
 
 const revision = createHash('sha256').update(JSON.stringify(atmStarStockRules)).digest('hex').slice(0, 16);
-export const atmStarStockRequest = { revision, rules: atmStarStockRules };
+// Optional versioned extension: old reports remain valid but never imply missing inputs are zero.
+const diamondRules = DIAMOND_ITEMS.map(id => ({key:`diamond-input-v1/${id}`,id}));
+export const atmStarStockRequest = { revision, rules: [...atmStarStockRules, ...diamondRules] };
 // These two rule sets differ only in how they classify the two alloy variants.
 const previousAlloyRevision = revision === 'cde9ddd1effb15a5' ? '0be7fca02c2e861d' : null;
 
@@ -818,6 +821,9 @@ export function saveAtmStarStock(db, source, report, { at = now() } = {}) {
   if (report?.revision !== revision || !report.counts || typeof report.counts !== 'object') return;
   if (atmStarStockRules.some(({ key }) => !Number.isSafeInteger(report.counts[key]) || report.counts[key] < 0)) return;
   const counts = Object.fromEntries(atmStarStockRules.map(({ key }) => [key, report.counts[key]]));
+  for (const {key} of diamondRules) {
+    if (Number.isSafeInteger(report.counts[key]) && report.counts[key]>=0) counts[key]=report.counts[key];
+  }
   const countsJson = JSON.stringify(counts);
 
   db.prepare(`INSERT INTO atm_star_stock (id, at, source, revision, counts_json) VALUES (1, ?, ?, ?, ?)
@@ -852,7 +858,14 @@ export function readAtmStarPlan(db) {
     }
     return { at: r.at, counts };
   });
-  return buildAtmStarPlan(stock, historyRows);
+  const plan = buildAtmStarPlan(stock, historyRows);
+  // Optional dynamic rules are evaluated against the SAME getItems list by installed feeders.
+  const extended = diamondRules.some(({key})=>Object.hasOwn(stock.counts,key));
+  const me = extended ? {at:stock.at,source:stock.source,items:Object.fromEntries(diamondRules
+    .filter(({key})=>Object.hasOwn(stock.counts,key)).map(({key,id})=>[id,[stock.counts[key],0]]))}
+    : db.prepare('SELECT at, source, items_json FROM me_stock WHERE source=? ORDER BY id DESC LIMIT 1').get(stock.source);
+  plan.diamondTelemetry = diamondTelemetry(me ? {...me, items:me.items??JSON.parse(me.items_json)} : null, stock);
+  return plan;
 }
 
 export function buildAtmStarPlan(stock, historyRows = []) {
