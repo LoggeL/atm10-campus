@@ -59,7 +59,12 @@ export async function buildServer(config = defaultConfig) {
 
   app.addHook('onRequest', async req => { req.actor = resolveActor(db, req); });
   registerHttpOptimization(app);
-  app.addHook('onClose', async () => { campus.hub?.close(); });
+  const closeCleanups = [];
+  app.decorate('onCloseCleanup', fn => { closeCleanups.push(fn); });
+  app.addHook('onClose', async () => {
+    for (const fn of closeCleanups.splice(0)) await fn();
+    campus.hub?.close();
+  });
   const dbChangesStmt = db.prepare('SELECT total_changes() AS c');
   app.setErrorHandler((err, req, reply) => {
     const status = err.statusCode || 500;
@@ -344,11 +349,16 @@ export function startScheduler(app, config) {
       if (Date.now() - lastCaptureAt >= minIntervalMs) void tick();
     },
   });
-  app.addHook('onClose', async () => {
+  const stop = () => {
     clearTimeout(bootTimer);
     clearInterval(interval);
     watcher.close();
-  });
+  };
+  if (typeof app.onCloseCleanup === 'function') {
+    app.onCloseCleanup(stop);
+  } else {
+    app.addHook('onClose', async () => stop());
+  }
   return interval;
 }
 

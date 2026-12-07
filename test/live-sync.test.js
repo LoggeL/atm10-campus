@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildServer } from '../src/server.js';
+import { buildServer, startScheduler } from '../src/server.js';
 import { createApiToken } from '../src/auth.js';
 import { createWorldWatcher } from '../src/world-watcher.js';
 import { connectLiveSync } from '../public/assets/live-updates.js';
@@ -524,4 +524,13 @@ test('connectLiveSync backs off on SSE errors, activates tiered fallback polling
   assert.equal(h.sources.length, 3, 'auth failure must never reconnect in a loop');
 
   h.client.close();
+});
+
+test('startScheduler succeeds after app.listen and cleans up on app.close', async t => {
+  const { app, world } = await serverFixture(t);
+  const interval = startScheduler(app, {
+    snapshotIntervalMin: 15,
+    worldSources: { live: world },
+  });
+  assert.ok(interval, 'startScheduler returns interval timer when snapshotIntervalMin > 0');
 });
