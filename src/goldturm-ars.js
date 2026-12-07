@@ -7,7 +7,7 @@ import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.34';
+export const goldVersion = '1.4.35';
 
 // One material release for the running 46C job. Reassigning the plan creates a new assignment.
 export function goldBuildRelease(plan) {

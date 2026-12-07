@@ -125,10 +125,14 @@ class GoldturmTest(unittest.TestCase):
             fsdata["/.campus-goldturm-ars-v1.abjuration-delivered"]=nil
             storage[gem]=1; pads.left="ae2:fluix_glass_cable"
             barrel[1]={name="minecraft:dirt",count=42}
+            local old="/.campus-goldturm-ars-v1.request"
+            fsdata[old]="earth";fsdata[old..".loaded"]="1"
             tick();assert(pads.top==gem and storage["ae2:fluix_glass_cable"]==1)
             tick();assert(pads.left==eye and pads.right==milk and pads["@up"]==sugar)
             pads.top=abj;tick();tick();tick()
             assert(storage[abj]==2 and view.goldturmArs.abjuration.delivered and not next(pads))
+            assert(fsdata[old]=="earth" and fsdata[old..".loaded"]=="1")
+            fsdata[old]=nil;fsdata[old..".loaded"]=nil
             assert(barrel[1].count==42);barrel[1]=nil;outputs=outputs-1
             plan.goldAbjuration=nil;fsdata["/.campus-goldturm-ars-v1.abjuration-delivered"]=nil
             used=used-1;outputs=outputs-1

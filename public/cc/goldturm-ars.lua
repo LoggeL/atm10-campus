@@ -93,7 +93,10 @@ local function goldArsWorker()
     local inside=current("top")
     local kind
     local direct=fs.exists(abjurationDirect)
-    if plan.goldAbjuration and amounts and not fs.exists(abjurationReceipt) and not active and not direct and
+    -- A previously emptied chamber may still have a barrel ticket for a lapis
+    -- that was already sent. Preserve that ticket and never send a second lapis.
+    local emptyOldTicket=active and not inside and fs.exists(loaded) and not fs.exists(finishing)
+    if plan.goldAbjuration and amounts and not fs.exists(abjurationReceipt) and (not active or emptyOldTicket) and not direct and
         not fs.exists(preparing) and not fs.exists(makingGem) and not inside and not slots[recipes.abjuration[3]] then
       local shortage
       for _,id in ipairs(recipes.abjuration) do
@@ -109,14 +112,16 @@ local function goldArsWorker()
         end
       end
       if shortage then
-        if not next(contents) then return shortage end
+        if emptyOldTicket or not next(contents) then return shortage end
       elseif (amounts[gem] or 0)>0 then
         if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then return "Abjuration: Podest belegt" end
         mark(abjurationDirect); direct=true
-      elseif not next(contents) then
+      elseif not active and not next(contents) then
         mark(preparing,"abjuration")
       end
     end
+    local jobLoaded=direct and (abjurationDirect..".loaded") or loaded
+    local jobFinishing=direct and (abjurationDirect..".return") or finishing
     if fs.exists(preparing) then
       local k=readTicket(preparing)
       local marker=recipes[k][3]
@@ -146,22 +151,26 @@ local function goldArsWorker()
     local recipe=recipes[kind]
     local marker=recipe and recipe[3]
     local raw=recipe and ("ars_nouveau:"..kind.."_essence") or gem
-    if fs.exists(finishing) then
+    if fs.exists(jobFinishing) then
       if inside==raw then
         if not transfer(bridge.importItem,"top",raw) then return "Rueckgabe an AE2 wartet: "..kind end
       elseif inside then return "Unerwartetes Item bei der Auftragsrueckgabe" end
       if current(pads[1]) and (current(pads[1])~=marker or not clearPad(pads[1])) then return "Auftragsmarker belegt" end
       if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrueckgabe wartet" end
       if kind=="abjuration" and plan.goldAbjuration and not fs.exists(abjurationReceipt) then mark(abjurationReceipt) end
-      fs.delete(abjurationDirect); fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
+      if direct then
+        fs.delete(abjurationDirect); fs.delete(jobLoaded); fs.delete(jobFinishing)
+      else
+        fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
+      end
       return "Einzelauftrag ins ME geliefert: "..kind
     end
     -- Ars compares the complete pedestal list. Lapis needs zero items and
     -- the Source Gem needs exactly three, so stage these recipes separately.
     if direct and not inside then
-      if fs.exists(loaded) then return "Abjuration: Kammer nach Einwurf leer" end
+      if fs.exists(jobLoaded) then return "Abjuration: Kammer nach Einwurf leer" end
       if not transfer(bridge.exportItem,"top",gem) then return "Abjuration: Source Gem wartet auf die Kammer" end
-      mark(loaded)
+      mark(jobLoaded)
       return "Abjuration: Source Gem in die Kammer gelegt"
     end
     if not inside or inside==lapis then
@@ -178,7 +187,7 @@ local function goldArsWorker()
       if not fs.exists(loaded) then mark(loaded) end
       return "Source Gem aus bestelltem Lapislazuli: "..kind
     end
-    if inside==raw then mark(finishing); return "Kammerauftrag fertig: "..kind end
+    if inside==raw then mark(jobFinishing); return "Kammerauftrag fertig: "..kind end
     if inside==gem and recipe then
       local first=current(pads[1])
       if first~=marker then
