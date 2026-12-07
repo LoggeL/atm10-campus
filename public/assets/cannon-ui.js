@@ -1,9 +1,9 @@
-import { esc, fmt } from './format.js?v=20261125-overhaul-1';
-import {renderConnectionIssues} from './connection-status.js?v=20261125-overhaul-1';
-import { renderPickerButton, renderNativeProgress, nativeProgressLabel } from './cannon-picker.js?v=20261125-overhaul-1';
-import { cannonRangeCard, distanceText } from './cannon-range.js?v=20261125-overhaul-1';
-import { coordinateFields, placementValues } from './placement.js?v=20261125-overhaul-1';
-import { blueprintPreview } from './blueprint-preview.js?v=20261125-overhaul-1';
+import { esc, fmt } from './format.js?v=20261207-atm10-v1';
+import { renderConnectionIssues } from './connection-status.js?v=20261207-atm10-v1';
+import { renderPickerButton, renderNativeProgress, nativeProgressLabel } from './cannon-picker.js?v=20261207-atm10-v1';
+import { cannonRangeCard, distanceText } from './cannon-range.js?v=20261207-atm10-v1';
+import { coordinateFields, placementValues } from './placement.js?v=20261207-atm10-v1';
+import { blueprintPreview } from './blueprint-preview.js?v=20261207-atm10-v1';
 
 const checked = value => value ? ' checked' : '';
 const states = { outofrange:'Außer Reichweite', alignment:'Material gesperrt', offline:'Computer offline', nocomputer:'Kein Computer', feeding:'Aktiv', preparing:'Wartet auf Schematic', waiting:'Wartet auf Material', full:'Kiste voll', done:'Fertig', paused:'Pausiert', unassigned:'Kein Bauplan', missing:'Bauplan fehlt', nosnapshot:'Kein Live-Bestand', error:'Fehler', start:'Startet', unknown:'Status ausstehend' };
@@ -171,7 +171,7 @@ export function renderCannon(c, { isAdmin, alignmentHtml, ago }) {
     </details>
     <details data-section="diagnostics"><summary>Verbindung und Diagnose</summary>
       <div class="diagnostics">
-        <p class="muted">${live?.script ? `Computer-Script ${esc(live.script)}` : 'Keine aktuelle Script-Meldung'} · Auftrag ${esc(c.assignment)}</p>
+        <div class="c-row"><p class="muted" style="margin:0">${live?.script ? `Computer-Script ${esc(live.script)}` : 'Keine aktuelle Script-Meldung'} · Auftrag ${esc(c.assignment)}</p><button type="button" class="c-btn c-btn--sm c-btn--tech" data-act="refresh-live">Live prüfen</button></div>
         ${bp ? `<div class="row"><a class="btn small" href="/api/blueprints/${encodeURIComponent(bp.id)}/download?version=${bp.version}">NBT v${esc(bp.version)}</a>${c.restNbt ? `<a class="btn small" href="${esc(c.restNbt)}" download>Rest-NBT</a>` : ''}<button class="small" data-act="position" data-bp="${esc(bp.id)}">Bauplan und Position</button>${isAdmin ? `<button class="small" data-act="prepare"${sc.enabled ? '' : ' disabled'}>Rest-Plan neu vorbereiten</button>` : ''}</div>` : ''}
         ${alignmentHtml}
         ${job?.message ? `<p class="muted">${esc(job.message)}</p>` : ''}

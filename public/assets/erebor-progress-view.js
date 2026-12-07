@@ -1,4 +1,4 @@
-import { esc, fmt } from './format.js?v=20261125-overhaul-1';
+import { esc, fmt } from './format.js?v=20261207-atm10-v1';
 
 export const states = {
   placing: 'Baut',
@@ -16,7 +16,7 @@ const stateTone = {
   clearing: 'ok',
   searching: 'warn',
   waiting: 'warn',
-  handover: 'craftable',
+  handover: 'fluix',
   idle: 'neutral',
   unknown: 'neutral',
   unverified: 'danger',
@@ -68,10 +68,10 @@ export function taskProgressCell(row) {
     (total > 0
       ? '<div class="c-progress c-progress--sm" aria-hidden="true">' +
         '<span class="c-progress-bar c-progress-bar--ok" style="width:' +
-        donePct +
+        donePct.toFixed(2) +
         '%"></span>' +
         (activePct > 0
-          ? '<span class="c-progress-bar c-progress-bar--warn" style="width:' + activePct + '%"></span>'
+          ? '<span class="c-progress-bar c-progress-bar--gold" style="width:' + activePct.toFixed(2) + '%"></span>'
           : '') +
         '</div>'
       : '') +
@@ -84,33 +84,37 @@ export function landscapePanel(surface) {
   const publishedPct =
     surface.regions > 0 ? Math.min(100, Math.max(0, (100 * (surface.published || 0)) / surface.regions)) : 0;
   return (
-    '<div class="dash-facts"><span><b>' +
+    '<div class="dash-facts">' +
+    '<span><b>' +
     fmt(surface.published) +
     ' / ' +
     fmt(surface.regions) +
-    '</b> Regionen veröffentlicht</span>' +
+    '</b> Regionen</span>' +
     '<span><b>' +
     fmt(surface.files) +
-    '</b> Schematics</span><span><b>' +
+    '</b> Schematics</span>' +
+    '<span><b>' +
     fmt(surface.blocks) +
-    '</b> geplante Blöcke</span></div>' +
+    '</b> Blöcke</span>' +
+    '</div>' +
     (surface.regions > 0
-      ? '<div class="c-progress c-progress--sm" aria-hidden="true"><span class="c-progress-bar c-progress-bar--ok" style="width:' +
-        publishedPct +
+      ? '<div class="c-progress" aria-hidden="true"><span class="c-progress-bar c-progress-bar--ok" style="width:' +
+        publishedPct.toFixed(2) +
         '%"></span></div>'
       : '') +
-    '<p class="volume">Erde und Wald an den unteren Hängen · ' +
+    '<p class="volume">Erde und Wald an den unteren Hängen · <strong>' +
     fmt(surface.trees) +
+    '</strong>' +
     (surface.published > 0 && surface.saplingParts === surface.published
       ? ' Baumstandorte mit Setzlingen'
       : ' geplante Bäume') +
-    ' · Schneegipfel auf Y ' +
+    ' · Schneegipfel auf <span class="c-mono">Y ' +
     fmt(surface.summitY) +
-    '</p>' +
-    '<p class="dash-meta">Die Aufgabenliste zählt die abgeschlossenen und zugewiesenen Landschaftspläne.</p>' +
+    '</span></p>' +
+    '<p class="dash-meta">Abgeschlossene und zugewiesene Landschaftspläne zählen direkt in der Aufgabenmatrix.</p>' +
     '<div class="dash-landscape-actions">' +
-    '<a class="c-btn c-btn--sm" href="/app?project=erebor&amp;surface=1#overview">Landschafts-Baupläne öffnen</a>' +
-    '<a class="c-btn c-btn--ghost c-btn--sm" href="/projects?id=erebor#landschaft">Höhenprofil ansehen</a>' +
+    '<a class="c-btn c-btn--tech c-btn--sm" href="/app?project=erebor&amp;surface=1#overview">Landschafts-Baupläne</a>' +
+    '<a class="c-btn c-btn--ghost c-btn--sm" href="/projects?id=erebor#landschaft">Höhenprofil</a>' +
     '</div>'
   );
 }
@@ -142,7 +146,7 @@ export function stationCounts(row) {
     ['Architektur', row.stages.build],
   ];
   return (
-    '<details class="more-counts"><summary>Arbeitsumfang dieser Station</summary>' +
+    '<details class="c-accordion more-counts"><summary>Arbeitsumfang dieser Station</summary><div class="c-accordion-body">' +
     types
       .map(
         ([name, r]) =>
@@ -164,7 +168,7 @@ export function stationCounts(row) {
         fmt(mass.workload.manualBlocks) +
         ' Planblöcke.</p>'
       : '') +
-    '</details>'
+    '</div></details>'
   );
 }
 
@@ -235,7 +239,7 @@ export function forecastView(estimate) {
   const badges = {
     estimated: ['ok', 'Prognose aktiv'],
     complete: ['ok', 'Abgeschlossen'],
-    sampling: ['craftable', 'Messung läuft'],
+    sampling: ['fluix', 'Messung läuft'],
     paused: ['warn', 'Pausiert'],
     inactive: ['warn', 'Inaktiv'],
     offline: ['danger', 'Offline'],
@@ -244,7 +248,7 @@ export function forecastView(estimate) {
   const state = estimate?.state ?? 'unknown';
   const [tone, badgeText] = badges[state] ?? badges.unknown;
   const header =
-    '<div class="dash-forecast-head"><h3>ETA der Massiv-Füllung</h3><span class="c-badge c-badge--' +
+    '<div class="dash-forecast-head"><h3>ETA Massiv-Füllung</h3><span class="c-badge c-badge--' +
     tone +
     '">' +
     badgeText +
@@ -277,8 +281,8 @@ export function forecastView(estimate) {
     fmt(Math.round(estimate.blocksPerHour)) +
     ' Planblöcke/h · ' +
     fmt(estimate.completedParts) +
-    ' bestätigte Teile in ' +
+    ' Teile in ' +
     fmt(Math.round(estimate.windowSeconds / 60)) +
-    ' min. Gilt für die veröffentlichten Festgestein- und Hohlraumteile.</p>'
+    ' min (Festgestein &amp; Hohlräume).</p>'
   );
 }

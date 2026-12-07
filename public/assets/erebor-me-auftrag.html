@@ -1,30 +1,39 @@
 <!doctype html>
 <html lang="de">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0c1311">
-<title>Erebor · ME-Auftrag · ATM10 Campus</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%230c1311'/><rect x='2.5' y='2.5' width='11' height='11' rx='2.5' fill='%237ee0a8'/><rect x='5.5' y='5.5' width='5' height='5' rx='1' fill='%23091d14'/></svg>">
-<link rel="stylesheet" href="/assets/campus-tokens.css?v=20261125-overhaul-1">
-<link rel="stylesheet" href="/assets/app.css?v=20261125-overhaul-1">
-<style>
-.static-bar{position:sticky;top:0;z-index:30;background:var(--header-bg);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
-.static-bar-inner{width:min(var(--shell-max),calc(100% - var(--gutter)*2));margin:0 auto;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0}
-.static-brand{display:inline-flex;align-items:center;gap:10px;color:var(--text);font-weight:720;font-size:15px;text-decoration:none}
-.static-brand:hover{color:var(--accent-strong);text-decoration:none}
-.static-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-output{display:block;margin:12px 0;color:var(--text-2)}
-#error{color:var(--danger);margin:8px 0}
-#error:empty{display:none}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090b0f">
+  <title>Erebor · ME-Auftrag · ATM10 Campus</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='3' fill='%23090b0f'/><polygon points='12,2.5 20.5,7.4 12,12.3 3.5,7.4' fill='%23ffd166'/><polygon points='3.5,7.4 12,12.3 12,21.5 3.5,16.6' fill='%23c98a1e'/><polygon points='20.5,7.4 12,12.3 12,21.5 20.5,16.6' fill='%238f5d0f'/><polygon points='12,7.3 15.2,9.2 12,11.1 8.8,9.2' fill='%2338d9f5'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/assets/campus-tokens.css?v=20261207-atm10-v1">
+  <link rel="stylesheet" href="/assets/campus-ui.css?v=20261207-atm10-v1">
+  <style>
+    .static-bar{position:sticky;top:0;z-index:30;background:var(--bg-header);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--border-default)}
+    .static-bar-inner{width:min(var(--shell-max),calc(100% - var(--gutter)*2));margin:0 auto;min-height:var(--header-h);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0}
+    .static-brand{display:inline-flex;align-items:center;gap:10px;color:var(--text-primary);font:700 0.95rem/1 var(--font-display);letter-spacing:0.04em;text-transform:uppercase;text-decoration:none}
+    .static-brand:hover{color:var(--gold-bright);text-decoration:none}
+    .static-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    output#status{display:block;margin:12px 0 0;color:var(--text-secondary);font-size:var(--text-sm)}
+    #error{margin:12px 0 0}
+    #error:empty{display:none}
+  </style>
 </head>
 <body>
 <a class="skip-link" href="#main">Zum Inhalt</a>
 <header class="static-bar">
   <div class="static-bar-inner">
     <a class="static-brand" href="/erebor/dashboard">
-      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5" fill="#182a22" stroke="#4c745f" stroke-width="1.2"/><rect x="4" y="4" width="12" height="12" rx="2.5" fill="#7ee0a8"/><rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="#091d14"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="12,1.5 21.5,7 12,12.5 2.5,7" fill="#ffd166"/>
+        <polygon points="2.5,7 12,12.5 12,22.5 2.5,17" fill="#c98a1e"/>
+        <polygon points="21.5,7 12,12.5 12,22.5 21.5,17" fill="#8f5d0f"/>
+        <polygon points="12,7 15.5,9 12,11 8.5,9" fill="#38d9f5"/>
+        <path d="M12 1.5L21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="#ffe49e" stroke-opacity=".45" stroke-width="1"/>
+      </svg>
       <span>ATM10 Campus</span>
     </a>
     <nav class="static-links" aria-label="Zurück zum Campus">
@@ -35,78 +44,194 @@ output{display:block;margin:12px 0;color:var(--text-2)}
   </div>
 </header>
 <main id="main" class="c-shell c-shell--narrow">
-  <div class="c-page-head">
+  <header class="c-page-head">
     <div class="c-page-head-main">
       <p class="c-eyebrow">Bauprojekt Erebor · ME-Bridge K02</p>
       <h1>Connecting-Blöcke für Erebor</h1>
       <p class="c-page-sub">K02 bestellt alle vier Varianten in Teilmengen. Fehlen Zutaten, versucht K02 kleinere Mengen bis zu einem Block und prüft anschließend jede Minute auf Nachschub. Vorhandene Blöcke zählen mit. Der Auftrag endet, sobald der Gesamtbedarf gedeckt ist.</p>
     </div>
-  </div>
-  <div class="c-card" style="margin-bottom:20px">
-    <button id="start" class="c-btn c-btn--primary primary" disabled>Vier Blöcke im ME anfordern</button>
+    <div class="c-page-actions">
+      <div id="syncPill" class="c-sync-pill" data-mode="connecting" data-phase="idle" role="status" aria-live="polite">
+        <span class="c-led" aria-hidden="true"></span>
+        <span class="c-sync-mode">SYNC …</span>
+        <span class="c-sync-time">Verbindet …</span>
+        <button type="button" class="c-btn c-btn--sm c-btn--ghost" data-refresh>Jetzt prüfen</button>
+        <progress class="c-sync-progress" max="1" value="0" aria-hidden="true"></progress>
+      </div>
+    </div>
+  </header>
+
+  <section class="c-panel c-panel--gold" style="margin-bottom:20px">
+    <div class="c-row">
+      <button id="start" class="c-btn c-btn--primary c-btn--chamfer" disabled>Vier Blöcke im ME anfordern</button>
+      <a id="login" class="c-btn c-btn--sm" href="/login" hidden>Beim Campus anmelden</a>
+    </div>
     <output id="status" role="status">Campus wird abgefragt …</output>
-    <p id="error" role="alert"></p>
-    <a id="login" class="c-btn c-btn--sm" href="/login" hidden>Beim Campus anmelden</a>
-  </div>
-  <div class="c-table-wrap table-wrap">
-    <table>
-      <thead><tr><th>Connecting-Variante</th><th class="num">Gesamtbedarf</th><th class="num">Gedeckt</th><th>Rückmeldung von K02</th></tr></thead>
+    <p id="error" class="c-notice c-notice--danger" role="alert"></p>
+  </section>
+
+  <div class="c-table-wrap">
+    <table class="c-table c-table--dense">
+      <thead>
+        <tr>
+          <th>Connecting-Variante</th>
+          <th class="num">Gesamtbedarf</th>
+          <th class="num">Gedeckt</th>
+          <th>Rückmeldung von K02</th>
+        </tr>
+      </thead>
       <tbody></tbody>
     </table>
   </div>
 </main>
 <script type="module">
-const url='/api/projects/erebor/connecting-auftrag', status=document.querySelector('#status'),
-  error=document.querySelector('#error'), button=document.querySelector('#start'), list=document.querySelector('tbody');
-const labels={'rechiseled:blackstone_tiles_connecting':'Blackstone Tiles','rechiseledcreate:veridium_cut_polished_connecting':'Polished Cut Veridium',
-  'rechiseled:gold_block_polished_connecting':'Polished Block of Gold','rechiseled:dark_prismarine_large_tiles_connecting':'Large Dark Prismarine Tiles'};
-const states={idle:'Bereit zur Bestellung',queued:'Auf dem Campus vorgemerkt. K02 hat den Auftrag noch nicht übernommen.',
-  running:'K02 hat den Auftrag übernommen.',done:'Alle vier Zielmengen sind bestätigt.',blocked:'Der Auftrag braucht Aufmerksamkeit.'};
-const qty=n=>n.toLocaleString('de-DE');
-let current, busy=false;
-function progress(d) {
-  if(!d)return 'Noch keine Meldung';
-  if(d.stage==='waiting')return 'Wartet auf einen bereits laufenden Craft';
-  if(d.stage==='retrying')return 'K02 prüft automatisch erneut · '+d.message;
-  if(d.stage==='calculating')return 'AE2 berechnet '+qty(d.quantity)+' Stück';
-  if(d.stage==='crafting')return 'AE2 fertigt '+qty(d.quantity)+' Stück';
-  if(d.stage==='credited')return qty(d.quantity)+' Stück gedeckt';
-  return d.message||'Blockiert';
+import { createEtagFetcher } from '/assets/campus-client.js?v=20261207-atm10-v1';
+import { connectLiveSync } from '/assets/live-updates.js?v=20261207-atm10-v1';
+import { updateSyncPill, toast } from '/assets/ui.js?v=20261207-atm10-v1';
+import { fmt, formatBerlinDateTime } from '/assets/format.js?v=20261207-atm10-v1';
+
+const url = '/api/projects/erebor/connecting-auftrag';
+const statusEl = document.querySelector('#status');
+const errorEl = document.querySelector('#error');
+const loginEl = document.querySelector('#login');
+const button = document.querySelector('#start');
+const list = document.querySelector('tbody');
+const syncPill = document.querySelector('#syncPill');
+
+const labels = {
+  'rechiseled:blackstone_tiles_connecting': 'Blackstone Tiles',
+  'rechiseledcreate:veridium_cut_polished_connecting': 'Polished Cut Veridium',
+  'rechiseled:gold_block_polished_connecting': 'Polished Block of Gold',
+  'rechiseled:dark_prismarine_large_tiles_connecting': 'Large Dark Prismarine Tiles',
+};
+const states = {
+  idle: 'Bereit zur Bestellung',
+  queued: 'Auf dem Campus vorgemerkt. K02 hat den Auftrag noch nicht übernommen.',
+  running: 'K02 hat den Auftrag übernommen.',
+  done: 'Alle vier Zielmengen sind bestätigt.',
+  blocked: 'Der Auftrag braucht Aufmerksamkeit.',
+};
+
+async function softFetch(path, opts = {}) {
+  const headers = { 'x-campus-csrf': '1', ...(opts.headers || {}) };
+  if (opts.etag) headers['if-none-match'] = opts.etag;
+  const r = await fetch(path, { method: opts.method || 'GET', cache: 'no-store', headers });
+  if (r.status === 304) return { data: undefined, etag: r.headers.get('etag') || opts.etag || null, notModified: true, status: 304 };
+  const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
+  if (!r.ok) {
+    const err = Error(data?.error || 'HTTP ' + r.status);
+    err.status = r.status;
+    throw err;
+  }
+  return { data, etag: r.headers.get('etag') || null, notModified: false, status: r.status };
 }
-async function refresh(){
-  const r=await fetch(url,{cache:'no-store'});
-  if(!r.ok){document.querySelector('#login').hidden=r.status!==401;throw Error((await r.json()).error)}
-  current=await r.json();
-  const d=current;
-  status.textContent=states[d.state]+(d.updated?' · '+new Date(d.updated).toLocaleString('de-DE'):'');
-  error.textContent=d.detail.error||'';
-  button.textContent=d.state==='blocked'?'Offene Varianten erneut anfordern':'Vier Blöcke im ME anfordern';
-  button.disabled=busy||!d.canStart||!['idle','blocked'].includes(d.state);
-  if(!d.canStart && ['idle','blocked'].includes(d.state))status.textContent+=' · Zum Starten mit einem Campus-Admin anmelden.';
+
+const etagGet = createEtagFetcher(softFetch);
+let current = null;
+let lastCanStart = false;
+let busy = false;
+
+function stageInfo(d) {
+  if (!d) return { text: 'Noch keine Meldung', tone: 'neutral' };
+  if (d.stage === 'waiting') return { text: 'Wartet auf einen bereits laufenden Craft', tone: 'warn' };
+  if (d.stage === 'retrying') return { text: 'K02 prüft automatisch erneut · ' + d.message, tone: 'warn' };
+  if (d.stage === 'calculating') return { text: 'AE2 berechnet ' + fmt(d.quantity) + ' Stück', tone: 'fluix' };
+  if (d.stage === 'crafting') return { text: 'AE2 fertigt ' + fmt(d.quantity) + ' Stück', tone: 'fluix' };
+  if (d.stage === 'credited') return { text: fmt(d.quantity) + ' Stück gedeckt', tone: 'ok' };
+  return { text: d.message || 'Blockiert', tone: 'danger' };
+}
+
+function render(data) {
+  if (!data) return;
+  const canStart = typeof data.canStart === 'boolean' ? data.canStart : lastCanStart;
+  current = { ...data, canStart };
+  loginEl.hidden = true;
+  const updated = data.updated ? ' · ' + formatBerlinDateTime(data.updated) : '';
+  statusEl.textContent = (states[data.state] || data.state) + updated;
+  errorEl.textContent = data.detail?.error || '';
+  button.textContent = data.state === 'blocked' ? 'Offene Varianten erneut anfordern' : 'Vier Blöcke im ME anfordern';
+  button.disabled = busy || !canStart || !['idle', 'blocked'].includes(data.state);
+  if (!canStart && ['idle', 'blocked'].includes(data.state)) {
+    statusEl.textContent += ' · Zum Starten mit einem Campus-Admin anmelden.';
+  }
   list.replaceChildren();
-  for(const [item,n] of Object.entries(d.targets)){
-    const row=list.insertRow();
-    const itemStatus=d.detail[item];
-    const covered=itemStatus?.covered ?? (itemStatus?.stage==='credited'?itemStatus.quantity:null);
-    const values=[labels[item]||item,qty(n),covered==null?'–':qty(covered),progress(itemStatus)];
-    values.forEach((value,idx)=>{
-      const cell=row.insertCell();
-      cell.textContent=value;
-      if(idx===1||idx===2)cell.className='num';
-    });
+  for (const [item, n] of Object.entries(data.targets || {})) {
+    const row = list.insertRow();
+    const itemStatus = data.detail?.[item];
+    const covered = itemStatus?.covered ?? (itemStatus?.stage === 'credited' ? itemStatus.quantity : null);
+    const nameCell = row.insertCell();
+    nameCell.textContent = labels[item] || item;
+    const totalCell = row.insertCell();
+    totalCell.className = 'num';
+    totalCell.textContent = fmt(n);
+    const covCell = row.insertCell();
+    covCell.className = 'num';
+    covCell.textContent = covered == null ? '–' : fmt(covered);
+    const info = stageInfo(itemStatus);
+    const msgCell = row.insertCell();
+    const badge = document.createElement('span');
+    badge.className = 'c-badge c-badge--' + info.tone;
+    badge.textContent = info.text;
+    msgCell.appendChild(badge);
   }
 }
-async function update(){try{await refresh()}catch(e){button.disabled=true;error.textContent=e.message}}
-button.onclick=async()=>{
-  if(busy||!current)return;
-  busy=true;button.disabled=true;let problem='';
-  try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-campus-csrf':'1'},
-    body:JSON.stringify({attempt:current.attempt})});if(!r.ok)problem=(await r.json()).error}
-  catch(e){problem=e.message}
-  finally{busy=false;await update();if(problem)error.textContent=problem}
+
+async function fetchSnapshot(reason) {
+  try {
+    const res = await etagGet.get(url, { force: reason === 'manual' });
+    if (typeof res.data?.canStart === 'boolean') lastCanStart = res.data.canStart;
+    if (!res.notModified || !current) render(res.data);
+    return true;
+  } catch (err) {
+    loginEl.hidden = err.status !== 401;
+    button.disabled = true;
+    errorEl.textContent = err.message;
+    if (err.status === 401) return false;
+    throw err;
+  }
+}
+
+const sync = connectLiveSync({
+  topics: ['erebor.me-order'],
+  fetchSnapshot,
+  onPatch(msg) {
+    if (msg.topic !== 'erebor.me-order' || !msg.data || busy) return false;
+    render({ ...msg.data, canStart: lastCanStart });
+    return true;
+  },
+  onState(state) {
+    updateSyncPill(syncPill, state, { onRefresh: () => sync.refreshNow('manual') });
+  },
+  onAuthError() {
+    loginEl.hidden = false;
+    button.disabled = true;
+    errorEl.textContent = 'Bitte beim Campus anmelden.';
+  },
+  fallbackIntervalMs: 30000,
+});
+
+button.onclick = async () => {
+  if (busy || !current) return;
+  busy = true;
+  button.disabled = true;
+  let problem = '';
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-campus-csrf': '1' },
+      body: JSON.stringify({ attempt: current.attempt }),
+    });
+    if (!r.ok) problem = (await r.json()).error || ('HTTP ' + r.status);
+    else toast('ME-Auftrag vorgemerkt.', { tone: 'ok' });
+  } catch (e) {
+    problem = e.message;
+  } finally {
+    busy = false;
+    etagGet.invalidate(url);
+    await sync.refreshNow('manual');
+    if (problem) errorEl.textContent = problem;
+  }
 };
-await update();
-setInterval(()=>{if(!busy && !document.hidden)void update()},8000);
 </script>
 </body>
 </html>

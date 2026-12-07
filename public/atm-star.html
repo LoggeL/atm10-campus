@@ -4,35 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ATM-Star-Checkliste · ATM10 Campus</title>
-  <link rel="stylesheet" href="/assets/atm-star.css?v=20261125-overhaul-1&amp;revision=diamond-panel-2">
+  <link rel="stylesheet" href="/assets/atm-star.css?v=20261207-atm10-v1">
 </head>
 <body>
   <a href="#main" class="skip-link">Zum Inhalt</a>
   <!-- campus-navigation -->
   <main class="c-shell star-page" id="main">
-    <header class="star-hero" aria-labelledby="starTitle">
-      <img class="star-hero-bg" src="/assets/atm-star-altar.webp?v=20261125-overhaul-1&amp;revision=altar-1" alt="" width="1440" height="720" fetchpriority="high">
+    <header class="c-hero star-hero" aria-labelledby="starTitle">
+      <img class="star-hero-bg" src="/assets/atm-star-altar.webp?v=20261207-atm10-v1" alt="" width="1440" height="720" fetchpriority="high">
       <div class="star-hero-inner">
         <div class="star-hero-top">
-          <p class="c-eyebrow star-eyebrow">ATM10 8.6 · Runic Star Altar</p>
-          <div class="c-status-pill star-sync-pill" id="syncPill" data-state="loading">
-            <span class="c-status-dot" aria-hidden="true"></span>
-            <span id="stock-status" role="status">ME-Bestand wird geladen …</span>
-            <button type="button" id="refresh" class="c-btn c-btn--ghost c-btn--sm star-refresh-btn" title="ME-Bestand sofort aktualisieren">
+          <p class="c-eyebrow">ATM10 8.6 · Runic Star Altar</p>
+          <div class="c-sync-pill star-sync-pill" id="syncPill" data-mode="connecting" data-state="loading">
+            <span class="c-led" aria-hidden="true"></span>
+            <span class="c-sync-mode">SYNC</span>
+            <span class="c-sync-time" id="stock-status" role="status">ME-Bestand wird geladen …</span>
+            <button type="button" id="refresh" data-refresh class="c-btn c-btn--ghost c-btn--sm star-refresh-btn" title="ME-Bestand sofort aktualisieren">
               <svg class="star-refresh-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/>
                 <path d="M13.5 3v2.8h-2.8"/>
               </svg>
               <span>Aktualisieren</span>
             </button>
-            <progress class="c-status-progress" id="pollProgress" max="1" value="0" aria-label="Zeit bis zur nächsten automatischen Aktualisierung"></progress>
+            <progress class="c-sync-progress" id="pollProgress" max="1" value="0" aria-label="Sync-Fortschritt"></progress>
           </div>
         </div>
         <div class="star-hero-copy">
           <h1 id="starTitle">ATM-Star-Checkliste</h1>
           <p class="star-hero-sub">18 ATM Stars für zwei ATM Star Blocks — vom ersten Star bis zur endlosen Starry-Bee-Automatisierung.</p>
           <div class="star-goal-row">
-            <span class="star-goal-label" id="milestoneLabel">Zielmodus</span>
+            <span class="c-kpi-label" id="milestoneLabel">Zielmodus</span>
             <div class="c-seg star-milestones" id="milestoneSwitch" role="group" aria-labelledby="milestoneLabel">
               <button type="button" data-milestone="1" aria-pressed="false"><span>Nächster Star (1)</span><kbd aria-hidden="true">1</kbd></button>
               <button type="button" data-milestone="9" aria-pressed="false"><span>1. Block (9)</span><kbd aria-hidden="true">2</kbd></button>
@@ -43,7 +44,7 @@
       </div>
       <div class="star-hero-deck" id="heroDeck" hidden>
         <div class="star-readiness" id="heroReadiness"></div>
-        <div class="star-hero-kpis" id="heroKpis"></div>
+        <div class="c-kpi-grid c-kpi-grid--3 star-hero-kpis" id="heroKpis"></div>
       </div>
     </header>
 
@@ -51,21 +52,21 @@
     <div id="stock-waiting" class="c-notice c-notice--info star-banner" role="status" hidden></div>
 
     <section class="star-actions" id="actionDeck" aria-label="Nächste Schritte" hidden>
-      <article class="c-card star-action-card star-action-card--craft">
-        <div class="star-action-head">
+      <article class="c-panel c-panel--fluix star-action-card">
+        <div class="c-panel-head star-action-head">
           <div>
             <h2>Sofort craftbar</h2>
-            <p class="star-action-sub" id="craftableSub">Bauteile, deren direkte Zutaten komplett im ME liegen.</p>
+            <p class="star-panel-sub" id="craftableSub">Bauteile, deren direkte Zutaten komplett im ME liegen.</p>
           </div>
-          <span class="c-badge c-badge--craftable" id="craftableBadge">0</span>
+          <span class="c-badge c-badge--fluix" id="craftableBadge">0</span>
         </div>
         <div id="craftableList" class="star-action-list"></div>
       </article>
-      <article class="c-card star-action-card star-action-card--bottleneck">
-        <div class="star-action-head">
+      <article class="c-panel star-action-card">
+        <div class="c-panel-head star-action-head">
           <div>
             <h2>Größte Engpässe</h2>
-            <p class="star-action-sub" id="bottleneckSub">Priorisiert nach Deckung, geteilten Pools und Sonder-NBT.</p>
+            <p class="star-panel-sub" id="bottleneckSub">Priorisiert nach Deckung, geteilten Pools und Sonder-NBT.</p>
           </div>
           <span class="c-badge c-badge--warn" id="bottleneckBadge">Top 5</span>
         </div>
@@ -73,43 +74,46 @@
       </article>
     </section>
 
-    <section class="c-card star-nether-bar" id="netherBar" aria-labelledby="netherTitle" hidden>
-      <div class="star-nether-head">
+    <section class="c-panel c-panel--fluix star-diamond-bar" id="netherBar" aria-labelledby="netherTitle" hidden>
+      <div class="c-panel-head star-diamond-head">
         <div>
           <h2 id="netherTitle">Diamond Blocks</h2>
-          <p class="star-nether-sub" id="netherSub"></p>
+          <p class="star-panel-sub c-mono" id="netherSub"></p>
         </div>
-        <div class="star-nether-badges" id="netherBadges"></div>
+        <div class="c-row" id="netherBadges"></div>
       </div>
-      <div class="star-nether-chain" id="netherTiers"></div>
-      <div class="star-nether-foot">
+      <div class="c-kpi-grid c-kpi-grid--4 star-diamond-grid" id="netherTiers"></div>
+      <div class="star-diamond-foot">
         <div class="c-progress c-progress--sm" id="netherProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Diamond-4x-Deckung"></div>
-        <details><summary>Messbasis, Kompressionsstufen &amp; Grenzen</summary><p class="star-nether-note" id="netherNote"></p></details>
+        <details class="c-accordion star-diamond-accordion">
+          <summary>Messbasis, Kompressionsstufen &amp; Grenzen</summary>
+          <div class="c-accordion-body">
+            <p class="star-diamond-note" id="netherNote"></p>
+          </div>
+        </details>
       </div>
     </section>
 
     <section class="star-explorer" id="explorer" aria-labelledby="explorerTitle" hidden>
       <div class="star-explorer-head">
-        <div class="star-explorer-tabs-wrap">
-          <h2 id="explorerTitle" class="c-sr-only">ATM-Star-Explorer</h2>
-          <div class="c-seg star-view-tabs" id="viewTabs" role="tablist" aria-label="Ansichten">
-            <button type="button" role="tab" id="tabParts" data-view="parts" aria-selected="true" aria-controls="panelParts">
-              <span>Bauteile &amp; Rezepte</span>
-              <span class="star-tab-count" id="tabPartsCount">13</span>
-            </button>
-            <button type="button" role="tab" id="tabShopping" data-view="shopping" aria-selected="false" aria-controls="panelShopping">
-              <span>Einkaufsliste</span>
-              <span class="star-tab-count" id="tabShoppingCount">0</span>
-            </button>
-            <button type="button" role="tab" id="tabRoadmap" data-view="roadmap" aria-selected="false" aria-controls="panelRoadmap">
-              <span>Starry-Bee-Roadmap</span>
-            </button>
-          </div>
+        <h2 id="explorerTitle" class="c-sr-only">ATM-Star-Explorer</h2>
+        <div class="c-seg star-view-tabs" id="viewTabs" role="tablist" aria-label="Ansichten">
+          <button type="button" role="tab" id="tabParts" data-view="parts" aria-selected="true" aria-controls="panelParts">
+            <span>Bauteile &amp; Rezepte</span>
+            <span class="star-tab-count" id="tabPartsCount">13</span>
+          </button>
+          <button type="button" role="tab" id="tabShopping" data-view="shopping" aria-selected="false" aria-controls="panelShopping">
+            <span>Einkaufsliste</span>
+            <span class="star-tab-count" id="tabShoppingCount">0</span>
+          </button>
+          <button type="button" role="tab" id="tabRoadmap" data-view="roadmap" aria-selected="false" aria-controls="panelRoadmap">
+            <span>Starry-Bee-Roadmap</span>
+          </button>
         </div>
-        <div class="star-view-actions" id="viewActions">
-          <label class="star-missing-toggle" id="missingToggle">
+        <div class="c-row star-view-actions" id="viewActions">
+          <label class="c-check star-missing-toggle" id="missingToggle">
             <input type="checkbox" id="onlyMissing" checked autocomplete="off">
-            Nur Fehlendes anzeigen
+            <span>Nur Fehlendes</span>
           </label>
           <button type="button" id="toggleExpandAll" class="c-btn c-btn--sm">Alle aufklappen</button>
           <button type="button" id="copyShopping" class="c-btn c-btn--sm" hidden>Markdown kopieren</button>
@@ -118,7 +122,7 @@
       </div>
 
       <div id="panelParts" role="tabpanel" aria-labelledby="tabParts">
-        <div class="star-toolbar">
+        <div class="c-toolbar star-toolbar">
           <label class="star-search-wrap">
             <span class="c-sr-only">Bauteil, Zutat, Mod oder NBT suchen</span>
             <svg class="star-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -147,7 +151,7 @@
           </label>
         </div>
 
-        <div class="star-meta-strip">
+        <div class="star-meta-row">
           <p id="partsMeta" class="star-meta-text"></p>
           <button type="button" id="resetPartsFilters" class="c-btn c-btn--ghost c-btn--sm" hidden>Filter zurücksetzen</button>
         </div>
@@ -167,7 +171,7 @@
       </div>
 
       <div id="panelShopping" role="tabpanel" aria-labelledby="tabShopping" hidden>
-        <div class="star-toolbar">
+        <div class="c-toolbar star-toolbar">
           <label class="star-search-wrap">
             <span class="c-sr-only">Einkaufsliste durchsuchen</span>
             <svg class="star-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -197,13 +201,13 @@
           </label>
         </div>
 
-        <div class="star-meta-strip">
+        <div class="star-meta-row">
           <p id="shoppingMeta" class="star-meta-text"></p>
           <button type="button" id="resetShoppingFilters" class="c-btn c-btn--ghost c-btn--sm" hidden>Filter zurücksetzen</button>
         </div>
 
         <div id="shoppingContent" class="star-shopping-wrap"></div>
-        <p id="shoppingEmpty" class="star-empty star-empty--boxed" role="status" hidden></p>
+        <p id="shoppingEmpty" class="star-empty" role="status" hidden></p>
       </div>
 
       <div id="panelRoadmap" role="tabpanel" aria-labelledby="tabRoadmap" hidden>
@@ -212,24 +216,23 @@
     </section>
 
     <div id="starAnnounce" class="c-sr-only" aria-live="polite" aria-atomic="true"></div>
-    <div id="starToast" class="star-toast" role="status" aria-live="polite" hidden></div>
   </main>
 
   <dialog id="itemDrawer" class="c-drawer star-drawer" aria-labelledby="drawerTitle">
-    <div class="c-drawer-head star-drawer-head">
+    <div class="c-drawer-head">
       <div class="star-drawer-title-wrap">
-        <div id="drawerIcon" class="star-drawer-icon"></div>
+        <div id="drawerIcon"></div>
         <div class="star-drawer-title-copy">
-          <p id="drawerEyebrow" class="c-eyebrow star-drawer-eyebrow"></p>
+          <p id="drawerEyebrow" class="c-eyebrow"></p>
           <h2 id="drawerTitle">Item-Details</h2>
         </div>
       </div>
-      <button type="button" id="drawerClose" class="c-btn c-btn--ghost c-btn--sm star-drawer-close" aria-label="Inspektor schließen">✕</button>
+      <button type="button" id="drawerClose" class="c-btn c-btn--ghost c-btn--sm" aria-label="Inspektor schließen">✕</button>
     </div>
     <div class="c-drawer-body" id="drawerBody"></div>
     <div class="c-drawer-foot" id="drawerFoot"></div>
   </dialog>
 
-  <script type="module" src="/assets/atm-star.js?v=20261125-overhaul-1&amp;revision=diamond-panel-2"></script>
+  <script type="module" src="/assets/atm-star.js?v=20261207-atm10-v1"></script>
 </body>
 </html>

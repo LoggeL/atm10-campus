@@ -3,157 +3,219 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c1311">
+<meta name="theme-color" content="#090b0f">
 <title>3D-Viewer · ATM10 Campus</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%230c1311'/><rect x='2.5' y='2.5' width='11' height='11' rx='2.5' fill='%237ee0a8'/><rect x='5.5' y='5.5' width='5' height='5' rx='1' fill='%23091d14'/></svg>">
-<link rel="stylesheet" href="/assets/campus-tokens.css?v=20261125-overhaul-1">
-<link rel="stylesheet" href="/viewer/viewer.css?v=20261125-overhaul-1">
-<link rel="stylesheet" href="/assets/blueprint-preview.css?v=20261125-overhaul-1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='3' fill='%23090b0f'/><polygon points='12,2.5 20.5,7.4 12,12.3 3.5,7.4' fill='%23ffd166'/><polygon points='3.5,7.4 12,12.3 12,21.5 3.5,16.6' fill='%23c98a1e'/><polygon points='20.5,7.4 12,12.3 12,21.5 20.5,16.6' fill='%238f5d0f'/><polygon points='12,7.3 15.2,9.2 12,11.1 8.8,9.2' fill='%2338d9f5'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/campus-tokens.css?v=20261207-atm10-v1">
+<link rel="stylesheet" href="/assets/campus-ui.css?v=20261207-atm10-v1">
+<link rel="stylesheet" href="/assets/blueprint-preview.css?v=20261207-atm10-v1">
+<link rel="stylesheet" href="/viewer/viewer.css?v=20261207-atm10-v1">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/build/three.module.min.js", "three/addons/": "/vendor/three/examples/jsm/" } }
 </script>
 </head>
-<body>
+<body class="viewer-page">
 <canvas id="scene" tabindex="0" aria-label="3D-Ansicht des Campus"></canvas>
 
 <div id="loading" class="loading">
-  <div class="loading-card">
+  <div class="loading-card c-panel c-panel--gold c-panel--bracket">
     <div class="brand">
-      <svg class="brand-mark" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-        <rect width="20" height="20" rx="5" fill="#182a22" stroke="#4c745f" stroke-width="1.2"/>
-        <rect x="4" y="4" width="12" height="12" rx="2.5" fill="#7ee0a8"/>
-        <rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="#091d14"/>
+      <svg class="campus-brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="12,1.5 21.5,7 12,12.5 2.5,7" fill="#ffd166"/>
+        <polygon points="2.5,7 12,12.5 12,22.5 2.5,17" fill="#c98a1e"/>
+        <polygon points="21.5,7 12,12.5 12,22.5 21.5,17" fill="#8f5d0f"/>
+        <polygon points="12,7 15.5,9 12,11 8.5,9" fill="#38d9f5"/>
+        <path d="M12 1.5L21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="#ffe49e" stroke-opacity=".45" stroke-width="1"/>
       </svg>
-      <span>ATM10 Campus</span>
+      <span class="brand-copy"><strong class="brand-atm">ATM10</strong> <span>Campus</span></span>
     </div>
     <h1>3D-Ansicht laden</h1>
-    <p id="loading-step">Lade Szene …</p>
-    <div class="bar"><div id="loading-bar"></div></div>
+    <p id="loading-step" class="c-mono">Lade Szene …</p>
+    <div class="c-progress c-progress--lg"><span id="loading-bar" class="c-progress-bar c-progress-bar--fluix" style="width:0%"></span></div>
   </div>
 </div>
 
-<header class="topbar glass">
+<header class="topbar">
   <a class="brand" href="/erebor/dashboard" title="Zum Dashboard">
-    <svg class="brand-mark" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-      <rect width="20" height="20" rx="5" fill="#182a22" stroke="#4c745f" stroke-width="1.2"/>
-      <rect x="4" y="4" width="12" height="12" rx="2.5" fill="#7ee0a8"/>
-      <rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="#091d14"/>
+    <svg class="campus-brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+      <polygon points="12,1.5 21.5,7 12,12.5 2.5,7" fill="#ffd166"/>
+      <polygon points="2.5,7 12,12.5 12,22.5 2.5,17" fill="#c98a1e"/>
+      <polygon points="21.5,7 12,12.5 12,22.5 21.5,17" fill="#8f5d0f"/>
+      <polygon points="12,7 15.5,9 12,11 8.5,9" fill="#38d9f5"/>
+      <path d="M12 1.5L21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="#ffe49e" stroke-opacity=".45" stroke-width="1"/>
     </svg>
-    <span class="brand-text">ATM10 Campus</span><span class="brand-short">Campus</span>
+    <span class="brand-text"><strong class="brand-atm">ATM10</strong> <span>Campus</span></span>
+    <span class="brand-short"><strong class="brand-atm">ATM10</strong></span>
   </a>
-  <span id="viewer-mode" class="badge viewer-mode-badge">3D-Viewer</span>
-  <label class="select project-select"><span class="sr">Projekt</span><select id="project" aria-label="Projekt"></select></label>
-  <div class="snap">
-    <span id="live-badge" class="badge">–</span>
-    <label class="select"><span class="sr">Snapshot</span><select id="snapshot"></select></label>
+
+  <span id="viewer-mode" class="c-badge c-badge--fluix viewer-mode-badge">3D-Viewer</span>
+
+  <div class="viewer-controls">
+    <label class="select project-select"><span class="c-sr-only">Projekt</span><select id="project" class="c-select viewer-select" aria-label="Projekt"></select></label>
+    <div class="snap">
+      <span id="live-badge" class="c-badge">–</span>
+      <label class="select snap-select"><span class="c-sr-only">Snapshot</span><select id="snapshot" class="c-select viewer-select" aria-label="Snapshot"></select></label>
+    </div>
   </div>
+
   <div id="edition" class="edition"></div>
-  <div class="viewer-refresh"><span id="refresh-label" role="status">Prüfung in 30 s</span><button id="refresh-now" type="button" class="tool-btn">Jetzt prüfen</button><progress id="refresh-progress" max="1" value="0" aria-label="Zeit bis zur nächsten Aktualisierung"></progress></div>
-  <nav class="links" aria-label="Campus">
-    <a href="/erebor/dashboard">Dashboard</a>
-    <a href="/atm-star" class="link-star">ATM Star</a>
-    <a id="blueprints-link" href="/app#overview">Bauaufträge</a>
-    <a href="/app#cannons">Stationstechnik</a>
-    <a id="project-link" href="/projects">Bauprojekte</a>
-  </nav>
-  <button id="panel-toggle" class="icon-btn mobile-only" aria-label="Ansicht und Baupläne öffnen" aria-expanded="false" aria-controls="panel">Ansicht</button>
+
+  <div class="topbar-right">
+    <div id="viewer-sync" class="c-sync-pill viewer-sync" data-mode="connecting" data-state="loading" role="status" aria-live="polite">
+      <span class="c-led" aria-hidden="true"></span>
+      <span class="c-sync-mode">SYNC …</span>
+      <span class="c-sync-time">Bereit</span>
+      <button id="refresh-now" type="button" class="c-btn c-btn--ghost c-btn--icon viewer-sync-btn" data-refresh title="Jetzt auf Änderungen prüfen" aria-label="Jetzt auf Änderungen prüfen">↻</button>
+      <progress id="refresh-progress" class="c-sync-progress" max="1" value="0" aria-label="Aktualisierungsstatus"></progress>
+    </div>
+
+    <nav class="links" aria-label="Campus">
+      <a href="/erebor/dashboard">Dashboard</a>
+      <a href="/atm-star" class="link-star">
+        <svg class="star-glyph" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.2l1.85 4.45 4.8.45-3.65 3.15 1.1 4.75L8 11.45 3.9 14l1.1-4.75L1.35 6.1l4.8-.45L8 1.2z"/></svg>
+        <span>ATM Star</span>
+      </a>
+      <a id="blueprints-link" href="/app">Bauaufträge</a>
+      <a id="project-link" href="/projects">Bauprojekte</a>
+      <a class="link-extra" href="/erebor/aufstellung">Aufstellung</a>
+      <a class="link-extra" href="/erebor/wasserstadt">Wasserstadt</a>
+      <details class="c-menu viewer-more">
+        <summary class="c-btn c-btn--sm">Campus</summary>
+        <div class="c-menu-panel">
+          <a href="/erebor/dashboard">Dashboard</a>
+          <a href="/atm-star">ATM Star</a>
+          <a href="/app">Bauaufträge</a>
+          <a href="/app#cannons">Stationstechnik</a>
+          <a href="/projects">Bauprojekte</a>
+          <a href="/erebor/aufstellung">Aufstellung</a>
+          <a href="/erebor/wasserstadt">Wasserstadt</a>
+        </div>
+      </details>
+    </nav>
+  </div>
+
+  <button id="panel-toggle" class="c-btn c-btn--sm mobile-only" aria-label="Ansicht und Baupläne öffnen" aria-expanded="false" aria-controls="panel">Ansicht</button>
 </header>
 
-<aside id="panel" class="panel glass">
-  <div class="tabs" aria-label="Viewer-Bereiche">
-    <button data-tab="view" class="active" aria-pressed="true">Ansicht</button>
-    <button data-tab="blueprints" aria-pressed="false">Baupläne <span id="bp-count" class="count"></span></button>
-    <button data-tab="places" aria-pressed="false">Orte</button>
+<div id="viewer-update" class="c-notice c-notice--info viewer-update hidden" role="status" aria-live="polite">
+  <span id="viewer-update-text"></span>
+  <div class="viewer-update-actions">
+    <button id="viewer-update-reload" type="button" class="c-btn c-btn--primary c-btn--sm">Neu laden</button>
+    <button id="viewer-update-dismiss" type="button" class="c-btn c-btn--ghost c-btn--icon" aria-label="Schließen">✕</button>
   </div>
+</div>
+
+<aside id="panel" class="panel">
+  <div class="c-seg tabs" role="tablist" aria-label="Viewer-Bereiche">
+    <button type="button" data-tab="view" class="active" aria-pressed="true">Ansicht</button>
+    <button type="button" data-tab="blueprints" aria-pressed="false">Baupläne <span id="bp-count" class="count"></span></button>
+    <button type="button" data-tab="places" aria-pressed="false">Orte</button>
+  </div>
+
   <section data-pane="view" class="pane active">
-    <p id="project-note" class="project-note hidden"></p>
-    <h3>Ansichten</h3>
+    <p id="project-note" class="c-notice c-notice--info project-note hidden"></p>
+    <h3 class="pane-head">Ansichten</h3>
     <div id="presets" class="presets"></div>
-    <details id="layer-disclosure" class="viewer-disclosure"><summary>Ebenen anpassen</summary>
-    <div id="layers" class="layers"></div>
-    <label class="check"><input type="checkbox" id="overlap"> Überlappungen hervorheben <span id="overlap-count" class="count"></span></label></details>
-    <details class="viewer-disclosure"><summary>Darstellung</summary>  <label class="slider" title="Tageszeit">
-    <span>Zeit <b id="tod-val">15:30</b></span>
-    <input id="tod" type="range" min="0" max="24" step="0.25" value="15.5">
-  </label>
-  <div class="seg small">
-    <button id="t-shadows" class="active" title="Schatten">Schatten</button>
-    <button id="t-bloom" class="active" title="Leuchten">Glow</button>
-    <button id="t-grid" class="active" title="Raster">Raster</button>
-  </div>
-</details>
+    <details id="layer-disclosure" class="c-accordion viewer-disclosure">
+      <summary>Ebenen anpassen</summary>
+      <div class="viewer-disclosure-body">
+        <div id="layers" class="layers"></div>
+        <label class="c-check"><input type="checkbox" id="overlap"> Überlappungen hervorheben <span id="overlap-count" class="count"></span></label>
+      </div>
+    </details>
+    <details class="c-accordion viewer-disclosure">
+      <summary>Darstellung</summary>
+      <div class="viewer-disclosure-body">
+        <label class="slider" title="Tageszeit">
+          <span>Zeit <b id="tod-val">15:30</b></span>
+          <input id="tod" type="range" min="0" max="24" step="0.25" value="15.5">
+        </label>
+        <div class="c-seg seg-display" role="group" aria-label="Darstellungsoptionen">
+          <button type="button" id="t-shadows" class="active" aria-pressed="true" title="Schatten">Schatten</button>
+          <button type="button" id="t-bloom" class="active" aria-pressed="true" title="Leuchten">Glow</button>
+          <button type="button" id="t-grid" class="active" aria-pressed="true" title="Raster">Raster</button>
+        </div>
+      </div>
+    </details>
   </section>
+
   <section data-pane="blueprints" class="pane">
     <div class="bp-tools">
-      <input id="bp-search" type="search" aria-label="Bauplan suchen" placeholder="Bauplan suchen …" autocomplete="off">
-      <button id="bp-all" class="chip">Alle</button>
-      <button id="bp-none" class="chip">Keine</button>
+      <input id="bp-search" class="c-input" type="search" aria-label="Bauplan suchen" placeholder="Bauplan suchen …" autocomplete="off">
+      <button type="button" id="bp-all" class="c-btn c-btn--sm">Alle</button>
+      <button type="button" id="bp-none" class="c-btn c-btn--sm">Keine</button>
     </div>
     <div class="bp-actions">
-      <button id="bp-materials" class="chip" title="Was fehlt noch – für alle sichtbaren Baupläne">Materialliste (sichtbare)</button>
-      <a id="bp-rest-zip" class="chip" href="/api/remaining.zip" download title="Nur die fehlenden Blöcke als NBT je Bauplan, für die Schematicannon">Rest-NBTs (ZIP)</a>
+      <button type="button" id="bp-materials" class="c-btn c-btn--sm c-btn--tech" title="Was fehlt noch – für alle sichtbaren Baupläne">Materialliste</button>
+      <a id="bp-rest-zip" class="c-btn c-btn--sm" href="/api/remaining.zip" download title="Nur die fehlenden Blöcke als NBT je Bauplan, für die Schematicannon">Rest-NBTs (ZIP)</a>
     </div>
     <div class="bp-filter" id="bp-filter"></div>
     <div id="bp-list" class="bp-list"></div>
   </section>
+
   <section data-pane="places" class="pane">
     <div id="pois" class="pois"></div>
   </section>
+
   <nav class="mobile-nav-links" aria-label="Campus-Bereiche">
     <a href="/erebor/dashboard">Dashboard</a>
     <a href="/atm-star">ATM Star</a>
-    <a href="/app#overview">Bauaufträge</a>
+    <a href="/app">Bauaufträge</a>
     <a href="/app#cannons">Stationstechnik</a>
     <a href="/projects">Bauprojekte</a>
+    <a href="/erebor/aufstellung">Aufstellung</a>
+    <a href="/erebor/wasserstadt">Wasserstadt</a>
   </nav>
 </aside>
 
-<div id="detail" class="detail glass hidden"></div>
+<div id="detail" class="detail c-panel hidden"></div>
 
 <div id="materials" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mat-title">
-  <div class="modal-card glass">
+  <div class="modal-card c-panel">
     <header class="mat-head">
       <div><h2 id="mat-title">Materialliste</h2><div id="mat-sub" class="sub"></div></div>
-      <button class="close" data-close aria-label="Schließen">✕</button>
+      <button type="button" class="c-btn c-btn--ghost c-btn--icon close" data-close aria-label="Schließen">✕</button>
     </header>
-    <div id="mat-summary" class="mat-summary"></div>
+    <div id="mat-summary" class="c-kpi-grid mat-summary"></div>
     <div class="mat-tools">
-      <input id="mat-search" type="search" aria-label="Material suchen" placeholder="Item suchen …" autocomplete="off">
-      <label class="check"><input type="checkbox" id="mat-built"> Gebautes zeigen</label>
+      <input id="mat-search" class="c-input" type="search" aria-label="Material suchen" placeholder="Item suchen …" autocomplete="off">
+      <label class="c-check"><input type="checkbox" id="mat-built"> Gebautes zeigen</label>
     </div>
-    <div id="mat-body" class="mat-body"></div>
+    <div id="mat-body" class="c-table-wrap mat-body"></div>
     <footer class="mat-foot">
       <div class="mat-opts">
-        <label class="check" title="Nur für den Vanilla-Strukturblock: Luft-Zellen reißen dort ab. Die Schematicannon ignoriert Luft im normalen Modus; im Modus „Replace Solid with Empty“ würde sie alles leer räumen, was nicht in der Datei steht."><input type="checkbox" id="mat-clear"> Abriss mitnehmen (nur Strukturblock)</label>
-        <label class="check" title="Zellen, in denen eine Maschine/Kiste steht, auslassen, damit die Schematicannon sie nicht zerstört"><input type="checkbox" id="mat-skip-blocked" checked> Maschinen-Zellen auslassen</label>
+        <label class="c-check" title="Nur für den Vanilla-Strukturblock: Luft-Zellen reißen dort ab. Die Schematicannon ignoriert Luft im normalen Modus; im Modus „Replace Solid with Empty“ würde sie alles leer räumen, was nicht in der Datei steht."><input type="checkbox" id="mat-clear"> Abriss mitnehmen (nur Strukturblock)</label>
+        <label class="c-check" title="Zellen, in denen eine Maschine/Kiste steht, auslassen, damit die Schematicannon sie nicht zerstört"><input type="checkbox" id="mat-skip-blocked" checked> Maschinen-Zellen auslassen</label>
       </div>
       <div class="actions">
-        <button id="mat-copy">Als Text kopieren</button>
-        <a id="mat-csv" href="#" download>CSV</a>
-        <a id="mat-rest" href="#" class="primary" download title="Nur fehlende Blöcke, gleicher Ankerpunkt wie der volle Bauplan. Schematicannon im normalen Modus verwenden.">Rest-NBT laden</a>
+        <button type="button" id="mat-copy" class="c-btn c-btn--sm">Als Text kopieren</button>
+        <a id="mat-csv" class="c-btn c-btn--sm" href="#" download>CSV</a>
+        <a id="mat-rest" class="c-btn c-btn--sm c-btn--primary" href="#" download title="Nur fehlende Blöcke, gleicher Ankerpunkt wie der volle Bauplan. Schematicannon im normalen Modus verwenden.">Rest-NBT laden</a>
       </div>
     </footer>
   </div>
 </div>
 
-<div class="toolbar glass">
-  <div class="seg" id="nav-mode" role="group" aria-label="Navigation">
-    <button data-mode="orbit" class="active" title="Orbit: ziehen dreht, rechts/2-Finger verschiebt, Rad zoomt">Orbit</button>
-    <button data-mode="fly" title="Fliegen: WASD, Leertaste/E hoch, Q runter, Shift schnell, ziehen schaut">Fliegen</button>
-    <button data-mode="walk" title="Laufen: WASD, Leertaste springt, Shift sprintet, ziehen schaut">Laufen</button>
+<div class="toolbar">
+  <div class="c-seg" id="nav-mode" role="group" aria-label="Navigation">
+    <button type="button" data-mode="orbit" class="active" aria-pressed="true" title="Orbit: ziehen dreht, rechts/2-Finger verschiebt, Rad zoomt">Orbit</button>
+    <button type="button" data-mode="fly" aria-pressed="false" title="Fliegen: WASD, Leertaste/E hoch, Q runter, Shift schnell, ziehen schaut">Fliegen</button>
+    <button type="button" data-mode="walk" aria-pressed="false" title="Laufen: WASD, Leertaste springt, Shift sprintet, ziehen schaut">Laufen</button>
   </div>
   <label class="slider" title="Schnitt in Y-Höhe: alles darüber ausblenden">
     <span>Schnitt <b id="clip-val">aus</b></span>
     <input id="clip" type="range" min="0" max="1" step="1">
   </label>
-  <button id="reset-cam" class="tool-btn" title="Kamera zurücksetzen">Zurücksetzen</button>
-  <button id="shot" class="tool-btn" title="Screenshot speichern">Bild speichern</button>
+  <button type="button" id="reset-cam" class="c-btn c-btn--sm" title="Kamera zurücksetzen">Zurücksetzen</button>
+  <button type="button" id="shot" class="c-btn c-btn--sm c-btn--tech" title="Screenshot speichern">Bild speichern</button>
 </div>
 
 <div id="tooltip" class="tooltip hidden"></div>
 <div id="hud" class="hud"></div>
-<div id="toast" class="toast hidden"></div>
 
-<script type="module" src="/viewer/main.js?v=20261125-overhaul-1"></script>
+<script type="module" src="/viewer/main.js?v=20261207-atm10-v1"></script>
 </body>
 </html>

@@ -3,58 +3,54 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#0c1311" />
     <title>Aufstellung · ATM10 Campus</title>
-    <link rel="stylesheet" href="/assets/erebor-placement.css?v=20261125-overhaul-1" />
+    <link rel="stylesheet" href="/assets/erebor-placement.css?v=20261207-atm10-v1" />
   </head>
   <body>
     <a href="#main" class="skip-link">Zum Inhalt</a>
     <!-- campus-navigation -->
     <main class="c-shell placement-main" id="main">
-      <div class="c-page-head">
+      <header class="c-page-head">
         <div class="c-page-head-main">
           <p class="c-eyebrow">Bauprojekt Erebor · Planungsentwurf</p>
           <h1>Aufstellung</h1>
           <p class="c-page-sub">
-            Manuelle Checkliste je Truhe: zunächst Kanone A; B und C bleiben optionale Reservepositionen. Dieser Plan
-            aktiviert keine Station und verändert keine Weltblöcke.
+            Hardware- und Koordinaten-Checkliste je Truhe: zunächst Kanone A; B und C bleiben Reservepositionen.
           </p>
         </div>
         <div class="c-page-actions">
-          <a class="c-btn c-btn--sm" href="/app?project=erebor#cannon-coordinates">Live-Aufstellkoordinaten</a>
+          <a class="c-btn c-btn--tech c-btn--sm" href="/app?project=erebor#cannon-coordinates">Live-Aufstellkoordinaten</a>
         </div>
-      </div>
+      </header>
 
-      <section class="c-card placement-manual" aria-labelledby="manual-title">
+      <section class="c-notice c-notice--info placement-manual" aria-labelledby="manual-title">
         <div class="placement-manual-head">
           <h2 id="manual-title">Manuelle Checkliste</h2>
-          <span class="c-badge c-badge--neutral">Nur lokal im Browser</span>
+          <span class="c-badge c-badge--fluix">Nur lokal im Browser</span>
         </div>
         <p class="placement-manual-copy">
-          Häkchen sind persönliche Notizen in diesem Browser, keine Telemetrie und keine Freigabe für den Betrieb. „Lauf
-          beobachtet“ bestätigt nur deine eigene Beobachtung, nicht den aktuellen Zustand.
+          Häkchen sind lokale Browser-Notizen, keine Live-Telemetrie und keine Betriebsfreigabe.
+          <span id="storage-status" role="status">Nicht zwischen Geräten synchronisiert.</span>
+          Gemeinsame Server-Koordinaten stehen unter
+          <a href="/app?project=erebor#cannon-coordinates">Stationstechnik → Aufstellkoordinaten</a>.
         </p>
-        <div class="placement-manual-meta">
-          <p id="storage-status" role="status">Nicht zwischen Geräten oder Personen synchronisiert.</p>
-          <p>
-            Gemeinsame Server-Koordinaten und laufende Kanonen-Telemetrie findest du unter
-            <a href="/app?project=erebor#cannon-coordinates">Stationstechnik → Aufstellkoordinaten</a>.
-          </p>
-        </div>
       </section>
 
       <div class="placement-toolbar">
         <p id="plan-status" class="placement-status" role="status">Lade Aufstellungsplan …</p>
         <label class="search-label" for="search">
-          <span>Station suchen</span>
-          <input id="search" class="c-input" type="search" placeholder="Stations-ID oder Bezeichnung" />
+          <span class="c-field-label">Station suchen</span>
+          <input id="search" class="c-input" type="search" placeholder="ID oder Bezeichnung …" autocomplete="off" />
         </label>
       </div>
 
       <p id="plan-error" class="c-notice c-notice--danger placement-error" role="alert" hidden></p>
       <div id="placement-stations" class="placement-stations"></div>
-      <p id="search-empty" class="placement-empty" role="status" hidden>Keine Station passt zur Suche.</p>
+      <div id="search-empty" class="c-empty" role="status" hidden>
+        <p class="c-empty-title">Keine Station passt zur Suche</p>
+        <p class="c-empty-copy">Suchbegriff löschen oder eine andere Stations-ID eingeben.</p>
+      </div>
     </main>
-    <script type="module" src="/assets/erebor-placement.js?v=20261125-overhaul-1"></script>
+    <script type="module" src="/assets/erebor-placement.js?v=20261207-atm10-v1"></script>
   </body>
 </html>

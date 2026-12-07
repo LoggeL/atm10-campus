@@ -1,184 +1,152 @@
 /* ==========================================================================
-   Erebor Placement — Obsidian-Jade Ops Page Layer
-   Layers cleanly on campus-tokens.css; zero hardcoded palette colors.
+   ATM10 Campus — Erebor Aufstellung (Hardware & Checklist)
+   Built purely on campus-tokens.css + campus-ui.css primitives.
    ========================================================================== */
 
-.placement-main a:not(.c-btn) {
-  color: var(--accent);
-  text-decoration: none;
-  text-underline-offset: 3px;
+.placement-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
-.placement-main a:not(.c-btn):hover {
-  color: var(--accent-strong);
-  text-decoration: underline;
+.placement-main .c-page-head {
+  margin-bottom: 0;
 }
 
-/* ---------- Manual checklist notice ---------- */
+/* ---------- Compact Local-Only Info Strip ---------- */
 .placement-manual {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 18px;
+  display: grid;
+  gap: 6px;
 }
 
 .placement-manual-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
 .placement-manual-head h2 {
   margin: 0;
-  font-size: var(--h3);
-  font-weight: 680;
-  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-primary);
 }
 
 .placement-manual-copy {
   margin: 0;
-  font-size: var(--text-sm);
-  color: var(--text-2);
-  line-height: 1.55;
-  max-width: 78ch;
-}
-
-.placement-manual-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 20px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
   font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.placement-manual-meta p {
-  margin: 0;
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 
-/* ---------- Toolbar (plan status + search) ---------- */
+/* ---------- Toolbar & Scope Banner ---------- */
 .placement-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-1);
+  box-shadow: var(--bevel-top);
 }
 
 .placement-status {
   margin: 0;
-  min-width: 0;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
 .placement-status--blocked {
-  color: var(--danger);
-  font-weight: 620;
+  color: var(--danger-bright);
+  font-weight: 700;
 }
 
 .search-label {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-2);
-  min-width: 0;
+  gap: var(--space-2);
   max-width: 100%;
 }
 
-.search-label > span {
+.search-label .c-field-label {
   white-space: nowrap;
 }
 
 .search-label .c-input {
-  width: min(300px, 100%);
-  min-width: 240px;
-  min-height: 44px;
+  width: 240px;
+  min-height: 34px;
 }
 
 .placement-error {
-  margin: 0 0 16px;
+  margin: 0;
 }
 
 .placement-scope {
-  margin: 0 0 18px;
-  border-color: rgba(240, 140, 132, 0.42);
-  border-left: 3px solid var(--danger);
-  background: var(--danger-soft);
+  display: grid;
+  gap: 8px;
+  border-color: var(--warn-border);
+  border-left: 3px solid var(--warn);
 }
 
 .placement-scope h2 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: var(--h3);
-  color: var(--danger);
+  color: var(--warn-bright);
 }
 
 .placement-scope p {
-  margin: 6px 0 0;
-  font-size: var(--text-sm);
-  color: var(--text);
-  line-height: 1.5;
-}
-
-/* ---------- Station accordion cards ---------- */
-.placement-stations {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.station {
-  display: block;
   margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* ---------- Station Hardware Accordion Cards ---------- */
+.placement-stations {
+  display: grid;
+  gap: var(--space-3);
+}
+
+details.station {
   padding: 0;
-  overflow-wrap: anywhere;
-  transition: border-color var(--transition-fast);
+  overflow: hidden;
 }
 
-.station[open] {
-  border-color: var(--border-strong);
+details.station.station--blocked {
+  border-color: var(--danger-border);
 }
 
-.station--blocked {
-  border-color: rgba(240, 140, 132, 0.38);
-}
-
-.station > summary {
+details.station > summary {
   list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
-  padding: 13px 18px;
-  font-weight: 650;
-  font-size: var(--text-base);
-  color: var(--text);
+  padding: 13px 16px;
   cursor: pointer;
   user-select: none;
-  transition: background-color var(--transition-fast);
+  background: var(--bg-surface-1);
+  transition: background-color var(--t-fast);
 }
 
-.station > summary::-webkit-details-marker {
+details.station > summary::-webkit-details-marker {
   display: none;
 }
 
-.station > summary:hover {
-  background: var(--surface-2);
+details.station > summary:hover,
+details.station[open] > summary {
+  background: var(--bg-surface-2);
 }
 
-.station[open] > summary {
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
+details.station[open] > summary {
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .station-summary-main {
@@ -189,156 +157,152 @@
   flex-wrap: wrap;
 }
 
+.station-summary-main::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-right: 1.5px solid var(--gold);
+  border-bottom: 1.5px solid var(--gold);
+  transform: rotate(-45deg);
+  transition: transform var(--t-fast);
+}
+
+details.station[open] .station-summary-main::before {
+  transform: rotate(45deg);
+}
+
 .station-id {
   padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-accent);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  border-radius: 2px;
+  border: 1px solid var(--gold-border);
+  background: var(--gold-dim);
+  color: var(--gold-bright);
   font-size: var(--text-xs);
   font-weight: 700;
-  flex: none;
 }
 
 .station--blocked .station-id {
-  border-color: rgba(240, 140, 132, 0.42);
-  background: var(--danger-soft);
-  color: var(--danger);
+  border-color: var(--danger-border);
+  background: var(--danger-dim);
+  color: var(--danger-bright);
 }
 
 .station-label {
-  color: var(--text);
-  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--h3);
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .station-summary-right {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin-left: auto;
+  gap: 6px;
   flex: none;
-}
-
-.station > summary::after {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
-  transform: rotate(45deg);
-  transition: transform var(--transition-fast);
-  flex: none;
-  margin-left: 4px;
-}
-
-.station[open] > summary::after {
-  transform: rotate(-135deg);
 }
 
 .station-body {
-  padding: 16px 18px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  display: grid;
+  gap: var(--space-3);
+  padding: 16px;
 }
 
 .placement-blocked {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 6px;
 }
 
 .placement-blocked-title {
   margin: 0;
-  font-weight: 700;
-  color: var(--danger);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  letter-spacing: 0.04em;
+  font-weight: 700;
 }
 
 .placement-blocked ul {
   margin: 0;
   padding-left: 18px;
-  font-size: var(--text-sm);
-  color: var(--text);
-}
-
-.placement-blocked li {
-  margin: 3px 0;
+  font-size: var(--text-xs);
 }
 
 .placement-dimension {
   margin: 0;
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-/* ---------- Equipment coordinates ---------- */
-.placement-coordinates {
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--field);
-  overflow: hidden;
-}
-
-.placement-coordinates dt,
-.placement-coordinates dd {
-  margin: 0;
-  padding: 9px 12px;
-  font-size: var(--text-xs);
-  border-bottom: 1px solid var(--border);
-}
-
-.placement-coordinates dt {
-  font-weight: 600;
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.015);
-}
-
-.placement-coordinates dd {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
-.placement-coordinates dt:last-of-type,
-.placement-coordinates dd:last-of-type {
-  border-bottom: 0;
+/* ---------- 5-Chip Hardware Equipment Grid ---------- */
+.placement-equipment {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
-/* ---------- Cannon A / B / C slot cards ---------- */
+.equip-chip .c-coords,
+.placement-slot .c-coords {
+  justify-self: start;
+}
+
+.equip-chip {
+  display: grid;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  min-width: 0;
+}
+
+.equip-chip--cable {
+  grid-column: 1 / -1;
+}
+
+.equip-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.equip-cable-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---------- 3-Column Cannon A/B/C Slot Cards ---------- */
 .placement-slots {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .placement-slot {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-2);
+  align-content: start;
   min-width: 0;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
 }
 
 .placement-slot--primary {
-  border-color: var(--border-accent);
-  background: linear-gradient(155deg, rgba(126, 224, 168, 0.07) 0%, var(--surface-2) 60%);
+  border-color: var(--gold-border);
+  border-top: 2px solid var(--gold);
 }
 
 .placement-slot--empty {
-  background: var(--field);
+  background: var(--bg-slot);
   border-style: dashed;
-  border-color: var(--border);
+  opacity: 0.78;
 }
 
 .placement-slot-head {
@@ -349,212 +313,105 @@
   flex-wrap: wrap;
 }
 
-.placement-slot h3 {
+.placement-slot-head h3 {
   margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 680;
-  color: var(--text);
+  font-size: var(--text-base);
 }
 
-.coordinate {
+.placement-slot .coordinate {
   margin: 0;
-  padding: 6px 9px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--field);
-  color: var(--text-2);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.placement-slot--empty .coordinate {
-  color: var(--muted);
+  color: var(--text-muted);
 }
 
 .placement-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 2px;
+  display: grid;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
 }
 
-.placement-slot label {
+.placement-checks label {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 4px 6px;
-  border-radius: 6px;
+  gap: 8px;
   font-size: var(--text-sm);
-  color: var(--text-2);
+  color: var(--text-secondary);
   cursor: pointer;
-  transition: background-color var(--transition-fast);
 }
 
-.placement-slot label:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.placement-slot label:has(input:disabled) {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.placement-slot label:has(input:checked) {
-  color: var(--accent-strong);
-}
-
-.placement-slot input[type='checkbox'] {
-  width: 20px;
-  height: 20px;
+.placement-checks input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
   margin: 0;
-  flex-shrink: 0;
-  accent-color: var(--accent);
-  cursor: inherit;
+  flex: none;
+  accent-color: var(--gold);
 }
 
-/* ---------- Observation note & metadata ---------- */
+.placement-checks input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .observation {
   margin: 0;
-}
-
-.metadata {
-  margin: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--field);
-}
-
-.metadata > summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  padding: 10px 14px;
   font-size: var(--text-xs);
-  font-weight: 620;
-  color: var(--text-2);
-  cursor: pointer;
 }
 
-.metadata > summary::-webkit-details-marker {
-  display: none;
-}
-
-.metadata > summary::after {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
-  transform: rotate(45deg);
-  transition: transform var(--transition-fast);
-  flex: none;
-}
-
-.metadata[open] > summary {
-  border-bottom: 1px solid var(--border);
-}
-
-.metadata[open] > summary::after {
-  transform: rotate(-135deg);
-}
-
+/* ---------- Read-Only Observation Metadata ---------- */
 .metadata-body {
-  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
   font-size: var(--text-xs);
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 
 .metadata-body p {
-  margin: 0 0 6px;
-  line-height: 1.5;
+  margin: 0;
 }
 
-.metadata-body p:last-child {
-  margin-bottom: 0;
-}
-
-.metadata ul {
-  margin: 8px 0;
+.metadata-body ul {
+  margin: 0;
   padding-left: 18px;
+  display: grid;
+  gap: 4px;
   font-family: var(--font-mono);
-  color: var(--text-2);
-}
-
-.metadata li {
-  margin: 4px 0;
+  font-size: var(--text-2xs);
   overflow-wrap: anywhere;
 }
 
-.placement-empty {
-  margin: 14px 0 0;
-  padding: 16px;
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--border-strong);
-  background: var(--surface-1);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
+/* ---------- Responsive ---------- */
+@media (max-width: 900px) {
+  .placement-equipment {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
-#placement-stations [hidden] {
-  display: none;
-}
-
-/* ---------- Responsive (1024 / 860 / 640) ---------- */
-@media (max-width: 860px) {
   .placement-slots {
-    grid-template-columns: 1fr;
-  }
-
-  .placement-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .search-label {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .search-label .c-input {
-    width: 100%;
-    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
-  .station > summary {
-    padding: 12px 14px;
-    gap: 8px;
+  .placement-equipment {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .placement-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .search-label {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .search-label .c-input {
+    width: 100%;
   }
 
   .station-body {
-    padding: 14px;
-  }
-
-  .placement-coordinates {
-    grid-template-columns: 1fr;
-  }
-
-  .placement-coordinates dt {
-    border-bottom: 0;
-    padding-bottom: 2px;
-  }
-
-  .placement-coordinates dd {
-    padding-top: 2px;
-    padding-bottom: 10px;
-  }
-
-  .placement-coordinates dt:last-of-type {
-    border-bottom: 0;
+    padding: 12px;
   }
 }

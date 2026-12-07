@@ -1,26 +1,28 @@
 // Campus viewer: loads scene + data, feeds the mesher worker, drives UI, layers, picking and camera.
 import * as THREE from 'three';
-import { installViewerControls } from './controls.js?v=20261125-overhaul-1';
-import { VoxelRenderer } from './renderer.js?v=20261125-overhaul-1';
-import { Navigation } from './navigation.js?v=20261125-overhaul-1';
-import { buildAtlas } from './atlas.js?v=20261125-overhaul-1';
-import { LAYERS, PRESETS, MODES, CAT, categoryModes, categoryColors, statusLabel, statusColor } from './layers.js?v=20261125-overhaul-1';
-import { blueprintPreview, installPreviewFallbacks } from '/assets/blueprint-preview.js?v=20261125-overhaul-1';
-import { connectPolling } from '/assets/live-updates.js?v=20261125-overhaul-1';
+import { installViewerControls } from './controls.js?v=20261207-atm10-v1';
+import { VoxelRenderer } from './renderer.js?v=20261207-atm10-v1';
+import { Navigation } from './navigation.js?v=20261207-atm10-v1';
+import { buildAtlas } from './atlas.js?v=20261207-atm10-v1';
+import { LAYERS, PRESETS, MODES, categoryModes, categoryColors, statusLabel, statusColor } from './layers.js?v=20261207-atm10-v1';
+import { esc, fmt, fmtDateTime, fmtPercent, ago } from '../assets/format.js?v=20261207-atm10-v1';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261207-atm10-v1';
+import { toast, renderBadge, renderProgress, renderCoords, wireCopyButtons, updateSyncPill } from '../assets/ui.js?v=20261207-atm10-v1';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261207-atm10-v1';
+import { blueprintPreview, installPreviewFallbacks } from '../assets/blueprint-preview.js?v=20261207-atm10-v1';
 installPreviewFallbacks();
+wireCopyButtons(document);
 
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => (n ?? 0).toLocaleString('de-DE');
 const params = new URLSearchParams(location.search);
 const hash = new URLSearchParams(location.hash.slice(1));
 
 const BP_STATUS = {
-  conflict: { label: 'Konflikt', color: '#ff3d71' },
-  warning: { label: 'Seit Planung geändert', color: '#ffbf5f' },
-  ok: { label: 'In Arbeit', color: '#4fc3ff' },
-  built: { label: 'Fertig', color: '#5fd99a' },
-  unknown: { label: 'Unbekannt', color: '#8d97a3' },
+  conflict: { label: 'Konflikt', tone: 'danger', color: 'var(--danger)' },
+  warning: { label: 'Seit Planung geändert', tone: 'warn', color: 'var(--warn)' },
+  ok: { label: 'In Arbeit', tone: 'fluix', color: 'var(--fluix)' },
+  built: { label: 'Fertig', tone: 'ok', color: 'var(--ok)' },
+  unknown: { label: 'Unbekannt', tone: 'neutral', color: 'var(--neutral)' },
 };
 
 const state = {
@@ -29,33 +31,39 @@ const state = {
 };
 let view, nav, worker, bounds = null, home = null;
 
-// ---------- loading ----------
+// ---------- loading & notifications ----------
 function loading(step, pct) {
   $('#loading-step').textContent = step;
   if (pct !== undefined) $('#loading-bar').style.width = pct + '%';
 }
+
 function fail(err) {
   console.error(err);
   $('#loading').classList.add('error');
   $('#loading').classList.remove('done');
   loading('Fehler: ' + (err.message || err), 100);
 }
-function toast(html, ms = 4000) {
-  const t = $('#toast');
-  t.innerHTML = html; t.classList.remove('hidden');
-  clearTimeout(toast.timer);
-  if (ms) toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
+
+function showUpdateBanner(message) {
+  const banner = $('#viewer-update');
+  if (!banner) return;
+  $('#viewer-update-text').textContent = message;
+  banner.classList.remove('hidden');
 }
 
-async function api(url, options = {}) {
+$('#viewer-update-reload')?.addEventListener('click', () => location.reload());
+$('#viewer-update-dismiss')?.addEventListener('click', () => $('#viewer-update')?.classList.add('hidden'));
+
+// Non-JSON fetches (gzipped voxel surfaces, binary blueprint pack, plain-text materials).
+async function fetchRaw(url, options = {}) {
   const r = await fetch(url, { credentials: 'same-origin', ...options });
-  if (r.status === 401) { location.href = '/login'; throw new Error('Nicht angemeldet'); }
+  if (r.status === 401) { location.assign('/login'); throw new Error('Nicht angemeldet'); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `${r.status} ${r.statusText}`);
   return r;
 }
 
 async function fetchSurfaces(url) {
-  const res = await api(url);
+  const res = await fetchRaw(url);
   const raw = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return new Uint16Array(raw);
 }
@@ -96,7 +104,7 @@ async function main() {
   if (params.get('project')) query.set('project', params.get('project'));
   const qs = query.size ? '?' + query : '';
   loading('Lade Szene …', 4);
-  const scene = await (await api('/api/viewer/scene' + qs)).json();
+  const scene = await api('/api/viewer/scene' + qs);
   state.scene = scene;
   setupProjectSelector(scene);
   view = new VoxelRenderer($('#scene'));
@@ -106,15 +114,16 @@ async function main() {
 
   if (scene.planning) {
     if (scene.planning.id === 'erebor' && params.has('room')) {
-      const { startArchitectureViewer } = await import('./architecture-viewer.js?v=20261125-overhaul-1');
-      return startArchitectureViewer({view,nav,scene,hash,api,loading,toast,room:params.get('room')});
+      const { startArchitectureViewer } = await import('./architecture-viewer.js?v=20261207-atm10-v1');
+      return startArchitectureViewer({ view, nav, scene, hash, loading, showUpdateBanner, room: params.get('room') });
     }
-    const { startProjectViewer } = await import('./project-viewer.js?v=20261125-overhaul-1');
-    return startProjectViewer({view,nav,scene,hash,api,loading,toast});
+    const { startProjectViewer } = await import('./project-viewer.js?v=20261207-atm10-v1');
+    return startProjectViewer({ view, nav, scene, hash, loading, showUpdateBanner });
   }
 
   const modeBadge = $('#viewer-mode');
   if (modeBadge) {
+    modeBadge.className = 'c-badge c-badge--fluix viewer-mode-badge';
     modeBadge.textContent = scene.snapshot ? 'Live-Welt' : 'Baupläne';
     modeBadge.title = scene.snapshot ? 'Voxel-Ansicht aus Welt-Snapshot und Bauplänen' : 'Voxel-Ansicht ohne Weltbestand';
   }
@@ -122,7 +131,7 @@ async function main() {
   loading('Lade Bestand und Baupläne …', 12);
   const [records, binBuf, atlas] = await Promise.all([
     scene.context ? fetchSurfaces(scene.context.url) : null,
-    api(scene.blueprintsUrl).then(r => r.arrayBuffer()),
+    fetchRaw(scene.blueprintsUrl).then(r => r.arrayBuffer()),
     buildAtlas(scene.materials, view.renderer),
   ]);
   view.setAtlas(atlas.texture, scene.materials);
@@ -158,7 +167,7 @@ async function main() {
   state.visible = new Set(want !== null ? want.split(',').filter(id => state.bps.has(id)) : state.bps.keys());
 
   loading('Erzeuge Geometrie …', 35);
-  worker = new Worker('/viewer/mesher.worker.js?v=20261125-overhaul-1');
+  worker = new Worker('/viewer/mesher.worker.js?v=20261207-atm10-v1');
   worker.onmessage = onWorker;
   worker.onerror = e => fail(new Error(e.message || 'Worker-Fehler'));
   const transfer = [];
@@ -181,23 +190,40 @@ async function main() {
   } else applyPreset(preset || PRESETS[0]);
   if (atlas.generated.length) console.info('Prozedurale Texturen für:', atlas.generated.join(', '));
 
-  let last = performance.now();
+  let last = performance.now(), lastHud = 0;
   const frame = now => {
     const dt = (now - last) / 1000; last = now;
     nav.update(dt);
     view.sky.position.copy(view.camera.position);
     view.render(dt);
+    if (now - lastHud > 500) { updateHud(); lastHud = now; }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  setInterval(updateHud, 500);
-  const polling=connectPolling({refresh:checkLive,onState:status=>{
-    const label=$('#refresh-label'),button=$('#refresh-now');
-    label.textContent=status.phase==='refreshing'?'Prüfe Änderungen …':status.phase==='error'?'Prüfung fehlgeschlagen':status.phase==='paused'?'Pausiert':`Prüfung in ${status.remainingSeconds} s`;
-    label.title=status.error||'Prüft neue Weltstände und Bauplanversionen. Die Ansicht bleibt erhalten.';
-    $('#refresh-progress').value=status.progress;button.disabled=status.phase==='refreshing';
-  }});
-  $('#refresh-now').addEventListener('click',()=>polling.refreshNow());
+
+  const etagFetch = createEtagFetcher(api);
+  let lastVersionsKey = null;
+  let liveSync = null;
+  liveSync = connectLiveSync({
+    topics: ['snapshots', 'projects', 'blueprints'],
+    fallbackIntervalMs: 120_000,
+    fetchSnapshot: async (reason) => {
+      const { data: s, notModified } = await etagFetch.get('/api/status', { force: reason === 'manual' });
+      if (notModified || !s) return true;
+      const sc = state.scene;
+      if (sc.snapshot && sc.snapshot.id === sc.live && s.live && s.live.id !== sc.live) {
+        showUpdateBanner('Neuer Live-Stand der Welt verfügbar.');
+      } else if (s.edition?.versionsKey && lastVersionsKey && s.edition.versionsKey !== lastVersionsKey) {
+        showUpdateBanner('Baupläne wurden geändert.');
+      }
+      lastVersionsKey = s.edition?.versionsKey ?? lastVersionsKey;
+      return true;
+    },
+    onState: (syncState) => {
+      updateSyncPill($('#viewer-sync'), syncState, { onRefresh: () => liveSync?.refreshNow('manual') });
+    },
+    onAuthError: () => { location.assign('/login'); },
+  });
 }
 
 let firstDone = false;
@@ -283,7 +309,7 @@ function applyModes() {
 }
 
 function renderPresets() {
-  $('#presets').innerHTML = PRESETS.map(p => `<button class="preset ${state.preset === p.id ? 'active' : ''}" data-preset="${p.id}" title="${esc(p.hint)}"><b>${esc(p.label)}</b><span>${esc(p.hint)}</span></button>`).join('');
+  $('#presets').innerHTML = PRESETS.map(p => `<button type="button" class="preset ${state.preset === p.id ? 'active' : ''}" data-preset="${p.id}" title="${esc(p.hint)}"><b>${esc(p.label)}</b><span>${esc(p.hint)}</span></button>`).join('');
 }
 
 function layerCounts() {
@@ -308,7 +334,7 @@ function renderLayers() {
     html += `<div class="layer ${mode ? '' : 'off'}" style="--c:${l.color}" title="${esc(l.hint)}">
       <span class="sw"></span>
       <span class="name"><b>${esc(l.label)}</b><small>${fmt(n)} ${unit}</small></span>
-      <span class="modes">${MODES.map(m => `<button data-layer="${l.id}" data-mode="${m.id}" class="${m.id === mode ? 'on' : ''}" title="${m.label}">${m.short}</button>`).join('')}</span>
+      <span class="modes">${MODES.map(m => `<button type="button" data-layer="${l.id}" data-mode="${m.id}" class="${m.id === mode ? 'on' : ''}" title="${m.label}">${m.short}</button>`).join('')}</span>
     </div>`;
   }
   $('#layers').innerHTML = html;
@@ -323,12 +349,12 @@ function renderEdition() {
     t[b.status] = (t[b.status] || 0) + 1;
     if (b.counts) { done += b.counts.built + b.counts.cleared; total += b.counts.placed + b.counts.clear - b.counts.outsideSnapshot; }
   }
-  const pct = total ? (done / total * 100).toFixed(1).replace('.', ',') : '–';
-  const pill = (c, label, n) => `<span class="pill" style="color:${c}"><i></i><span style="color:var(--muted)">${label}</span> <b>${n}</b></span>`;
-  $('#edition').innerHTML = `<span class="pill"><span>Baupläne</span> <b>${state.bps.size}</b></span><span class="pill"><span>Gesamt gebaut</span> <b>${pct} %</b></span>`
-    + (t.conflict ? pill(BP_STATUS.conflict.color, 'Konflikte', t.conflict) : '')
-    + (t.warning ? pill(BP_STATUS.warning.color, 'Geändert', t.warning) : '')
-    + pill(BP_STATUS.built.color, 'Fertig', t.built);
+  const pct = total ? fmtPercent(done / total * 100) : '–';
+  $('#edition').innerHTML = renderBadge(`Pläne ${state.bps.size}`, 'neutral')
+    + renderBadge(`Gebaut ${pct}`, 'fluix')
+    + (t.conflict ? renderBadge(`Konflikte ${t.conflict}`, 'danger') : '')
+    + (t.warning ? renderBadge(`Geändert ${t.warning}`, 'warn') : '')
+    + renderBadge(`Fertig ${t.built}`, 'ok');
   $('#bp-count').textContent = state.bps.size;
 }
 
@@ -343,7 +369,7 @@ function renderBlueprints() {
   const counts = { all: state.bps.size };
   for (const b of state.bps.values()) counts[b.status] = (counts[b.status] || 0) + 1;
   $('#bp-filter').innerHTML = [['all', 'Alle'], ...Object.entries(BP_STATUS).map(([k, v]) => [k, v.label])].filter(([k]) => counts[k])
-    .map(([k, label]) => `<button class="chip ${state.filter === k ? 'on' : ''}" data-filter="${k}">${esc(label)} ${counts[k]}</button>`).join('');
+    .map(([k, label]) => `<button type="button" class="chip ${state.filter === k ? 'on' : ''}" data-filter="${k}">${esc(label)} ${counts[k]}</button>`).join('');
   $('#bp-list').innerHTML = [...groups].map(([cat, items]) => {
     const allOn = items.every(b => state.visible.has(b.id));
     return `<div class="bp-group ${state.collapsed.has(cat) ? 'collapsed' : ''}" data-cat="${esc(cat)}">
@@ -352,12 +378,12 @@ function renderBlueprints() {
         const st = BP_STATUS[b.status] || BP_STATUS.unknown, p = b.progress ?? 0;
         return `<div class="bp ${state.selected === b.id ? 'selected' : ''}" data-bp="${esc(b.id)}">
           <input type="checkbox" data-vis="${esc(b.id)}" ${state.visible.has(b.id) ? 'checked' : ''} aria-label="sichtbar">
-          ${blueprintPreview(b,{size:'small'})}
+          ${blueprintPreview(b, { size: 'small' })}
           <span class="t"><b>${esc(b.name)}</b><small>v${b.version} · ${esc(st.label)}</small></span>
-          <span class="ring" style="--p:${p};--c:${st.color}" title="${String(p).replace('.', ',')} % gebaut"><span>${Math.round(p)} %</span></span>
+          <span class="ring" style="--c:${st.color}" title="${esc(fmtPercent(p))} gebaut">${Math.round(p)} %</span>
         </div>`;
       }).join('')}</div></div>`;
-  }).join('') || '<p style="color:var(--muted)">Keine Baupläne gefunden.</p>';
+  }).join('') || '<p class="muted">Keine Baupläne gefunden.</p>';
 }
 
 function setVisible(ids, on) {
@@ -385,31 +411,32 @@ function renderDetail() {
   const b = state.selected && state.bps.get(state.selected);
   if (!b) { el.classList.add('hidden'); return; }
   const st = BP_STATUS[b.status] || BP_STATUS.unknown, c = b.counts || {}, k = b.conflicts || {};
-  const stat = (label, n, color) => `<div class="stat" style="--c:${color}"><b>${fmt(n)}</b><small><i></i>${label}</small></div>`;
+  const stat = (label, n, color) => `<div class="stat" style="--c:${color}"><b>${fmt(n ?? 0)}</b><small>${label}</small></div>`;
   const hi = b.origin.map((v, i) => v + b.size[i] - 1);
-  const date = b.updatedAt ? new Date(b.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-  el.innerHTML = `<button class="close" data-close aria-label="Schließen">✕</button>
-    <span class="status-tag" style="--c:${st.color}">● ${esc(st.label)}</span>
+  const date = b.updatedAt ? fmtDateTime(b.updatedAt) : '';
+  el.innerHTML = `<button type="button" class="c-btn c-btn--ghost c-btn--icon close" data-close aria-label="Schließen">✕</button>
+    ${renderBadge(st.label, st.tone)}
     <h2>${esc(b.name)}</h2>
-    <div class="sub">${esc(b.fileName)} · v${b.version} · ${esc(b.uploadedBy || '')} · ${esc(date)}</div>
-    <figure class="blueprint-figure">${blueprintPreview(b,{size:'large',eager:true})}<figcaption>Bauplan v${b.version} · ohne Weltbestand</figcaption></figure>
+    <div class="sub">${esc(b.fileName)} · v${b.version}${b.uploadedBy ? ' · ' + esc(b.uploadedBy) : ''}${date ? ' · ' + esc(date) : ''}</div>
+    <figure class="blueprint-figure">${blueprintPreview(b, { size: 'large', eager: true })}<figcaption>Bauplan v${b.version} · ohne Weltbestand</figcaption></figure>
     ${b.description ? `<p class="desc">${esc(b.description)}</p>` : ''}
-    <div class="progress"><div style="width:${b.progress ?? 0}%"></div></div>
-    <small style="color:var(--muted)">${String(b.progress ?? 0).replace('.', ',')} % gebaut · ${b.origin.join(', ')} → ${hi.join(', ')}</small>
+    ${renderProgress(b.progress ?? 0, { label: 'Baufortschritt' })}
+    <small class="detail-meta">${esc(fmtPercent(b.progress ?? 0))} gebaut · bis ${hi.join(', ')}</small>
+    <div class="detail-coords"><span class="detail-coords-label">Ursprung X / Y / Z</span>${renderCoords(b.origin)}</div>
     <div class="stats">
-      ${stat('Gebaut', c.built, '#4fd08a')}${stat('Noch setzen', c.toPlace, '#4fc3ff')}
-      ${stat('Ersetzen', c.toReplace, '#ffb347')}${stat('Abriss offen', c.toClear, '#ff5a4f')}
-      ${stat('Maschinen im Weg', k.protectedBlockEntities, '#ff3d71')}${stat('Seit Planung geändert', k.changedSinceBase, '#b48cff')}
-      ${k.overlapCells ? stat('Überlappung', k.overlapCells, '#ee5cdb') : ''}
+      ${stat('Gebaut', c.built, 'var(--ok)')}${stat('Noch setzen', c.toPlace, 'var(--fluix)')}
+      ${stat('Ersetzen', c.toReplace, 'var(--warn)')}${stat('Abriss offen', c.toClear, 'var(--danger)')}
+      ${stat('Maschinen im Weg', k.protectedBlockEntities, 'var(--danger)')}${stat('Seit Planung geändert', k.changedSinceBase, 'var(--nbt)')}
+      ${k.overlapCells ? stat('Überlappung', k.overlapCells, 'var(--nbt)') : ''}
     </div>
     <div class="actions">
-      <button data-act="focus">Fokus</button>
-      <button data-act="solo">Nur diesen zeigen</button>
-      <button data-act="materials">Materialliste</button>
-      <a href="/api/blueprints/${encodeURIComponent(b.id)}/remaining.nbt${state.scene.snapshot ? '?snapshot=' + state.scene.snapshot.id : ''}" download title="Nur was noch fehlt – gleicher Ankerpunkt wie der volle Bauplan, Schematicannon im normalen Modus">Rest-NBT</a>
-      <a href="/api/blueprints/${encodeURIComponent(b.id)}/download" download>.nbt laden</a>
-      <a href="/api/blueprints/${encodeURIComponent(b.id)}/layers" target="_blank" rel="noopener">Schichten (Text)</a>
-      <a href="/app#bp=${encodeURIComponent(b.id)}">Versionen &amp; Upload</a>
+      <button type="button" class="c-btn c-btn--sm c-btn--tech" data-act="focus">Fokus</button>
+      <button type="button" class="c-btn c-btn--sm" data-act="solo">Nur diesen zeigen</button>
+      <button type="button" class="c-btn c-btn--sm" data-act="materials">Materialliste</button>
+      <a class="c-btn c-btn--sm c-btn--primary" href="/api/blueprints/${encodeURIComponent(b.id)}/remaining.nbt${state.scene.snapshot ? '?snapshot=' + state.scene.snapshot.id : ''}" download title="Nur was noch fehlt – gleicher Ankerpunkt wie der volle Bauplan, Schematicannon im normalen Modus">Rest-NBT</a>
+      <a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(b.id)}/download" download>.nbt laden</a>
+      <a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(b.id)}/layers" target="_blank" rel="noopener">Schichten (Text)</a>
+      <a class="c-btn c-btn--sm" href="/app#bp=${encodeURIComponent(b.id)}">Versionen &amp; Upload</a>
     </div>`;
   el.classList.remove('hidden');
 }
@@ -433,7 +460,7 @@ async function openMaterials(ids, title) {
   $('#materials').classList.remove('hidden');
   updateMatLinks();
   try {
-    const data = await (await api('/api/materials?' + joinQs(idsQuery(ids), snapQuery(), 'all=1'))).json();
+    const data = await api('/api/materials?' + joinQs(idsQuery(ids), snapQuery(), 'all=1'));
     if (mat.ids !== ids) return;
     mat.data = data;
     renderMaterials();
@@ -442,6 +469,7 @@ async function openMaterials(ids, title) {
     $('#mat-body').innerHTML = `<div class="empty">Fehler: ${esc(e.message)}</div>`;
   }
 }
+
 function updateRestZipLink() { $('#bp-rest-zip').href = '/api/remaining.zip?' + joinQs(idsQuery(visibleIds()), snapQuery()); }
 function closeMaterials() { $('#materials').classList.add('hidden'); mat.ids = []; }
 
@@ -455,24 +483,24 @@ function updateMatLinks() {
 const stacksText = r => (r.stack === 1 ? `${r.needed} × 1er` : r.stacks ? `${r.stacks} × ${r.stack}${r.rest ? ' + ' + r.rest : ''}` : String(r.rest));
 function renderMaterials() {
   const d = mat.data, t = d.totals;
-  const snapDate = new Date(d.snapshot.worldTime || Date.now()).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  const snapDate = fmtDateTime(d.snapshot.worldTime || Date.now());
   $('#mat-sub').textContent = `${d.blueprints.length === 1 ? '1 Bauplan' : d.blueprints.length + ' Baupläne'} · Bestand: Snapshot #${d.snapshot.id} (${d.snapshot.label}, ${snapDate})`;
-  const stat = (n, label, cls = '') => `<div class="stat ${cls}"><b>${fmt(n)}</b><small>${label}</small></div>`;
+  const stat = (n, label, tone = 'fluix') => `<div class="c-kpi c-kpi--${tone}"><span class="c-kpi-label">${label}</span><strong class="c-kpi-value">${fmt(n)}</strong></div>`;
   $('#mat-summary').innerHTML = stat(t.needed, 'Items fehlen') + stat(t.kinds, 'Sorten') + stat(t.stacks, 'Stacks') + stat(t.shulkers, 'Shulker-Kisten (≈)')
-    + (t.me ? stat(t.me.short, `fehlen auch im ME (${fmt(t.me.shortKinds)} Sorten, ${fmt(t.me.craftableKinds)} craftbar)`, t.me.short ? 'warn' : '') : '')
+    + (t.me ? stat(t.me.short, `fehlen auch im ME (${fmt(t.me.shortKinds)} Sorten, ${fmt(t.me.craftableKinds)} craftbar)`, t.me.short ? 'warn' : 'ok') : '')
     + (t.blocked ? stat(t.blocked, 'Zellen mit Maschine im Weg', 'warn') : '') + (t.unknown ? stat(t.unknown, 'Zellen ohne Bestand', 'warn') : '');
-  if (t.me) $('#mat-sub').textContent += ` · ME-Bestand von ${t.me.source}, ${new Date(t.me.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`;
+  if (t.me) $('#mat-sub').textContent += ` · ME-Bestand von ${t.me.source}, ${fmtDateTime(t.me.at)}`;
   const q = $('#mat-search').value.trim().toLowerCase(), showBuilt = $('#mat-built').checked;
   const rows = d.items.filter(r => (showBuilt || r.needed > 0) && (!q || r.item.toLowerCase().includes(q) || pretty(r.item).label.toLowerCase().includes(q)));
-  const color = item => { const c = state.scene.styles[item]?.color; return c ? `rgb(${c[0]},${c[1]},${c[2]})` : '#5d6b78'; };
+  const color = item => { const c = state.scene.styles[item]?.color; return c ? `rgb(${c[0]},${c[1]},${c[2]})` : 'var(--neutral)'; };
   const byTitle = r => (r.by ? Object.entries(r.by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) => `${state.bps.get(id)?.name || id}: ${n}`).join('\n') : '');
-  const table = rows.length ? `<table class="mat-table"><thead><tr><th>Item</th><th class="num">Fehlt</th><th class="num">Stacks</th>${t.me ? '<th class="num">Im ME</th>' : ''}<th>Gebaut</th></tr></thead><tbody>${rows.map(r => {
+  const table = rows.length ? `<table class="c-table c-table--dense mat-table"><thead><tr><th>Item</th><th class="num">Fehlt</th><th class="num">Stacks</th>${t.me ? '<th class="num">Im ME</th>' : ''}<th>Gebaut</th></tr></thead><tbody>${rows.map(r => {
     const n = pretty(r.item), pct = r.planned ? Math.round(r.built / r.planned * 100) : 100;
     return `<tr class="${r.needed ? '' : 'done'}" title="${esc(byTitle(r))}"><td><span class="it"><i style="--c:${color(r.item)}"></i><span>${esc(n.label)}<small>${esc(r.item)}</small></span></span></td>
       <td class="num"><b>${fmt(r.needed)}</b></td><td class="num">${esc(stacksText(r))}</td>${t.me ? `<td class="num${r.short ? ' short' : ''}" title="${r.short ? `fehlt im ME: ${fmt(r.short)}${r.craftable ? ' · craftbar' : ''}` : 'ME deckt alles'}">${fmt(r.me)}${r.short && r.craftable ? ' ⚙' : ''}</td>` : ''}
-      <td><div class="bar" title="${fmt(r.built)} von ${fmt(r.planned)} gesetzt"><div style="width:${pct}%"></div></div></td></tr>`;
+      <td title="${fmt(r.built)} von ${fmt(r.planned)} gesetzt">${renderProgress(pct, { size: 'sm' })}</td></tr>`;
   }).join('')}</tbody></table>` : `<div class="empty">${t.needed ? 'Kein Item passt zur Suche.' : 'Nichts mehr zu bauen. Alles steht wie geplant.'}</div>`;
-  const removed = d.removed.length ? `<details><summary>Beim Abreißen/Ersetzen fallen ${fmt(d.removed.reduce((a, r) => a + r.count, 0))} Blöcke an</summary><table class="mat-table"><tbody>${d.removed.slice(0, 60).map(r =>
+  const removed = d.removed.length ? `<details class="c-accordion"><summary>Beim Abreißen/Ersetzen fallen ${fmt(d.removed.reduce((a, r) => a + r.count, 0))} Blöcke an</summary><table class="c-table c-table--dense mat-table"><tbody>${d.removed.slice(0, 60).map(r =>
     `<tr><td><span class="it"><i style="--c:${color(r.block)}"></i><span>${esc(pretty(r.block).label)}<small>${esc(r.block)}</small></span></span></td><td class="num">${fmt(r.count)}</td></tr>`).join('')}</tbody></table></details>` : '';
   $('#mat-body').innerHTML = table + removed;
 }
@@ -486,12 +514,12 @@ function setupMaterials() {
   $('#mat-skip-blocked').onchange = updateMatLinks;
   // Hand the clipboard a promise synchronously: Safari only allows clipboard writes inside the click itself.
   $('#mat-copy').onclick = async () => {
-    const text = api('/api/materials?' + joinQs(idsQuery(mat.ids), snapQuery(), 'format=text')).then(r => r.text());
+    const text = fetchRaw('/api/materials?' + joinQs(idsQuery(mat.ids), snapQuery(), 'format=text')).then(r => r.text());
     try {
       if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then(t => new Blob([t], { type: 'text/plain' })) })]);
       else await navigator.clipboard.writeText(await text);
-      toast('Materialliste kopiert.');
-    } catch (e) { toast('Kopieren fehlgeschlagen: ' + esc(e.message)); }
+      toast('Materialliste kopiert.', { tone: 'ok' });
+    } catch (e) { toast('Kopieren fehlgeschlagen: ' + e.message, { err: true }); }
   };
   $('#bp-materials').onclick = () => { const ids = visibleIds(); openMaterials(ids, ids.length === state.bps.size ? 'ganzer Campus' : `${ids.length} sichtbare Baupläne`); };
   $('#bp-rest-zip').onclick = e => {
@@ -505,8 +533,8 @@ function setupMaterials() {
 // ---------- places, snapshot, edition ----------
 function renderPois() {
   const pois = state.scene.pois;
-  $('#pois').innerHTML = pois.length ? pois.map((p, i) => `<button class="poi" data-poi="${i}"><b>${esc(p.label)}</b><small>${p.position.map(v => Math.round(v)).join(', ')}</small></button>`).join('')
-    : '<p style="color:var(--muted)">Keine Orte im importierten Paket.</p>';
+  $('#pois').innerHTML = pois.length ? pois.map((p, i) => `<button type="button" class="poi" data-poi="${i}"><b>${esc(p.label)}</b><small>${p.position.map(v => Math.round(v)).join(' / ')}</small></button>`).join('')
+    : '<p class="muted">Keine Orte im importierten Paket.</p>';
   const tabBtn = document.querySelector('[data-tab="places"]');
   if (!pois.length) tabBtn.style.opacity = 0.5;
 }
@@ -514,28 +542,23 @@ function renderPois() {
 function renderSnapshot() {
   const sc = state.scene, sel = $('#snapshot');
   const cur = sc.snapshot?.id ?? 'none';
-  const fmtDate = s => new Date(s.worldTime || s.capturedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
-  sel.innerHTML = sc.snapshots.map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>#${s.id} · ${esc(s.label || s.source)} · ${fmtDate(s)}${s.id === sc.live ? ' (live)' : ''}</option>`).join('')
+  const fmtSnap = s => fmtDateTime(s.worldTime || s.capturedAt);
+  sel.innerHTML = sc.snapshots.map(s => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>#${s.id} · ${esc(s.label || s.source)} · ${esc(fmtSnap(s))}${s.id === sc.live ? ' (live)' : ''}</option>`).join('')
     + `<option value="none" ${cur === 'none' ? 'selected' : ''}>Ohne Bestand (nur Pläne)</option>`;
   const badge = $('#live-badge');
   if (sc.snapshot && sc.snapshot.id === sc.live) {
-    const mins = Math.round((Date.now() - new Date(sc.snapshot.worldTime || sc.snapshot.capturedAt)) / 60000);
-    badge.className = 'badge live';
-    badge.textContent = 'Live · ' + (mins < 1 ? 'gerade' : mins < 90 ? `vor ${mins} min` : `vor ${Math.round(mins / 60)} h`);
-    badge.title = 'Stand der Welt: ' + fmtDate(sc.snapshot);
-  } else if (sc.snapshot) { badge.className = 'badge past'; badge.textContent = 'Historisch'; badge.title = 'Älterer Snapshot – nicht der aktuelle Stand'; }
-  else { badge.className = 'badge none'; badge.textContent = 'Ohne Bestand'; }
-}
-
-async function checkLive() {
-  const s = await (await api('/api/status', {signal:AbortSignal.timeout(20_000)})).json();
-  const sc = state.scene;
-  if (sc.snapshot && sc.snapshot.id === sc.live && s.live && s.live.id !== sc.live) {
-    toast('Neuer Live-Stand der Welt verfügbar. <a href="" id="reload">Neu laden</a>', 0);
-  } else if (s.edition?.versionsKey && checkLive.key && s.edition.versionsKey !== checkLive.key) {
-    toast('Baupläne wurden geändert. <a href="" id="reload">Neu laden</a>', 0);
+    badge.className = 'c-badge c-badge--ok';
+    badge.textContent = 'Live · ' + ago(sc.snapshot.worldTime || sc.snapshot.capturedAt);
+    badge.title = 'Stand der Welt: ' + fmtSnap(sc.snapshot);
+  } else if (sc.snapshot) {
+    badge.className = 'c-badge c-badge--warn';
+    badge.textContent = 'Historisch';
+    badge.title = 'Älterer Snapshot – nicht der aktuelle Stand';
+  } else {
+    badge.className = 'c-badge c-badge--neutral';
+    badge.textContent = 'Ohne Bestand';
+    badge.title = 'Nur geplante Baupläne ohne Weltbestand';
   }
-  checkLive.key = s.edition?.versionsKey;
 }
 
 // ---------- clip, hover, picking ----------
@@ -572,14 +595,14 @@ function tooltipHtml(h) {
   const rows = [];
   if (h.source === 'blueprint') {
     rows.push(`<div class="row"><span class="dot" style="--c:${statusColor(h.status)}"></span>${esc(statusLabel(h.status))} · ${esc(b?.name || h.blueprint)}</div>`);
-    if (h.live && h.live !== h.name && h.live !== 'minecraft:air') rows.push(`<div class="row" style="color:var(--muted)">Jetzt dort: ${esc(pretty(h.live).label)}</div>`);
+    if (h.live && h.live !== h.name && h.live !== 'minecraft:air') rows.push(`<div class="row muted">Jetzt dort: ${esc(pretty(h.live).label)}</div>`);
   } else if (h.demolish) {
-    rows.push(`<div class="row"><span class="dot" style="--c:#ff5a4f"></span>Wird abgerissen · ${esc(b?.name || h.blueprint)}</div>`);
+    rows.push(`<div class="row"><span class="dot" style="--c:var(--danger)"></span>Wird abgerissen · ${esc(b?.name || h.blueprint)}</div>`);
   } else if (h.planned) {
     rows.push(`<div class="row"><span class="dot" style="--c:${statusColor(h.status)}"></span>Bestand · Plan: ${esc(pretty(h.planned).label)}</div>`);
-  } else rows.push(`<div class="row" style="color:var(--muted)"><span class="dot" style="--c:#93a9bd"></span>Bestand (vom Plan unberührt)</div>`);
-  if (h.status & 0x10) rows.push(`<div class="row" style="color:#ee5cdb">Überlappung mit anderem Bauplan</div>`);
-  return `<b>${esc(n.label)}</b> <span class="ns">${esc(n.ns)}</span>${rows.join('')}<div class="pos">${h.pos.join(' ')}</div>`;
+  } else rows.push('<div class="row muted"><span class="dot" style="--c:var(--neutral)"></span>Bestand (vom Plan unberührt)</div>');
+  if (h.status & 0x10) rows.push('<div class="row" style="color:var(--nbt)">Überlappung mit anderem Bauplan</div>');
+  return `<b>${esc(n.label)}</b> <span class="ns">${esc(n.ns)}</span>${rows.join('')}<div class="pos">${h.pos.join(' / ')}</div>`;
 }
 
 function setupPicking() {
@@ -620,7 +643,7 @@ function updateHud() {
   const s = view.stats();
   const hints = { orbit: 'Ziehen: drehen · Rechts: schieben · Rad: zoomen · Doppelklick: hinfliegen', fly: `WASD · Leertaste/E hoch · Q runter · Shift schnell · Rad: Tempo ×${nav.speed.toFixed(1)}`, walk: 'WASD · Leertaste springen · Shift sprinten · Ziehen: umsehen' };
   const p = view.camera.position;
-  $('#hud').textContent = `${hints[nav.mode]}\n${p.x.toFixed(0)} ${p.y.toFixed(0)} ${p.z.toFixed(0)} · ${(s.triangles / 1e6).toFixed(2)} M Dreiecke`;
+  $('#hud').textContent = `${hints[nav.mode]}\nX ${p.x.toFixed(0)} · Y ${p.y.toFixed(0)} · Z ${p.z.toFixed(0)} · ${(s.triangles / 1e6).toFixed(2)} M Dreiecke`;
 }
 
 function buildUi() {
@@ -670,14 +693,13 @@ function buildUi() {
     else nav.flyTo(p.position, [p.position[0] + d[0] * 10, p.position[1] + (d[1] || 0) * 10, p.position[2] + d[2] * 10]);
   };
   $('#snapshot').onchange = e => { const url = new URL(location.href); url.searchParams.set('snapshot', e.target.value); location.href = url; };
-  $('#toast').onclick = e => { if (e.target.id === 'reload') { e.preventDefault(); location.reload(); } };
 
-  installViewerControls({view,nav,home:()=>home,saveHash,syncNavButtons,onEscape:()=>{
-    if (!$('#materials').classList.contains('hidden')) closeMaterials(); else select(null);
-  }});
+  installViewerControls({
+    view, nav, home: () => home, saveHash, syncNavButtons,
+    onEscape: () => { if (!$('#materials').classList.contains('hidden')) closeMaterials(); else select(null); },
+  });
   setupMaterials();
   setupPicking();
-  checkLive();
 }
 
 function setupProjectSelector(scene) {
@@ -688,7 +710,7 @@ function setupProjectSelector(scene) {
   $('#project-link').href = scene.project ? '/projects?id=' + encodeURIComponent(scene.project.id) : '/projects';
   if (scene.project) {
     document.title = scene.project.title + ' · 3D-Viewer · ATM10 Campus';
-    $('#scene').setAttribute('aria-label','3D-Ansicht · ' + scene.project.title);
+    $('#scene').setAttribute('aria-label', '3D-Ansicht · ' + scene.project.title);
   }
 }
 

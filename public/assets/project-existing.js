@@ -1,6 +1,6 @@
-import { esc, fmt } from './format.js?v=20261125-overhaul-1';
-import { copyText } from './campus-client.js?v=20261125-overhaul-1';
-import { coordinateFields, coordinateListText } from './placement.js?v=20261125-overhaul-1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261207-atm10-v1';
+import { copyText } from './campus-client.js?v=20261207-atm10-v1';
+import { coordinateFields, coordinateListText } from './placement.js?v=20261207-atm10-v1';
 
 const states = {
   built: 'Gebaut',
@@ -12,16 +12,16 @@ const states = {
 
 const badgeTone = {
   built: 'c-badge--ok',
-  ok: 'c-badge--craftable',
+  ok: 'c-badge--fluix',
   warning: 'c-badge--warn',
   conflict: 'c-badge--danger',
   unknown: 'c-badge--neutral',
 };
 
-const when = (value) =>
-  value
-    ? new Date(value).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })
-    : 'unbekannt';
+const when = (value) => {
+  const formatted = formatBerlinDateTime(value);
+  return formatted === '–' ? 'unbekannt' : formatted;
+};
 
 export function renderExistingProject(target, project, status) {
   const plan = project.plan;
@@ -48,8 +48,8 @@ export function renderExistingProject(target, project, status) {
           <p class="project-hero-summary">${esc(plan.summary)}</p>
         </div>
         <div class="project-hero-actions">
-          <a class="c-btn c-btn--primary" href="/viewer?project=${encodeURIComponent(project.id)}">Campus in 3D</a>
-          ${project.archivedAt ? '<a class="c-btn" href="/projects#archiv">Zum Projektarchiv</a>' : '<a class="c-btn" href="/app?project=campus#cannons">Kanonen verwalten</a>'}
+          <a class="c-btn c-btn--primary c-btn--chamfer" href="/viewer?project=${encodeURIComponent(project.id)}">Campus in 3D</a>
+          ${project.archivedAt ? '<a class="c-btn" href="/projects#archiv">Zum Projektarchiv</a>' : '<a class="c-btn c-btn--tech" href="/app?project=campus#cannons">Kanonen verwalten</a>'}
         </div>
       </div>
       <div class="project-metrics">
@@ -78,7 +78,7 @@ export function renderExistingProject(target, project, status) {
           <option value="pending">Mit Restarbeiten oder Hinweisen</option>
           <option value="conflict">Konflikte</option>
         </select></label>
-        <button id="campusCoordinates" type="button" class="c-btn">Koordinatenliste herunterladen</button>
+        <button id="campusCoordinates" type="button" class="c-btn c-btn--sm">Koordinatenliste herunterladen</button>
       </div>
       <p id="campusCount" class="muted" role="status"></p>
       <div class="project-table project-table--existing">
@@ -114,7 +114,7 @@ export function renderExistingProject(target, project, status) {
           return `<tr>
             <td><strong>${esc(b.name)}</strong><br><small class="c-mono">${esc(b.fileName)}</small></td>
             <td class="c-mono">v${Number(b.version)}</td>
-            <td><span class="c-tabular">${b.progress == null ? '—' : Number(b.progress).toLocaleString('de-DE') + ' %'}</span><br><span class="c-badge ${tone} badge ${stateKey}">${esc(states[b.status] || b.status)}</span></td>
+            <td><span class="c-tabular">${b.progress == null ? '—' : Number(b.progress).toLocaleString('de-DE') + ' %'}</span><br><span class="c-badge ${tone}">${esc(states[b.status] || b.status)}</span></td>
             <td>${coordinateFields(b)}</td>
             <td><div class="project-actions-col"><a href="/viewer?project=${encodeURIComponent(project.id)}#bp=${encodeURIComponent(b.id)}">3D-Ansicht</a><a href="/api/blueprints/${encodeURIComponent(b.id)}/materials?format=html">Materialien</a><a href="/api/blueprints/${encodeURIComponent(b.id)}/download?version=${Number(b.version)}">NBT v${Number(b.version)}</a></div></td>
           </tr>`;

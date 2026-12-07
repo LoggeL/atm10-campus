@@ -4,33 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Bauaufträge · ATM10 Campus</title>
-  <link rel="stylesheet" href="/assets/app.css?v=20261125-overhaul-1">
-  <link rel="stylesheet" href="/assets/blueprint-preview.css?v=20261125-overhaul-1">
-  <link rel="stylesheet" href="/assets/erebor-console.css?v=20261125-overhaul-1">
+  <link rel="stylesheet" href="/assets/app.css?v=20261207-atm10-v1">
+  <link rel="stylesheet" href="/assets/blueprint-preview.css?v=20261207-atm10-v1">
+  <link rel="stylesheet" href="/assets/erebor-console.css?v=20261207-atm10-v1">
 </head>
 <body>
 <a class="skip-link" href="#main">Zum Inhalt</a>
 <!-- campus-navigation -->
-<main id="main">
+<main id="main" class="c-shell">
   <header class="c-page-head app-workspace-head">
     <div class="c-page-head-main">
       <p class="c-eyebrow" id="workspaceEyebrow">Bauprojekt Erebor</p>
       <h1 id="workspaceTitle">Bauaufträge</h1>
       <p class="c-page-sub" id="workspaceSub">Baufolge, Schematics und Sonderpakete der Erebor-Stationen.</p>
     </div>
-    <div class="c-page-actions">
-      <div class="c-status-pill app-refresh-pill" id="refreshStatus" data-state="idle" aria-busy="false">
-        <span class="c-status-dot" aria-hidden="true"></span>
-        <span class="app-refresh-copy">
-          <span id="refreshLabel">Live · 30 s</span>
-          <span class="app-refresh-sep" aria-hidden="true">·</span>
-          <span class="refresh-last" id="refreshLast" role="status">Noch nicht aktualisiert</span>
-        </span>
-        <button type="button" class="small" id="refreshNow">Aktualisieren</button>
-        <progress class="c-status-progress" id="refreshProgress" max="1" value="0" aria-label="Zeit bis zur nächsten Aktualisierung"></progress>
+    <div class="c-page-actions c-no-print">
+      <div class="c-sync-pill" id="refreshStatus" data-mode="connecting" data-state="loading" aria-busy="false">
+        <span class="c-led" aria-hidden="true"></span>
+        <span class="c-sync-mode" id="refreshLabel">SYNC …</span>
+        <span class="c-sync-time" id="refreshLast" role="status">Verbindet …</span>
+        <button type="button" class="c-btn c-btn--sm c-btn--ghost c-btn--icon" id="refreshNow" data-refresh title="Jetzt aktualisieren" aria-label="Jetzt aktualisieren">↻</button>
+        <progress class="c-sync-progress" id="refreshProgress" max="1" value="0" aria-label="Aktualisierungsstatus"></progress>
       </div>
+      <button type="button" class="c-btn c-btn--primary c-btn--chamfer hide" id="newBp">+ Neuer Bauplan</button>
     </div>
   </header>
+
+  <div id="syncErrorBanner" class="c-notice c-notice--danger" role="alert" hidden></div>
 
   <div class="app-context-bar c-no-print">
     <nav class="c-seg app-subnav" id="workspaceSubnav" aria-label="Unterbereiche">
@@ -45,41 +45,40 @@
     </nav>
     <div class="app-project-controls" id="blueprintProjectBar">
       <label class="app-project-field">
-        <span>Bauprojekt</span>
-        <select id="blueprintProject" aria-label="Bauprojekt wählen">
+        <span class="c-field-label">Projekt</span>
+        <select class="c-select" id="blueprintProject" aria-label="Bauprojekt wählen">
           <option value="erebor">Erebor</option>
           <option value="wasserstadt">Wasserstadt · Erebor</option>
           <option value="campus">Campus (Archiv)</option>
         </select>
       </label>
-      <a class="btn small" id="blueprintProjectLink" href="/projects?id=erebor">Projekt öffnen</a>
+      <a class="c-btn c-btn--sm" id="blueprintProjectLink" href="/projects?id=erebor">Projekt öffnen</a>
     </div>
   </div>
 
   <section data-pane="overview">
-    <div class="pane-bar pane-bar--actions-only">
-      <button class="primary" id="newBp">Neuer Bauplan</button>
-    </div>
     <div class="summary-line" id="cards" aria-label="Campus-Status"></div>
 
     <section id="ereborQueue" class="hide" aria-labelledby="ereborQueueTitle">
-      <div class="fleet-headed">
-        <label class="row">Station <select data-station-picker aria-label="Station für Bauaufträge"></select></label>
-        <a class="btn small" data-progress-link href="/erebor/dashboard">Baufortschritt ansehen</a>
-      </div>
-      <div class="fleet-job">
+      <div class="c-panel c-panel--gold fleet-job">
+        <div class="fleet-headed">
+          <label class="c-row"><span class="c-field-label">Station</span><select class="c-select" data-station-picker aria-label="Station für Bauaufträge"></select></label>
+          <div class="c-row">
+            <span data-native class="c-badge c-badge--neutral fleet-pill offline"></span>
+            <a class="c-btn c-btn--sm" data-progress-link href="/erebor/dashboard">Baufortschritt ↗</a>
+          </div>
+        </div>
         <div class="fleet-job-top">
-          <h2 id="ereborQueueTitle">Baufolge</h2>
-          <span data-native class="fleet-pill offline"></span>
+          <h2 id="ereborQueueTitle" class="c-sr-only">Baufolge</h2>
+          <p class="fleet-job-headline"><strong data-job>Wird geprüft …</strong></p>
         </div>
-        <p class="fleet-job-headline"><strong data-job>Wird geprüft …</strong></p>
-        <p data-waiting hidden></p>
-        <p class="fleet-job-meta"><span data-fuel></span><span aria-hidden="true">·</span><span>Zielchunk A <span data-target></span></span></p>
+        <p class="fleet-job-next c-mono" data-waiting hidden></p>
+        <p class="fleet-job-meta"><span data-fuel></span><span aria-hidden="true">·</span><span>Zielchunk A: <span data-target></span></span></p>
         <div class="fleet-actions">
-          <button type="button" data-auto aria-pressed="false" disabled>Automatik starten</button>
-          <button type="button" class="primary" data-start disabled>Einmal starten</button>
+          <button type="button" class="c-btn c-btn--sm" data-auto aria-pressed="false" disabled>Automatik starten</button>
+          <button type="button" class="c-btn c-btn--primary c-btn--sm" data-start disabled>Einmal starten</button>
         </div>
-        <p class="muted" data-hint role="status"></p>
+        <p class="c-footnote" data-hint role="status"></p>
       </div>
       <div class="fleet-catalog-bar">
         <h3 data-catalog-heading>Abschnitte</h3>
@@ -90,149 +89,163 @@
       </div>
     </section>
 
-    <details id="esgarothCatalog" class="app-catalog-card hide">
+    <details id="esgarothCatalog" class="c-accordion app-catalog-card hide">
       <summary class="app-catalog-summary">
         <span class="app-catalog-summary-main">
           <strong>Sonderpakete &amp; Zusatz-Downloads</strong>
           <span class="muted">Spawnschutz, Außenhaut, Innenausbau, Zusatzkanonen &amp; Wasserstadt</span>
         </span>
       </summary>
-      <div class="app-catalog-body">
-        <div class="app-catalog-links">
-          <a class="btn small" href="/assets/erebor-ausbau-final.html">Zusatzkanonen · Standorte &amp; Homebox-Installer</a>
-          <a class="btn small" href="/assets/erebor-innenausbau.py" download>Homebox-Modul für Innenpläne (.py)</a>
+      <div class="c-accordion-body app-catalog-body">
+        <div class="c-row app-catalog-links">
+          <a class="c-btn c-btn--sm" href="/assets/erebor-ausbau-final.html">Zusatzkanonen · Standorte &amp; Installer</a>
+          <a class="c-btn c-btn--sm" href="/assets/erebor-innenausbau.py" download>Homebox-Modul Innenpläne (.py)</a>
         </div>
-        <details id="ereborSpawnPlans" hidden>
+        <details id="ereborSpawnPlans" class="c-accordion" hidden>
           <summary>Spawnschutz · versteckte Mega Torches</summary>
-          <p id="spawnPlanCounts"></p>
-          <p class="row">
-            <a class="btn small" href="/api/projects/erebor/mobschutz/Erebor-Mobschutz.zip" download>Sammelpläne (ZIP)</a>
-            <a class="btn small" href="/api/projects/erebor/mobschutz/Baufolge.csv" download>Baufolge (CSV)</a>
-            <a class="btn small" href="/api/projects/erebor/mobschutz/EREBOR_MEGATORCH_EINZEL.nbt" download>Einblockvorlage (NBT)</a>
-            <a class="btn small" href="/api/projects/erebor/mobschutz/Einzelpositionen.csv" download>Einzelpositionen (CSV)</a>
-          </p>
-          <p class="muted">In Create „Replace Solid with Any“ wählen, Block-Entities schützen und den Anker aus der Baufolge übernehmen.</p>
-        </details>
-        <details id="surfaceCatalog" hidden>
-          <summary>Bergspitze und Außenhaut · Erde, Wald und Schnee</summary>
-          <p class="muted">Pakete nach Höhe von unten nach oben bauen, sobald das Massiv darunter fertig ist. In Create „Don't Replace Solid Blocks“ wählen und das Ersetzen von Block-Entities ausschalten. Die Baufolge im ZIP enthält die Anker jeder NBT.</p>
-          <div id="surfaceDownloads"></div>
-        </details>
-        <details id="ereborGroves" hidden>
-          <summary>Berghänge · Schlussbegrünung</summary>
-          <p id="groveDownloads"></p>
-        </details>
-        <details id="hallFinishes" hidden>
-          <summary>Schatzhalle, Thronsaal, Schmiede und Königsgalerie · Innenausbau</summary>
-          <p class="muted">Diese Pakete nach dem regulären Raumbau einsetzen. Die ZIP enthält Anker, Materialliste und Einbauanleitung.</p>
-          <ul id="hallFinishLinks"></ul>
-        </details>
-        <details id="esgarothPackages" hidden>
-          <summary>Wasserstadt und Brücke · Baupläne</summary>
-          <div class="toolbar">
-            <label class="row">Paket <select id="esgarothPackage"></select></label>
-            <a class="btn small" id="esgarothZip" download>Paket als ZIP</a>
+          <div class="c-accordion-body c-stack c-stack--sm">
+            <p id="spawnPlanCounts"></p>
+            <div class="c-row">
+              <a class="c-btn c-btn--sm" href="/api/projects/erebor/mobschutz/Erebor-Mobschutz.zip" download>Sammelpläne (ZIP)</a>
+              <a class="c-btn c-btn--sm" href="/api/projects/erebor/mobschutz/Baufolge.csv" download>Baufolge (CSV)</a>
+              <a class="c-btn c-btn--sm" href="/api/projects/erebor/mobschutz/EREBOR_MEGATORCH_EINZEL.nbt" download>Einblockvorlage (NBT)</a>
+              <a class="c-btn c-btn--sm" href="/api/projects/erebor/mobschutz/Einzelpositionen.csv" download>Einzelpositionen (CSV)</a>
+            </div>
+            <p class="c-footnote">In Create „Replace Solid with Any“ wählen, Block-Entities schützen und den Anker aus der Baufolge übernehmen.</p>
           </div>
-          <div class="table-wrap">
-            <table>
-              <caption class="muted" id="esgarothCount"></caption>
-              <thead><tr><th>Bauplan</th><th>Kanonenplatz</th><th>Anker X / Y / Z</th><th>Download</th></tr></thead>
-              <tbody id="esgarothFiles"></tbody>
-            </table>
+        </details>
+        <details id="surfaceCatalog" class="c-accordion" hidden>
+          <summary>Bergspitze und Außenhaut · Erde, Wald und Schnee</summary>
+          <div class="c-accordion-body c-stack c-stack--sm">
+            <p class="muted">Pakete nach Höhe von unten nach oben bauen, sobald das Massiv darunter fertig ist. In Create „Don't Replace Solid Blocks“ wählen und Block-Entities schützen.</p>
+            <div id="surfaceDownloads"></div>
+          </div>
+        </details>
+        <details id="ereborGroves" class="c-accordion" hidden>
+          <summary>Berghänge · Schlussbegrünung</summary>
+          <div class="c-accordion-body"><p id="groveDownloads" class="c-row"></p></div>
+        </details>
+        <details id="hallFinishes" class="c-accordion" hidden>
+          <summary>Schatzhalle, Thronsaal, Schmiede und Königsgalerie · Innenausbau</summary>
+          <div class="c-accordion-body">
+            <p class="muted">Diese Pakete nach dem regulären Raumbau einsetzen. Die ZIP enthält Anker, Materialliste und Einbauanleitung.</p>
+            <ul id="hallFinishLinks"></ul>
+          </div>
+        </details>
+        <details id="esgarothPackages" class="c-accordion" hidden>
+          <summary>Wasserstadt und Brücke · Baupläne</summary>
+          <div class="c-accordion-body">
+            <div class="c-toolbar">
+              <label class="c-row"><span class="c-field-label">Paket</span><select class="c-select" id="esgarothPackage"></select></label>
+              <a class="c-btn c-btn--sm" id="esgarothZip" download>Paket als ZIP</a>
+            </div>
+            <div class="c-table-wrap">
+              <table class="c-table--dense">
+                <caption class="muted" id="esgarothCount"></caption>
+                <thead><tr><th>Bauplan</th><th>Kanonenplatz</th><th>Anker X / Y / Z</th><th>Download</th></tr></thead>
+                <tbody id="esgarothFiles"></tbody>
+              </table>
+            </div>
           </div>
         </details>
       </div>
     </details>
 
-    <div class="toolbar">
-      <input class="search" id="search" type="search" placeholder="Bauplan suchen …" aria-label="Bauplan suchen">
-      <select id="filter" aria-label="Status filtern">
+    <div class="c-toolbar app-filter-bar">
+      <input class="c-input search" id="search" type="search" placeholder="Bauplan suchen …" aria-label="Bauplan suchen">
+      <select class="c-select" id="filter" aria-label="Status filtern">
         <option value="">Alle Status</option>
         <option value="conflict">Konflikt</option>
         <option value="warning">Geändert seit Planung</option>
         <option value="ok">Offen</option>
         <option value="built">Gebaut</option>
       </select>
-      <select id="stonePacket" class="hide" aria-label="Erebor-Paket filtern"><option value="">Alle Pakete</option></select>
-      <details class="menu toolbar-end" id="blueprintDownloads">
-        <summary>Downloads</summary>
-        <div class="menu-content">
+      <select class="c-select hide" id="stonePacket" aria-label="Erebor-Paket filtern"><option value="">Alle Pakete</option></select>
+      <span id="stoneBlueprintCount" class="c-mono muted hide"></span>
+      <details class="c-menu menu c-toolbar-end" id="blueprintDownloads">
+        <summary class="c-btn c-btn--sm">Downloads</summary>
+        <div class="c-menu-panel menu-content">
           <a href="/api/remaining.zip" download>Rest-Baupläne (.zip)</a>
           <a href="/api/blueprints.zip" download>Alle Baupläne (.zip)</a>
         </div>
       </details>
     </div>
-    <p id="stoneBlueprintCount" class="muted hide"></p>
-    <div class="table-wrap" role="region" aria-label="Baupläne" tabindex="0">
+
+    <div class="c-table-wrap" role="region" aria-label="Baupläne" tabindex="0">
       <table class="blueprint-table stack-table">
         <thead><tr><th>Bauplan</th><th>Status</th><th>Version</th><th>Fortschritt</th><th>Aktion</th></tr></thead>
         <tbody id="bpRows"></tbody>
       </table>
     </div>
-    <details id="overlapPanel">
+    <details id="overlapPanel" class="c-accordion" style="margin-top:14px">
       <summary id="overlapSummary">Überlappungen und Konflikte</summary>
-      <div id="overlaps" class="table-scroll muted"></div>
+      <div class="c-accordion-body"><div id="overlaps" class="table-scroll muted"></div></div>
     </details>
   </section>
 
   <section data-pane="coordinates" class="hide">
-    <div class="pane-bar">
-      <p class="intro">Bauplan-Anker in der Welt. Drehung 0°, keine Spiegelung.</p>
-      <button id="coordinateDownload">Liste herunterladen</button>
+    <div class="c-toolbar">
+      <input class="c-input search" id="coordinateSearch" type="search" placeholder="Bauplan suchen …" aria-label="Koordinaten suchen">
+      <span class="c-mono muted" id="coordinateCount"></span>
+      <button type="button" class="c-btn c-btn--sm c-toolbar-end" id="coordinateDownload">Liste herunterladen (.txt)</button>
     </div>
-    <div class="toolbar">
-      <input class="search" id="coordinateSearch" type="search" placeholder="Bauplan suchen …" aria-label="Koordinaten suchen">
-      <span class="muted" id="coordinateCount"></span>
-    </div>
-    <div class="table-wrap" role="region" aria-label="Einsetzkoordinaten" tabindex="0">
+    <div class="c-table-wrap" role="region" aria-label="Einsetzkoordinaten" tabindex="0">
       <table class="coordinate-table stack-table">
         <thead><tr><th>Bauplan</th><th>Version</th><th>Zielkoordinaten</th><th>Aktion</th></tr></thead>
         <tbody id="coordinateRows"></tbody>
       </table>
     </div>
-    <details>
+    <details class="c-accordion" style="margin-top:14px">
       <summary>Koordinaten im Spiel verwenden</summary>
-      <p>Trage X, Y und Z im Positionsmenü der Schematic ein. Y ist der unterste Bauplan-Anker, nicht deine Standhöhe. Die Kanone kann woanders stehen.</p>
-      <p class="muted">Hier stehen die aktuellen Versionen. Ältere zugewiesene Versionen haben unter „Stationstechnik“ ihre eigenen Koordinaten. Für eine neue Version auch eine neue Schematic im Spiel drucken.</p>
+      <div class="c-accordion-body">
+        <p>Trage X, Y und Z im Positionsmenü der Schematic ein. Y ist der unterste Bauplan-Anker, nicht deine Standhöhe. Die Kanone kann woanders stehen.</p>
+        <p class="c-footnote">Hier stehen die aktuellen Versionen. Ältere zugewiesene Versionen haben unter „Stationstechnik“ ihre eigenen Koordinaten. Für eine neue Version auch eine neue Schematic im Spiel drucken.</p>
+      </div>
     </details>
   </section>
 
   <section data-pane="snapshots" class="hide">
-    <div class="toolbar">
-      <select id="snapSource" aria-label="Weltquelle"></select>
-      <input id="snapLabel" aria-label="Bezeichnung der Weltaufnahme" placeholder="Bezeichnung (optional)">
-      <button class="primary" id="snapNow">Jetzt erfassen</button>
+    <div class="c-toolbar">
+      <select class="c-select" id="snapSource" aria-label="Weltquelle"></select>
+      <input class="c-input" id="snapLabel" aria-label="Bezeichnung der Weltaufnahme" placeholder="Bezeichnung (optional)">
+      <button type="button" class="c-btn c-btn--primary c-btn--sm" id="snapNow">Jetzt erfassen</button>
     </div>
-    <div class="table-wrap" role="region" aria-label="Weltaufnahmen" tabindex="0">
+    <div class="c-table-wrap" role="region" aria-label="Weltaufnahmen" tabindex="0">
       <table>
         <thead><tr><th>Aufnahme</th><th>Quelle</th><th>Erfasst</th><th>Welt gespeichert</th><th class="num">Flächen</th><th class="num">Block-Entities</th><th>Aktion</th></tr></thead>
         <tbody id="snapRows"></tbody>
       </table>
     </div>
-    <details>
+    <details class="c-accordion" style="margin-top:14px">
       <summary>Wie aktuell ist der Bestand?</summary>
-      <p>Die App liest alle paar Minuten die gespeicherten Region-Dateien der Welt. Eine neue Aufnahme entsteht nur, wenn sich der gespeicherte Stand geändert hat. Die Welt wird dabei nicht verändert.</p>
+      <div class="c-accordion-body">
+        <p>Die App überwacht die gespeicherten Region-Dateien der Welt und erstellt eine neue Aufnahme, sobald sich der gespeicherte Stand geändert hat. Die Welt wird dabei nicht verändert.</p>
+      </div>
     </details>
   </section>
 
   <section data-pane="cannons" class="hide">
     <div id="fleetEquipment"></div>
-    <p class="me-status-bar" id="meLine">ME-Bestand wird geladen …</p>
-    <details id="individualEquipment" class="form-section">
+    <p class="c-meta-strip me-status-bar" id="meLine">ME-Bestand wird geladen …</p>
+    <details id="individualEquipment" class="c-accordion form-section">
       <summary>Stationscomputer einzeln konfigurieren</summary>
-      <details id="ccSetup">
-        <summary>Kanone verbinden</summary>
-        <ol class="steps">
-          <li>Unter <a href="#agent">Agent-Zugang</a> einen Token mit Scope <b>Station (ME-Computer)</b> anlegen. Der darf nur lesen und Bestand/Status melden, keine Baupläne ändern.</li>
-          <li>Aufbau: <span class="mono">ME-Kabel → ME Bridge → Computer → Kiste → Schematicannon</span>. ME Bridge und Kiste hängen beide direkt am Computer oder beide am selben Wired-Modem-Netz. Eine einfache Kiste oder ein Fass nehmen, keine Doppelkiste. Die Kiste berührt die Kanone an einer beliebigen Seite, die Kanone zieht Blöcke und Schießpulver daraus. Die ME Bridge braucht einen ME-Kanal.</li>
-          <li>Am Computer eingeben: <div class="secret" id="ccInstall"></div> Token und Kanonen-Namen eintippen, fertig. Das Script startet bei jedem Neustart und aktualisiert sich selbst.</li>
-          <li>Die App sucht die Kanone automatisch beim Minecraft-Computer und seiner Versorgungskiste. Sobald sie eindeutig erkannt ist, genügt die Bauplan-Auswahl: Bei eingeschalteter Automatik setzt der Server den Rest-Plan mit Zielkoordinaten und Einstellungen ein, sobald die Kanone vollständig gestoppt ist. Falls die Suche nicht gelingt, zeigt die Karte den Grund und <b>Erneut suchen</b>. Eine manuelle Position ist unter „Verbindung und Diagnose“ als erweiterte Option verfügbar.</li>
-          <li>Die automatische Vorbereitung übernimmt auch die gespeicherten Einstellungen. Sobald der Bauplan eingesetzt und die Kanone live bestätigt ist, als Admin <b>Kanone starten</b> wählen. Eine pausierte Kanone lässt sich mit <b>Fortsetzen</b> weiterbauen. Stoppen und Zurücksetzen erfolgt im Spiel. Fehlt Material, wartet die Kanone bei ausgeschaltetem „Fehlende Materialien überspringen“ auf Nachschub.</li>
-        </ol>
-      </details>
-      <div id="cannonList"></div>
+      <div class="c-accordion-body c-stack">
+        <details id="ccSetup" class="c-accordion">
+          <summary>Kanone verbinden</summary>
+          <div class="c-accordion-body">
+            <ol class="steps">
+              <li>Unter <a href="#agent">Agent-Zugang</a> einen Token mit Scope <b>Station (ME-Computer)</b> anlegen. Der darf nur lesen und Bestand/Status melden, keine Baupläne ändern.</li>
+              <li>Aufbau: <span class="c-mono">ME-Kabel → ME Bridge → Computer → Kiste → Schematicannon</span>. ME Bridge und Kiste hängen beide direkt am Computer oder beide am selben Wired-Modem-Netz. Eine einfache Kiste oder ein Fass nehmen, keine Doppelkiste. Die Kiste berührt die Kanone an einer beliebigen Seite.</li>
+              <li>Am Computer eingeben: <div class="secret" id="ccInstall"></div> Token und Kanonen-Namen eintippen, fertig. Das Script startet bei jedem Neustart und aktualisiert sich selbst.</li>
+              <li>Die App sucht die Kanone automatisch beim Minecraft-Computer und seiner Versorgungskiste. Sobald sie eindeutig erkannt ist, genügt die Bauplan-Auswahl.</li>
+              <li>Sobald der Bauplan eingesetzt und die Kanone live bestätigt ist, als Admin <b>Kanone starten</b> wählen. Stoppen und Zurücksetzen erfolgt im Spiel.</li>
+            </ol>
+          </div>
+        </details>
+        <div id="cannonList"></div>
+      </div>
     </details>
-    <p class="footnote">Admins starten oder setzen Kanonen hier fort. Stoppen und Zurücksetzen erfolgt im Spiel. Der Baustand stammt aus dem zuletzt gespeicherten Weltstand.</p>
+    <p class="c-footnote">Admins starten oder setzen Kanonen hier fort. Stoppen und Zurücksetzen erfolgt im Spiel. Der Baustand stammt aus dem zuletzt gespeicherten Weltstand.</p>
   </section>
 
   <section data-pane="cannon-coordinates" class="hide">
@@ -240,32 +253,38 @@
   </section>
 
   <section data-pane="agent" class="hide">
-    <details class="form-section">
-      <summary>Token anlegen</summary>
-      <div class="form-row">
-        <label>Name<input id="tokName" placeholder="z. B. ME-Computer"></label>
-        <label>Zugriff<select id="tokScope"><option value="write">Lesen + Schreiben</option><option value="read">Nur lesen</option><option value="station">Station (ME-Computer)</option></select></label>
-        <button class="primary" id="tokCreate">Token erzeugen</button>
+    <div class="c-stack">
+      <details class="c-accordion form-section">
+        <summary>Token anlegen</summary>
+        <div class="c-accordion-body">
+          <div class="form-row">
+            <label class="c-field"><span class="c-field-label">Name</span><input class="c-input" id="tokName" placeholder="z. B. ME-Computer"></label>
+            <label class="c-field"><span class="c-field-label">Zugriff</span><select class="c-select" id="tokScope"><option value="write">Lesen + Schreiben</option><option value="read">Nur lesen</option><option value="station">Station (ME-Computer)</option></select></label>
+            <button type="button" class="c-btn c-btn--primary" id="tokCreate">Token erzeugen</button>
+          </div>
+          <div id="tokNew" class="hide" role="status"></div>
+        </div>
+      </details>
+      <div class="c-table-wrap" role="region" aria-label="API-Tokens" tabindex="0">
+        <table>
+          <thead><tr><th>Name</th><th>Zugriff</th><th>Präfix</th><th>Erstellt</th><th>Zuletzt benutzt</th><th>Aktion</th></tr></thead>
+          <tbody id="tokRows"></tbody>
+        </table>
       </div>
-      <div id="tokNew" class="hide" role="status"></div>
-    </details>
-    <div class="table-wrap" role="region" aria-label="API-Tokens" tabindex="0">
-      <table>
-        <thead><tr><th>Name</th><th>Zugriff</th><th>Präfix</th><th>Erstellt</th><th>Zuletzt benutzt</th><th>Aktion</th></tr></thead>
-        <tbody id="tokRows"></tbody>
-      </table>
+      <details class="c-accordion">
+        <summary>Anleitung für Agents</summary>
+        <div class="c-accordion-body">
+          <p class="muted">Tokens werden nur einmal angezeigt. „Station“ erlaubt Status- und Bestandsmeldungen, aber keine Änderungen an Bauplänen.</p>
+          <p><a href="/docs">API-Dokumentation</a> · <a href="/api/openapi.json">OpenAPI</a></p>
+          <pre id="agentSnippet"></pre>
+        </div>
+      </details>
     </div>
-    <details>
-      <summary>Anleitung für Agents</summary>
-      <p class="muted">Tokens werden nur einmal angezeigt. „Station“ erlaubt Status- und Bestandsmeldungen, aber keine Änderungen an Bauplänen. Accounts und Tokens verwaltest du hier im Browser.</p>
-      <p><a href="/docs">API-Dokumentation</a> · <a href="/api/openapi.json">OpenAPI</a></p>
-      <pre id="agentSnippet"></pre>
-    </details>
   </section>
 
   <section data-pane="activity" class="hide">
-    <div class="table-wrap" role="region" aria-label="Aktivität" tabindex="0">
-      <table>
+    <div class="c-table-wrap" role="region" aria-label="Aktivität" tabindex="0">
+      <table class="c-table--dense">
         <thead><tr><th>Zeit</th><th>Wer</th><th>Über</th><th>Aktion</th><th>Ziel</th><th>Details</th></tr></thead>
         <tbody id="actRows"></tbody>
       </table>
@@ -273,54 +292,60 @@
   </section>
 
   <section data-pane="admin" class="hide">
-    <details class="form-section">
-      <summary>Campus importieren</summary>
-      <p class="muted">Jonnys Export (z. B. <span class="mono">ATM10-Campus-zum-Teilen.html</span>). Geänderte Baupläne werden neue Versionen, der 3D-Viewer wird aktualisiert. Baupläne, die seit dem letzten Import hier in der App geändert wurden, werden nicht überschrieben und als Konflikt gemeldet.</p>
-      <div class="row">
-        <input aria-label="Campus-HTML" type="file" id="impFile" accept=".html,text/html">
-        <label class="row"><input type="checkbox" id="impForce"> trotzdem überschreiben</label>
-        <select id="impBase" aria-label="Planungsstand"></select>
-        <button class="primary" id="impGo">Importieren</button>
-      </div>
-      <pre id="impOut" class="hide"></pre>
-    </details>
-    <section class="content-section">
-      <h2>Einladungen</h2>
-      <details class="form-section">
-        <summary>Einladung erstellen</summary>
-        <div class="row">
-          <input aria-label="Für wen ist die Einladung?" id="invNote" placeholder="Für wen? (z. B. Jonny)">
-          <select aria-label="Rolle" id="invRole"><option value="member">Mitglied</option><option value="admin">Admin</option></select>
-          <select aria-label="Gültigkeit" id="invDays"><option value="7">7 Tage gültig</option><option value="30">30 Tage</option><option value="1">1 Tag</option></select>
-          <button class="primary" id="invCreate">Einladung erzeugen</button>
+    <div class="c-stack c-stack--lg">
+      <details class="c-accordion form-section">
+        <summary>Campus importieren</summary>
+        <div class="c-accordion-body c-stack c-stack--sm">
+          <p class="muted">Jonnys Export (z. B. <span class="c-mono">ATM10-Campus-zum-Teilen.html</span>). Geänderte Baupläne werden neue Versionen, der 3D-Viewer wird aktualisiert.</p>
+          <div class="c-row">
+            <input aria-label="Campus-HTML" type="file" id="impFile" accept=".html,text/html">
+            <label class="c-check"><input type="checkbox" id="impForce"> trotzdem überschreiben</label>
+            <select class="c-select" id="impBase" aria-label="Planungsstand"></select>
+            <button type="button" class="c-btn c-btn--primary c-btn--sm" id="impGo">Importieren</button>
+          </div>
+          <pre id="impOut" class="hide"></pre>
         </div>
-        <div id="invNew" class="hide" role="status"></div>
       </details>
-      <div class="table-wrap" role="region" aria-label="Einladungen" tabindex="0">
-        <table>
-          <thead><tr><th>Für</th><th>Rolle</th><th>Erstellt</th><th>Gültig bis</th><th>Benutzt von</th><th></th></tr></thead>
-          <tbody id="invRows"></tbody>
-        </table>
-      </div>
-    </section>
-    <section class="content-section">
-      <h2>Accounts</h2>
-      <div class="table-wrap" role="region" aria-label="Accounts" tabindex="0">
-        <table>
-          <thead><tr><th>Name</th><th>Rolle</th><th>Seit</th><th>Status</th><th></th></tr></thead>
-          <tbody id="userRows"></tbody>
-        </table>
-      </div>
-    </section>
+      <section class="content-section c-stack">
+        <h2>Einladungen</h2>
+        <details class="c-accordion form-section">
+          <summary>Einladung erstellen</summary>
+          <div class="c-accordion-body">
+            <div class="c-row">
+              <input class="c-input" aria-label="Für wen ist die Einladung?" id="invNote" placeholder="Für wen? (z. B. Jonny)">
+              <select class="c-select" aria-label="Rolle" id="invRole"><option value="member">Mitglied</option><option value="admin">Admin</option></select>
+              <select class="c-select" aria-label="Gültigkeit" id="invDays"><option value="7">7 Tage gültig</option><option value="30">30 Tage</option><option value="1">1 Tag</option></select>
+              <button type="button" class="c-btn c-btn--primary c-btn--sm" id="invCreate">Einladung erzeugen</button>
+            </div>
+            <div id="invNew" class="hide" role="status"></div>
+          </div>
+        </details>
+        <div class="c-table-wrap" role="region" aria-label="Einladungen" tabindex="0">
+          <table>
+            <thead><tr><th>Für</th><th>Rolle</th><th>Erstellt</th><th>Gültig bis</th><th>Benutzt von</th><th></th></tr></thead>
+            <tbody id="invRows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="content-section c-stack">
+        <h2>Accounts</h2>
+        <div class="c-table-wrap" role="region" aria-label="Accounts" tabindex="0">
+          <table>
+            <thead><tr><th>Name</th><th>Rolle</th><th>Seit</th><th>Status</th><th></th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </section>
 
-  <footer class="app-footer"><span id="liveLine">Live-Bestand wird geladen …</span></footer>
+  <footer class="app-footer"><span id="liveLine" class="c-mono">Live-Bestand wird geladen …</span></footer>
 </main>
 
-<dialog class="drawer" id="drawer" aria-labelledby="blueprintTitle"></dialog>
-<dialog class="form-dialog" id="editDialog" aria-labelledby="editTitle"></dialog>
-<dialog class="picker-dialog" id="cannonPickerDialog" aria-labelledby="pickerTitle"></dialog>
+<dialog class="c-drawer drawer" id="drawer" aria-labelledby="blueprintTitle"></dialog>
+<dialog class="c-modal form-dialog" id="editDialog" aria-labelledby="editTitle"></dialog>
+<dialog class="c-modal picker-dialog" id="cannonPickerDialog" aria-labelledby="pickerTitle"></dialog>
 <input type="file" id="hiddenFile" accept=".nbt" class="hide">
-<script type="module" src="/assets/app.js?v=20261125-overhaul-1&revision=20261126-area-1"></script>
+<script type="module" src="/assets/app.js?v=20261207-atm10-v1"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-import { esc, fmt } from './format.js?v=20261125-overhaul-1';
-import { STONE_BATCH_SIZE } from './stone-placement.js?v=20261125-overhaul-1';
-import { showPreparedStone } from './prepared-stone-ui.js?v=20261125-overhaul-1';
+import { esc, fmt } from './format.js?v=20261207-atm10-v1';
+import { STONE_BATCH_SIZE } from './stone-placement.js?v=20261207-atm10-v1';
+import { showPreparedStone } from './prepared-stone-ui.js?v=20261207-atm10-v1';
 
 const $ = (s) => document.querySelector(s);
 

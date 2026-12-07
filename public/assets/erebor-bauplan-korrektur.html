@@ -1,13 +1,81 @@
 <!doctype html>
-<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Erebor · Baupläne korrigieren</title><link rel="stylesheet" href="/assets/app.css">
-<main><h1>Erebor · Baupläne korrigieren</h1>
-<p>Die Korrektur spart am K10-Aushub 18 Ziele neben zwei Aura Blooms aus und teilt sechs Bauabschnitte von K15 dem erreichbaren Standort K22 zu. Der Campus prüft vor jeder Veröffentlichung, ob die Originale noch offen und unvergeben sind.</p>
-<button type="button" id="publish">Ersatzpläne prüfen und veröffentlichen</button>
-<p id="result" role="status"></p>
-<h2>Offene Bergpläne an Nachbarstationen vergeben</h2>
-<p>Der Campus prüft Reichweite, Baufolge und gespeichertes Gelände. Freigegebene Bergspalten wechseln mit ihren zugehörigen Folgeplänen die Station.</p>
-<button type="button" id="neighbors">Bergpläne prüfen und zuteilen</button>
-<p id="neighbors-result" role="status"></p>
-<a href="/app?project=erebor#overview">Zum Erebor-Dashboard</a></main>
-<script type="module" src="/assets/erebor-bauplan-korrektur.js"></script></html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090b0f">
+  <title>Erebor · Baupläne korrigieren · ATM10 Campus</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='3' fill='%23090b0f'/><polygon points='12,2.5 20.5,7.4 12,12.3 3.5,7.4' fill='%23ffd166'/><polygon points='3.5,7.4 12,12.3 12,21.5 3.5,16.6' fill='%23c98a1e'/><polygon points='20.5,7.4 12,12.3 12,21.5 20.5,16.6' fill='%238f5d0f'/><polygon points='12,7.3 15.2,9.2 12,11.1 8.8,9.2' fill='%2338d9f5'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/assets/campus-tokens.css?v=20261207-atm10-v1">
+  <link rel="stylesheet" href="/assets/campus-ui.css?v=20261207-atm10-v1">
+  <style>
+    .static-bar{position:sticky;top:0;z-index:30;background:var(--bg-header);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--border-default)}
+    .static-bar-inner{width:min(var(--shell-max),calc(100% - var(--gutter)*2));margin:0 auto;min-height:var(--header-h);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0}
+    .static-brand{display:inline-flex;align-items:center;gap:10px;color:var(--text-primary);font:700 0.95rem/1 var(--font-display);letter-spacing:0.04em;text-transform:uppercase;text-decoration:none}
+    .static-brand:hover{color:var(--gold-bright);text-decoration:none}
+    .static-links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .status-out{margin:14px 0 0}
+    .status-out:empty{display:none}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">Zum Inhalt</a>
+<header class="static-bar">
+  <div class="static-bar-inner">
+    <a class="static-brand" href="/erebor/dashboard">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="12,1.5 21.5,7 12,12.5 2.5,7" fill="#ffd166"/>
+        <polygon points="2.5,7 12,12.5 12,22.5 2.5,17" fill="#c98a1e"/>
+        <polygon points="21.5,7 12,12.5 12,22.5 21.5,17" fill="#8f5d0f"/>
+        <polygon points="12,7 15.5,9 12,11 8.5,9" fill="#38d9f5"/>
+        <path d="M12 1.5L21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="#ffe49e" stroke-opacity=".45" stroke-width="1"/>
+      </svg>
+      <span>ATM10 Campus</span>
+    </a>
+    <nav class="static-links" aria-label="Zurück zum Campus">
+      <a class="c-btn c-btn--sm c-btn--ghost" href="/erebor/dashboard">Dashboard</a>
+      <a class="c-btn c-btn--sm" href="/app?project=erebor#overview">← Bauaufträge</a>
+      <a class="c-btn c-btn--sm c-btn--ghost" href="/app#cannons">Stationstechnik</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="c-shell c-shell--narrow">
+  <header class="c-page-head">
+    <div class="c-page-head-main">
+      <p class="c-eyebrow">Bauprojekt Erebor · Bauplan-Korrektur</p>
+      <h1>Erebor · Baupläne korrigieren</h1>
+      <p class="c-page-sub">Geprüfte Ersatzpläne und Nachbar-Zuteilungen mit Vorab-Dry-Run veröffentlichen.</p>
+    </div>
+    <div class="c-page-actions">
+      <a class="c-btn c-btn--sm" href="/app?project=erebor#overview">Zum Erebor-Dashboard</a>
+    </div>
+  </header>
+
+  <div class="c-stack">
+    <section class="c-panel c-panel--gold">
+      <div class="c-panel-head">
+        <h2>Ersatzpläne K10 &amp; K15 → K22</h2>
+        <span class="c-badge c-badge--gold">Version 12</span>
+      </div>
+      <p>Die Korrektur spart am K10-Aushub 18 Ziele neben zwei Aura Blooms aus und teilt sechs Bauabschnitte von K15 dem erreichbaren Standort K22 zu. Der Campus prüft vor jeder Veröffentlichung, ob die Originale noch offen und unvergeben sind.</p>
+      <button type="button" id="publish" class="c-btn c-btn--primary c-btn--chamfer">Ersatzpläne prüfen und veröffentlichen</button>
+      <p id="result" class="c-notice status-out" role="status"></p>
+    </section>
+
+    <section class="c-panel c-panel--fluix">
+      <div class="c-panel-head">
+        <h2>Offene Bergpläne an Nachbarstationen vergeben</h2>
+        <span class="c-badge c-badge--fluix">6 Umverteilungen</span>
+      </div>
+      <p>Der Campus prüft Reichweite, Baufolge und gespeichertes Gelände. Freigegebene Bergspalten wechseln mit ihren zugehörigen Folgeplänen die Station.</p>
+      <button type="button" id="neighbors" class="c-btn c-btn--tech">Bergpläne prüfen und zuteilen</button>
+      <p id="neighbors-result" class="c-notice status-out" role="status"></p>
+    </section>
+  </div>
+</main>
+<script type="module" src="/assets/erebor-bauplan-korrektur.js?v=20261207-atm10-v1"></script>
+</body>
+</html>

@@ -30,8 +30,16 @@ export function installViewerControls({view,nav,home,saveHash,syncNavButtons,onE
     });
   };
   $('#panel-toggle').onclick = () => { const open = $('#panel').classList.toggle('open'); $('#panel-toggle').setAttribute('aria-expanded', String(open)); };
+  const moreMenu = $('.viewer-more');
+  if (moreMenu) {
+    document.addEventListener('click', e => { if (moreMenu.open && !moreMenu.contains(e.target)) moreMenu.open = false; });
+  }
   addEventListener('keydown', e => {
-    if (e.key === 'Escape') { onEscape(); return; }
+    if (e.key === 'Escape') {
+      if (moreMenu?.open) moreMenu.open = false;
+      onEscape();
+      return;
+    }
     if (e.target.closest?.('input, select, textarea, button')) return;
     const mode = {'1':'orbit','2':'fly','3':'walk'}[e.key];
     if (mode && (mode !== 'walk' || canWalk)) setMode(mode);

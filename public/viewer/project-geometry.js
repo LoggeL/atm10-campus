@@ -75,13 +75,13 @@ export class ProjectGeometry {
   }
   makeCannon(item) {
     const group = new THREE.Group();
-    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(8),this.material('#7ee0a8'));
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(8),this.material('#f5b841'));
     marker.position.set(...item.position); marker.position.y += 8;
     marker.userData.item = item; this.pickables.push(marker); group.add(marker);
     const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 64;
-    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#131d19'; ctx.fillRect(0,0,128,64);
-    ctx.strokeStyle = '#7ee0a8'; ctx.lineWidth = 4; ctx.strokeRect(2,2,124,60);
-    ctx.fillStyle = '#edf3ee'; ctx.font = 'bold 36px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(item.id,64,32);
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#10141c'; ctx.fillRect(0,0,128,64);
+    ctx.strokeStyle = '#f5b841'; ctx.lineWidth = 4; ctx.strokeRect(2,2,124,60);
+    ctx.fillStyle = '#eef2f8'; ctx.font = 'bold 34px "Chakra Petch", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(item.id,64,33);
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
     const label = new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthTest:false,clippingPlanes:[this.clip]}));
     label.position.set(...item.position); label.position.y += 36; label.scale.set(44,22,1); label.renderOrder=10;
@@ -124,14 +124,14 @@ export class ProjectGeometry {
     if (this.selection) { this.view.scene.remove(this.selection); this.selection.geometry.dispose(); this.selection.material.dispose(); this.selection=null; }
     if (!item) return;
     const [lo,hi]=item.bounds, box=new THREE.Box3(new THREE.Vector3(...lo),new THREE.Vector3(...hi));
-    this.selection=new THREE.Box3Helper(box,0xffdf8c); this.selection.material.clippingPlanes=[this.clip]; this.view.scene.add(this.selection);
+    this.selection=new THREE.Box3Helper(box,0xf5b841); this.selection.material.clippingPlanes=[this.clip]; this.view.scene.add(this.selection);
   }
   pick(ray) {
     const visible = o => { for (let p=o;p;p=p.parent) if(!p.visible)return false; return true; };
     return ray.intersectObjects(this.pickables.filter(visible),false).find(h=>h.point.y<=this.clip.constant)?.object.userData.item || null;
   }
   async loadPreview(preview) {
-    const { loadBlockPreview } = await import('./block-preview.js?v=20261125-overhaul-1');
+    const { loadBlockPreview } = await import('./block-preview.js?v=20261207-atm10-v1');
     const { mesh, bounds, blockCount } = await loadBlockPreview(preview);
     mesh.rotation.y = this.data.rotationDegrees * Math.PI/180;
     mesh.position.set(...this.data.origin); mesh.updateMatrixWorld(true);

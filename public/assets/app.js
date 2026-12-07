@@ -1,52 +1,93 @@
-import {setupAccountTools} from './campus-account.js?v=20261125-overhaul-1';
-import {fleetEquipment} from './fleet-equipment.js?v=20261125-overhaul-1';
-import {api} from './campus-client.js?v=20261125-overhaul-1';
-import {setupEreborQueue} from './erebor-queue.js?v=20261125-overhaul-1';
-import { createProjectBlueprints } from './project-blueprints.js?v=20261125-overhaul-1&revision=20261126-area-1';
-import { createCannonSites } from './cannon-sites.js?v=20261125-overhaul-1';
-import { esc, fmt } from './format.js?v=20261125-overhaul-1';
-import { updateCannonPicker } from './cannon-picker.js?v=20261125-overhaul-1';
-import { createCannonPickerDialog } from './cannon-picker-dialog.js?v=20261125-overhaul-1';
-import { renderCannon, cannonSettingsPayload, cannonStartState, updateCannonLive } from './cannon-ui.js?v=20261125-overhaul-1';
-import {renderFleetIssues} from './connection-status.js?v=20261125-overhaul-1';
-import { coordinateFields, placementCard, placementValues, coordinateListText } from './placement.js?v=20261125-overhaul-1';
-import { blueprintPreview, installPreviewFallbacks } from './blueprint-preview.js?v=20261125-overhaul-1';
-import { connectPolling, createRefreshQueue } from './live-updates.js?v=20261125-overhaul-1';
+import { setupAccountTools } from './campus-account.js?v=20261207-atm10-v1';
+import { fleetEquipment } from './fleet-equipment.js?v=20261207-atm10-v1';
+import { api, createEtagFetcher } from './campus-client.js?v=20261207-atm10-v1';
+import { setupEreborQueue } from './erebor-queue.js?v=20261207-atm10-v1';
+import { createProjectBlueprints } from './project-blueprints.js?v=20261207-atm10-v1';
+import { createCannonSites } from './cannon-sites.js?v=20261207-atm10-v1';
+import { esc, fmt, when, ago } from './format.js?v=20261207-atm10-v1';
+import { toast as showToast, copyText, updateSyncPill } from './ui.js?v=20261207-atm10-v1';
+import { updateCannonPicker } from './cannon-picker.js?v=20261207-atm10-v1';
+import { createCannonPickerDialog } from './cannon-picker-dialog.js?v=20261207-atm10-v1';
+import { renderCannon, cannonSettingsPayload, cannonStartState, updateCannonLive } from './cannon-ui.js?v=20261207-atm10-v1';
+import { renderFleetIssues } from './connection-status.js?v=20261207-atm10-v1';
+import { coordinateFields, placementCard, placementValues, coordinateListText } from './placement.js?v=20261207-atm10-v1';
+import { blueprintPreview, installPreviewFallbacks } from './blueprint-preview.js?v=20261207-atm10-v1';
+import { connectLiveSync, createRefreshQueue } from './live-updates.js?v=20261207-atm10-v1';
+import { alignmentCard, createCannonController } from './app-cannons.js?v=20261207-atm10-v1';
+import { topicsForWorkspace, canRefreshWorkspace } from './app-sync.js?v=20261207-atm10-v1';
+
 installPreviewFallbacks();
 const $ = id => document.getElementById(id);
-const when = t => t ? new Date(t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–';
-const ago = t => {
-  if (!t) return '–';
-  const s = (Date.now() - new Date(t)) / 1000;
-  if (s < 90) return 'gerade eben';
-  if (s < 3600) return `vor ${Math.round(s / 60)} min`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
-  return when(t);
-};
-const STATUS = { conflict: 'Konflikt', warning: 'Geändert seit Planung', ok: 'Offen', built: 'Gebaut', unknown: 'Kein Bestand' };
-const badge = s => `<span class="badge ${s}">${STATUS[s] || s}</span>`;
-
-function toast(msg, err) {
-  const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
-  t.setAttribute('role', err ? 'alert' : 'status'); (document.querySelector('dialog[open]') || document.body).append(t); setTimeout(() => t.remove(), err ? 7000 : 3500);
-}
+const toast = (msg, err = false) => showToast(msg, { err: Boolean(err) });
 const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
 
-let me = null, status = null, activeTab = 'overview', polling = null;
+const etagFetcher = createEtagFetcher(api);
+const cachedApi = (path, opts) => {
+  if (!opts || !opts.method || opts.method === 'GET') {
+    return etagFetcher.get(path, opts).then(r => r.data);
+  }
+  return api(path, opts);
+};
 
-let campusArchived=false;
-let blueprintProject=new URL(location.href).searchParams.get('project')==='campus'?'campus':'erebor';
-const ereborQueue=setupEreborQueue({api,admin:()=>me?.user?.role==='admin',active:()=>blueprintProject==='erebor'&&['overview','coordinates'].includes(activeTab),notify:toast,onStatus:()=>ereborBlueprints.refreshQueue(),onSite:()=>ereborBlueprints.changeSite()});
-const ereborBlueprints=createProjectBlueprints({api,isSelected:()=>blueprintProject==='erebor',closeDrawer,getSite:()=>ereborQueue.site(),getQueue:ereborQueue.queue,getView:ereborQueue.view,getStation:ereborQueue.station,promote:ereborQueue.promote,admin:()=>me?.user?.role==='admin',loadPlan:(b,v)=>ereborQueue.loadPlan(b,v),notify:toast,loadedStatus:(f,h)=>ereborQueue.loadedStatus(f,h)});
-const cannonSites=createCannonSites({api,element:$('cannonSites'),getProject:()=>blueprintProject,isActive:()=>activeTab==='cannon-coordinates',notify:toast});
+const STATUS = { conflict: 'Konflikt', warning: 'Geändert seit Planung', ok: 'Offen', built: 'Gebaut', unknown: 'Kein Bestand' };
+const STATUS_TONE = { conflict: 'c-badge--danger', warning: 'c-badge--warn', ok: 'c-badge--fluix', built: 'c-badge--ok', unknown: 'c-badge--neutral' };
+const badge = s => `<span class="c-badge ${STATUS_TONE[s] || 'c-badge--neutral'}">${STATUS[s] || s}</span>`;
+
+let me = null;
+let status = null;
+let activeTab = 'overview';
+let liveSync = null;
+let campusArchived = false;
+let lastMeText = 'ME-Bestand wird geladen …';
+let blueprintProject = new URL(location.href).searchParams.get('project') === 'campus' ? 'campus' : 'erebor';
+
+const isAdmin = () => me?.user?.role === 'admin';
+const currentTopics = () => topicsForWorkspace({ tab: activeTab, project: blueprintProject, site: ereborQueue.site() });
+
+const ereborQueue = setupEreborQueue({
+  api: cachedApi,
+  admin: isAdmin,
+  active: () => blueprintProject === 'erebor' && ['overview', 'coordinates'].includes(activeTab),
+  notify: toast,
+  onStatus: () => ereborBlueprints.refreshQueue(),
+  onSite: () => {
+    ereborBlueprints.changeSite();
+    void liveSync?.setTopics(currentTopics());
+  },
+});
+
+const ereborBlueprints = createProjectBlueprints({
+  api: cachedApi,
+  isSelected: () => blueprintProject === 'erebor',
+  closeDrawer,
+  getSite: () => ereborQueue.site(),
+  getQueue: ereborQueue.queue,
+  getView: ereborQueue.view,
+  getStation: ereborQueue.station,
+  promote: ereborQueue.promote,
+  admin: isAdmin,
+  loadPlan: (b, v) => ereborQueue.loadPlan(b, v),
+  notify: toast,
+  loadedStatus: (f, h) => ereborQueue.loadedStatus(f, h),
+});
+
+const cannonSites = createCannonSites({
+  api: cachedApi,
+  element: $('cannonSites'),
+  getProject: () => blueprintProject,
+  isActive: () => activeTab === 'cannon-coordinates',
+  notify: toast,
+});
+
 const WORKSPACE_META = {
   overview: {
     group: 'orders',
     title: 'Bauaufträge',
     docTitle: 'Bauaufträge',
-    sub: project => project === 'erebor'
-      ? 'Baufolge, Schematics und Sonderpakete der Erebor-Stationen.'
-      : 'Baupläne, Fortschritt und Konfliktprüfung gegen den Live-Bestand.',
+    sub: project =>
+      project === 'erebor'
+        ? 'Baufolge, Schematics und Sonderpakete der Erebor-Stationen.'
+        : 'Baupläne, Fortschritt und Konfliktprüfung gegen den Live-Bestand.',
   },
   coordinates: {
     group: 'orders',
@@ -58,9 +99,10 @@ const WORKSPACE_META = {
     group: 'tech',
     title: 'Stationstechnik',
     docTitle: 'Stationstechnik',
-    sub: project => project === 'erebor'
-      ? 'Flottenbetrieb, Materialversorgung und einzelne Stationscomputer.'
-      : 'Verbundene Schematicannons, Materialversorgung und Live-Diagnose.',
+    sub: project =>
+      project === 'erebor'
+        ? 'Flottenbetrieb, Materialversorgung und einzelne Stationscomputer.'
+        : 'Verbundene Schematicannons, Materialversorgung und Live-Diagnose.',
   },
   'cannon-coordinates': {
     group: 'tech',
@@ -98,7 +140,11 @@ function updateWorkspaceChrome(tab) {
   const meta = WORKSPACE_META[tab] || WORKSPACE_META.overview;
   const projectGroup = meta.group === 'orders' || meta.group === 'tech';
   const eyebrow = projectGroup
-    ? (blueprintProject === 'erebor' ? 'Bauprojekt Erebor' : campusArchived ? 'Campus (Archiv)' : 'Bauprojekt Campus')
+    ? blueprintProject === 'erebor'
+      ? 'Bauprojekt Erebor'
+      : campusArchived
+        ? 'Campus (Archiv)'
+        : 'Bauprojekt Campus'
     : meta.group === 'data'
       ? 'Campus-Betrieb'
       : 'Zugang & Administration';
@@ -107,7 +153,8 @@ function updateWorkspaceChrome(tab) {
   if ($('workspaceSub')) $('workspaceSub').textContent = meta.sub(blueprintProject);
   document.title = `${meta.docTitle} · ATM10 Campus`;
   $('blueprintProjectBar').classList.toggle('hide', !projectGroup);
-  const admin = me?.user?.role === 'admin';
+  if ($('newBp')) $('newBp').classList.toggle('hide', tab !== 'overview' || blueprintProject === 'erebor');
+  const admin = isAdmin();
   document.querySelectorAll('#workspaceSubnav a[data-subtab]').forEach(link => {
     const visible = link.dataset.group === meta.group && (!link.hasAttribute('data-admin-only') || admin);
     link.hidden = !visible;
@@ -118,531 +165,429 @@ function updateWorkspaceChrome(tab) {
   });
 }
 
-function configureBlueprintProject(){document.getElementById('ereborMode')?.classList.toggle('hide',blueprintProject!=='erebor');
-  const erebor=blueprintProject==='erebor';
-  $('blueprintProject').value=blueprintProject;
-  $('blueprintProjectLink').href='/projects?id='+blueprintProject;
-  if($('viewerLink'))$('viewerLink').href=erebor?'/viewer?project=erebor':'/viewer';
-  for(const id of ['filter','blueprintDownloads','overlapPanel','newBp'])$(id).classList.toggle('hide',erebor);
-  for(const id of ['stoneBlueprintCount','ereborQueue','esgarothCatalog'])$(id).classList.toggle('hide',!erebor);
+function configureBlueprintProject() {
+  const erebor = blueprintProject === 'erebor';
+  $('blueprintProject').value = blueprintProject;
+  $('blueprintProjectLink').href = '/projects?id=' + blueprintProject;
+  if ($('viewerLink')) $('viewerLink').href = erebor ? '/viewer?project=erebor' : '/viewer';
+  for (const id of ['filter', 'blueprintDownloads', 'overlapPanel']) $(id).classList.toggle('hide', erebor);
+  for (const id of ['stoneBlueprintCount', 'ereborQueue', 'esgarothCatalog']) $(id).classList.toggle('hide', !erebor);
   updateWorkspaceChrome(activeTab);
 }
-$('blueprintProject').addEventListener('change',guard(async()=>{
-  if($('blueprintProject').value==='wasserstadt'){location.assign('/projects?id=erebor&area=wasserstadt');return;}
-  if($('blueprintProject').value==='campus'&&campusArchived){location.assign('/projects?id=campus');return;}
-  blueprintProject=$('blueprintProject').value==='campus'?'campus':'erebor';
-  const url=new URL(location.href);url.searchParams.set('project',blueprintProject);history.replaceState(null,'',url);
-  closeDrawer();configureBlueprintProject();$('bpRows').innerHTML='<tr><td colspan="5">Baupläne werden geladen …</td></tr>';
-  if(activeTab==='cannon-coordinates')await cannonSites.load();
-  else if(activeTab==='cannons')await loadCannons();
-  else await loadStatus();
-}));
-$('stonePacket').addEventListener('change',()=>ereborBlueprints.rows());
-configureBlueprintProject();
 
+$('blueprintProject').addEventListener(
+  'change',
+  guard(async () => {
+    if ($('blueprintProject').value === 'wasserstadt') {
+      location.assign('/projects?id=erebor&area=wasserstadt');
+      return;
+    }
+    if ($('blueprintProject').value === 'campus' && campusArchived) {
+      location.assign('/projects?id=campus');
+      return;
+    }
+    blueprintProject = $('blueprintProject').value === 'campus' ? 'campus' : 'erebor';
+    const url = new URL(location.href);
+    url.searchParams.set('project', blueprintProject);
+    history.replaceState(null, '', url);
+    closeDrawer();
+    configureBlueprintProject();
+    $('bpRows').innerHTML = '<tr><td colspan="5" class="muted">Baupläne werden geladen …</td></tr>';
+    if (liveSync) {
+      void liveSync.setTopics(currentTopics());
+      await liveSync.refreshNow('navigation', currentTopics());
+    } else if (activeTab === 'cannon-coordinates') {
+      await cannonSites.load();
+    } else if (activeTab === 'cannons') {
+      await loadCannons(true);
+    } else {
+      await loadStatus();
+    }
+  }),
+);
+$('stonePacket').addEventListener('change', () => ereborBlueprints.rows());
+configureBlueprintProject();
 
 // ---------- tabs ----------
 function showTab(tab) {
-  if (tab === 'admin' && me?.user?.role !== 'admin') tab = 'overview';
+  if (tab === 'admin' && !isAdmin()) tab = 'overview';
   activeTab = tab;
   updateWorkspaceChrome(tab);
-  document.querySelectorAll('.campus-nav a').forEach(link=>{
-    const parent={coordinates:'overview','cannon-coordinates':'cannons'};
-    if(link.dataset.tab===(parent[tab]||tab))link.setAttribute('aria-current','page');
+  document.querySelectorAll('.campus-nav a').forEach(link => {
+    const parent = { coordinates: 'overview', 'cannon-coordinates': 'cannons' };
+    if (link.dataset.tab === (parent[tab] || tab)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   const more = document.querySelector('.campus-more');
   if (more && !document.querySelector('.campus-head.is-open')) more.open = false;
   document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hide', p.dataset.pane !== tab));
-  document.querySelectorAll('.menu[open]').forEach(d => d.open = false);
-  polling?.refreshNow('navigation');
-
+  document.querySelectorAll('.menu[open], .c-menu[open]').forEach(d => (d.open = false));
+  void liveSync?.setTopics(currentTopics());
+  void liveSync?.refreshNow('navigation', currentTopics());
   refreshQueue.resume();
 }
-document.addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.menu[open]').forEach(d => { d.open = false; d.querySelector('summary').focus(); }); });
+
+document.addEventListener('click', e =>
+  document.querySelectorAll('.menu[open], .c-menu[open]').forEach(d => {
+    if (!d.contains(e.target)) d.open = false;
+  }),
+);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.menu[open], .c-menu[open]').forEach(d => {
+      d.open = false;
+      d.querySelector('summary')?.focus();
+    });
+  }
+});
 
 // ---------- overview ----------
-async function loadStatus() {
-  if(blueprintProject==='erebor'){void ereborQueue.refresh();return ereborBlueprints.load();}
-  const next=await api('/api/status');if(blueprintProject!=='campus')return;status=next;
-  const live = status.live, t = status.edition.totals;
+async function loadStatus({ forceCatalog = false } = {}) {
+  if (blueprintProject === 'erebor') {
+    void ereborQueue.refresh();
+    return ereborBlueprints.load({ force: forceCatalog });
+  }
+  const next = await cachedApi('/api/status');
+  if (blueprintProject !== 'campus') return;
+  status = next;
+  const live = status.live;
+  const t = status.edition.totals;
   $('liveLine').innerHTML = live
     ? `Live-Bestand #${live.id}: Welt gespeichert ${esc(ago(live.worldTime))}, erfasst ${esc(ago(live.capturedAt))}`
     : '<span class="err">Noch kein Live-Snapshot vorhanden.</span>';
   const placed = status.blueprints.reduce((a, b) => a + (b.counts ? b.counts.placed + b.counts.clear - b.counts.outsideSnapshot : 0), 0);
   const done = status.blueprints.reduce((a, b) => a + (b.counts ? b.counts.built + b.counts.cleared : 0), 0);
   $('cards').innerHTML = [
-    [fmt(t.blueprints), 'Baupläne'], [fmt(t.built), 'gebaut'],
-    [fmt(t.conflict), 'Konflikte', t.conflict ? 'warn' : ''],
-    [fmt(t.warning), 'seit Planung geändert', t.warning ? 'warn' : ''],
-    [placed ? (Math.round(done / placed * 1000) / 10).toLocaleString('de-DE') + ' %' : '–', 'gesamt gebaut'],
-  ].map(([value, label, cls]) => `<span class="${cls || ''}"><b>${value}</b> ${label}</span>`).join('');
-  $('overlapSummary').textContent = status.overlaps.length ? `Überlappungen und Konflikte (${status.overlaps.length} Überlappungen)` : 'Überlappungen und Konflikte';
+    [fmt(t.blueprints), 'Baupläne', ''],
+    [fmt(t.built), 'Gebaut', 'c-kpi--ok'],
+    [fmt(t.conflict), 'Konflikte', t.conflict ? 'c-kpi--danger' : ''],
+    [fmt(t.warning), 'Seit Planung geändert', t.warning ? 'c-kpi--warn' : ''],
+    [placed ? (Math.round((done / placed) * 1000) / 10).toLocaleString('de-DE') + ' %' : '–', 'Gesamt gebaut', 'c-kpi--gold'],
+  ]
+    .map(([value, label, cls]) => `<div class="c-kpi ${cls}"><span class="c-kpi-label">${label}</span><b class="c-kpi-value">${value}</b></div>`)
+    .join('');
+  $('overlapSummary').textContent = status.overlaps.length
+    ? `Überlappungen und Konflikte (${status.overlaps.length} Überlappungen)`
+    : 'Überlappungen und Konflikte';
   $('overlapSummary').classList.toggle('warn', !!status.overlaps.length);
   renderRows();
   renderCoordinates();
   $('overlaps').innerHTML = status.overlaps.length
-    ? '<table><thead><tr><th>Baupläne</th><th class="num">Zellen</th><th>Beispiel</th></tr></thead><tbody>' + status.overlaps.map(o =>
-      `<tr><td>${o.blueprints.map(esc).join(' ↔ ')}</td><td class="num">${fmt(o.cells)}</td><td class="mono">${esc(o.samples[0]?.pos.join(' '))}</td></tr>`).join('') + '</tbody></table>'
+    ? '<table class="c-table--dense"><thead><tr><th>Baupläne</th><th class="num">Zellen</th><th>Beispiel</th></tr></thead><tbody>' +
+      status.overlaps
+        .map(o => `<tr><td>${o.blueprints.map(esc).join(' ↔ ')}</td><td class="num">${fmt(o.cells)}</td><td class="c-mono">${esc(o.samples[0]?.pos.join(' '))}</td></tr>`)
+        .join('') +
+      '</tbody></table>'
     : 'Keine Überlappungen. Kein Bauplan setzt einen anderen Block in eine Zelle, die ein anderer schon belegt.';
 }
+
 function renderRows() {
-  if(blueprintProject==='erebor')return ereborBlueprints.rows();
+  if (blueprintProject === 'erebor') return ereborBlueprints.rows();
   if (!status) return;
-  const q = $('search').value.trim().toLowerCase(), f = $('filter').value;
+  const q = $('search').value.trim().toLowerCase();
+  const f = $('filter').value;
   const order = { conflict: 0, warning: 1, ok: 2, unknown: 3, built: 4 };
-  const rows = status.blueprints.filter(b => (!f || b.status === f) && (!q || (b.name + ' ' + b.id).toLowerCase().includes(q)))
+  const rows = status.blueprints
+    .filter(b => (!f || b.status === f) && (!q || (b.name + ' ' + b.id).toLowerCase().includes(q)))
     .sort((a, b) => order[a.status] - order[b.status] || a.fileName.localeCompare(b.fileName));
-  $('bpRows').innerHTML = rows.map(b => {
-    const c = b.conflicts || {};
-    const conflictText = [c.protectedBlockEntities ? `${fmt(c.protectedBlockEntities)} Maschinen` : '', c.overlapCells ? `${fmt(c.overlapCells)} Überlappung` : '', c.changedSinceBase ? `${fmt(c.changedSinceBase)} geändert` : ''].filter(Boolean).join(' · ') || '–';
-    return `<tr class="click" data-id="${esc(b.id)}"><td><div class="blueprint-entry">${blueprintPreview(b)}<span><button class="text-button blueprint-name">${esc(b.name)}</button><span class="muted mono blueprint-file">${esc(b.fileName)}</span></span></div></td><td>${badge(b.status)}${conflictText !== '–' ? `<div class="cell-note">${esc(conflictText)}</div>` : ''}</td><td>v${b.version}</td>
-      <td><div class="progress-cell"><div class="bar"><i style="width:${b.progress ?? 0}%"></i></div><span>${b.progress == null ? '–' : b.progress.toLocaleString('de-DE') + ' %'}</span></div></td>
-      <td><button class="text-button" aria-label="Details zu ${esc(b.name)}">Details</button></td></tr>`;
-  }).join('') || '<tr><td colspan="5" class="muted">Keine passenden Baupläne. Suche oder Filter ändern, oder einen neuen Bauplan hochladen.</td></tr>';
+  $('bpRows').innerHTML =
+    rows
+      .map(b => {
+        const c = b.conflicts || {};
+        const conflictText =
+          [
+            c.protectedBlockEntities ? `${fmt(c.protectedBlockEntities)} Maschinen` : '',
+            c.overlapCells ? `${fmt(c.overlapCells)} Überlappung` : '',
+            c.changedSinceBase ? `${fmt(c.changedSinceBase)} geändert` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || '–';
+        return `<tr class="click" data-id="${esc(b.id)}"><td><div class="blueprint-entry">${blueprintPreview(b)}<span><button class="text-button blueprint-name">${esc(b.name)}</button><span class="muted c-mono blueprint-file">${esc(b.fileName)}</span></span></div></td><td>${badge(b.status)}${conflictText !== '–' ? `<div class="cell-note">${esc(conflictText)}</div>` : ''}</td><td class="c-mono">v${b.version}</td>
+          <td><div class="progress-cell"><div class="c-progress c-progress--sm"><span class="c-progress-bar c-progress-bar--ok" style="width:${b.progress ?? 0}%"></span></div><span class="c-mono">${b.progress == null ? '–' : b.progress.toLocaleString('de-DE') + ' %'}</span></div></td>
+          <td><button class="c-btn c-btn--sm c-btn--ghost" aria-label="Details zu ${esc(b.name)}">Details</button></td></tr>`;
+      })
+      .join('') || '<tr><td colspan="5" class="muted">Keine passenden Baupläne. Suche oder Filter ändern, oder einen neuen Bauplan hochladen.</td></tr>';
 }
+
 $('search').addEventListener('input', renderRows);
 $('filter').addEventListener('change', renderRows);
-$('bpRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) openBlueprint(tr.dataset.id); });
+$('bpRows').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-id]');
+  if (tr) openBlueprint(tr.dataset.id);
+});
 
 // ---------- placement coordinates ----------
 function renderCoordinates() {
-  if(blueprintProject==='erebor')return ereborBlueprints.coordinates();
+  if (blueprintProject === 'erebor') return ereborBlueprints.coordinates();
   if (!status) return;
   const q = $('coordinateSearch').value.trim().toLowerCase();
-  const rows = status.blueprints.filter(b => !q || `${b.name} ${b.id} ${b.fileName}`.toLowerCase().includes(q))
-    .sort((a,b) => a.fileName.localeCompare(b.fileName, 'de', {numeric:true}));
+  const rows = status.blueprints
+    .filter(b => !q || `${b.name} ${b.id} ${b.fileName}`.toLowerCase().includes(q))
+    .sort((a, b) => a.fileName.localeCompare(b.fileName, 'de', { numeric: true }));
   $('coordinateCount').textContent = `${rows.length} von ${status.blueprints.length} Bauplänen · Stand ${when(status.generatedAt)}`;
-  $('coordinateRows').innerHTML = rows.map(b => `<tr><td><button class="text-button blueprint-entry" data-open-blueprint="${esc(b.id)}">${blueprintPreview(b,{size:'small'})}<span><span class="blueprint-name">${esc(b.name)}</span><span class="muted mono blueprint-file">${esc(b.fileName)}</span></span></button></td><td>v${b.version}</td><td>${coordinateFields(b)}</td><td>${placementValues(b) ? `<button class="small" data-copy-coordinate="${b.origin.join(' ')}">X Y Z kopieren</button>` : ''}<a class="btn small" href="/api/blueprints/${encodeURIComponent(b.id)}/download?version=${b.version}">NBT v${b.version}</a></td></tr>`).join('') || '<tr><td colspan="4">Keine passenden Baupläne.</td></tr>';
+  $('coordinateRows').innerHTML =
+    rows
+      .map(
+        b =>
+          `<tr><td><button class="text-button blueprint-entry" data-open-blueprint="${esc(b.id)}">${blueprintPreview(b, { size: 'small' })}<span><span class="blueprint-name">${esc(b.name)}</span><span class="muted c-mono blueprint-file">${esc(b.fileName)}</span></span></button></td><td class="c-mono">v${b.version}</td><td>${coordinateFields(b)}</td><td><div class="c-row">${placementValues(b) ? `<button class="c-btn c-btn--sm" data-copy-coordinate="${b.origin.join(' ')}">X Y Z kopieren</button>` : ''}<a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(b.id)}/download?version=${b.version}">NBT v${b.version}</a></div></td></tr>`,
+      )
+      .join('') || '<tr><td colspan="4" class="muted">Keine passenden Baupläne.</td></tr>';
 }
+
 $('coordinateSearch').addEventListener('input', renderCoordinates);
-$('coordinateRows').addEventListener('click', e => { const b = e.target.closest('[data-open-blueprint]'); if (b) openBlueprint(b.dataset.openBlueprint); });
+$('coordinateRows').addEventListener('click', e => {
+  const b = e.target.closest('[data-open-blueprint]');
+  if (b) openBlueprint(b.dataset.openBlueprint);
+});
 $('coordinateDownload').onclick = () => {
-  if (blueprintProject==='campus'&&!status) return;
-  const rows = [...(status?.blueprints||[])].sort((a,b) => a.fileName.localeCompare(b.fileName, 'de', {numeric:true}));
-  const text=blueprintProject==='erebor'?ereborBlueprints.coordinateText():coordinateListText(rows);
-  const url = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}));
-  const a = document.createElement('a'); a.href=url; a.download=blueprintProject.toUpperCase()+'_KOORDINATEN_AKTUELL.txt'; a.click();
+  if (blueprintProject === 'campus' && !status) return;
+  const rows = [...(status?.blueprints || [])].sort((a, b) => a.fileName.localeCompare(b.fileName, 'de', { numeric: true }));
+  const text = blueprintProject === 'erebor' ? ereborBlueprints.coordinateText() : coordinateListText(rows);
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = blueprintProject.toUpperCase() + '_KOORDINATEN_AKTUELL.txt';
+  a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-document.addEventListener('click', guard(async e => {
-  const button = e.target.closest('[data-copy-coordinate]');
-  if (!button) return;
-  const value = button.dataset.copyCoordinate;
-  try { await navigator.clipboard.writeText(value); toast(`Kopiert: ${value}`); }
-  catch { prompt('Zum Kopieren markieren:', value); }
-}));
+document.addEventListener(
+  'click',
+  guard(async e => {
+    const button = e.target.closest('[data-copy-coordinate]');
+    if (!button) return;
+    const value = button.dataset.copyCoordinate;
+    await copyText(value, `Kopiert: ${value}`);
+  }),
+);
 
 // ---------- drawer ----------
-function closeDrawer() { $('drawer').close(); $('drawer').classList.remove('open'); }
+function closeDrawer() {
+  $('drawer').close();
+  $('drawer').classList.remove('open');
+}
 $('drawer').addEventListener('close', () => $('drawer').classList.remove('open'));
-$('drawer').addEventListener('click', e => { if (e.target === $('drawer') && e.clientX < $('drawer').getBoundingClientRect().left) closeDrawer(); });
+$('drawer').addEventListener('click', e => {
+  if (e.target === $('drawer') && e.clientX < $('drawer').getBoundingClientRect().left) closeDrawer();
+});
 
 const openBlueprint = guard(async id => {
   const bp = await api('/api/blueprints/' + encodeURIComponent(id));
-  const cur = bp.versions.find(v => v.version === bp.currentVersion), a = bp.analysis;
+  const cur = bp.versions.find(v => v.version === bp.currentVersion);
+  const a = bp.analysis;
   const st = status?.blueprints.find(b => b.id === id);
-  const sample = (title, list, cols) => list?.length ? `<details><summary>${title} (${fmt(list.length)}${list.length >= 200 ? '+' : ''} Beispiele)</summary><table><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${list.slice(0, 60).map(s => `<tr>${cols.map(c => `<td class="mono">${esc(c[1](s))}</td>`).join('')}</tr>`).join('')}</tbody></table></details>` : '';
+  const sample = (title, list, cols) =>
+    list?.length
+      ? `<details class="c-accordion"><summary>${title} (${fmt(list.length)}${list.length >= 200 ? '+' : ''} Beispiele)</summary><div class="c-accordion-body"><div class="c-table-wrap"><table class="c-table--dense"><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${list.slice(0, 60).map(s => `<tr>${cols.map(c => `<td class="c-mono">${esc(c[1](s))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></details>`
+      : '';
   $('drawer').innerHTML = `
-    <div class="drawer-heading"><div><h2 id="blueprintTitle">${esc(bp.name)}</h2><div class="muted mono">${esc(bp.fileName)}</div></div><button class="small" id="dClose">Schließen</button></div>
-    <div class="row">${st ? badge(st.status) : ''}<a class="btn small" href="/viewer#bp=${encodeURIComponent(id)}">Im 3D-Viewer</a><a class="btn small" href="/api/blueprints/${encodeURIComponent(id)}/materials?format=html">Materialliste</a></div>
-    <figure class="blueprint-figure">${blueprintPreview(bp,{size:'large',eager:true})}<figcaption>Bauplan v${bp.currentVersion} · Blockvorschau ohne Weltbestand</figcaption></figure>
-    ${placementCard({origin:cur?.origin, version:bp.currentVersion})}
-    <dl class="kv">
-      <dt>Bauplan verschieben</dt><dd><button class="small" id="dMove">Position im Campus ändern</button></dd>
-      <dt>Größe</dt><dd class="mono">${esc(cur?.size.join(' × '))}</dd>
-      <dt>Blöcke</dt><dd>${fmt(cur?.stats.placed)} setzen · ${fmt(cur?.stats.clear)} abreißen</dd>
-      <dt>Kategorie</dt><dd>${esc(bp.category || '–')}</dd>
-      <dt>Beschreibung</dt><dd>${esc(bp.description || '–')}</dd>
-    </dl>
-    ${a ? `<div class="panel"><h2>Vergleich mit Live-Bestand #${a.snapshotId}${a.baseSnapshotId ? ` (Planungsstand #${a.baseSnapshotId})` : ''}</h2>
-      <dl class="kv">
-        <dt>Fortschritt</dt><dd>${(Math.round(a.progress * 1000) / 10).toLocaleString('de-DE')} %, ${fmt(a.built)} gesetzt, ${fmt(a.cleared)} schon frei</dd>
-        <dt>Noch zu tun</dt><dd>${fmt(a.toPlace)} in Luft setzen · ${fmt(a.toReplace)} ersetzen · ${fmt(a.toClear)} abreißen</dd>
-        <dt>Maschinen im Weg</dt><dd class="${a.conflicts.protectedBlockEntities ? 'err' : ''}">${fmt(a.conflicts.protectedBlockEntities)}</dd>
-        <dt>Seit Planung geändert</dt><dd>${a.baseCompared ? fmt(a.conflicts.changedSinceBase) : 'kein Planungsstand hinterlegt'}</dd>
-        <dt>Außerhalb Bestand</dt><dd>${fmt(a.outsideSnapshot)}</dd>
-        <dt>Überlappungen</dt><dd>${fmt(st?.conflicts?.overlapCells)}</dd>
+    <div class="c-drawer-head"><div><h2 id="blueprintTitle">${esc(bp.name)}</h2><div class="muted c-mono">${esc(bp.fileName)}</div></div><button type="button" class="c-btn c-btn--sm" id="dClose">Schließen</button></div>
+    <div class="c-drawer-body c-stack">
+      <div class="c-row">${st ? badge(st.status) : ''}<a class="c-btn c-btn--tech c-btn--sm" href="/viewer#bp=${encodeURIComponent(id)}">Im 3D-Viewer</a><a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(id)}/materials?format=html">Materialliste</a></div>
+      <figure class="blueprint-figure">${blueprintPreview(bp, { size: 'large', eager: true })}<figcaption>Bauplan v${bp.currentVersion} · Blockvorschau ohne Weltbestand</figcaption></figure>
+      ${placementCard({ origin: cur?.origin, version: bp.currentVersion })}
+      <dl class="c-kv">
+        <dt>Bauplan verschieben</dt><dd><button type="button" class="c-btn c-btn--sm" id="dMove">Position im Campus ändern</button></dd>
+        <dt>Größe</dt><dd class="c-mono">${esc(cur?.size.join(' × '))}</dd>
+        <dt>Blöcke</dt><dd>${fmt(cur?.stats.placed)} setzen · ${fmt(cur?.stats.clear)} abreißen</dd>
+        <dt>Kategorie</dt><dd>${esc(bp.category || '–')}</dd>
+        <dt>Beschreibung</dt><dd>${esc(bp.description || '–')}</dd>
       </dl>
-      ${sample('Maschinen / Block-Entities im Weg', a.samples.protectedBlockEntities, [['Position', s => s.pos.join(' ')], ['Live', s => s.blockEntity], ['Geplant', s => s.planned]])}
-      ${sample('Seit Planung geändert', a.samples.changedSinceBase, [['Position', s => s.pos.join(' ')], ['Damals', s => s.base], ['Jetzt', s => s.live], ['Geplant', s => s.planned]])}
-      ${sample('Zu ersetzende Blöcke', a.samples.toReplace, [['Position', s => s.pos.join(' ')], ['Live', s => s.live], ['Geplant', s => s.planned]])}
-    </div>` : '<p class="muted">Noch keine Analyse (kein Live-Snapshot).</p>'}
-    <details><summary>Dateien und Versionen</summary><div class="row"><a class="btn small" href="/api/blueprints/${encodeURIComponent(id)}/download">NBT v${bp.currentVersion}</a><a class="btn small" href="/api/blueprints/${encodeURIComponent(id)}/remaining.nbt" download>Rest-NBT</a><button class="small" id="dUpload">Neue Version hochladen</button></div><div class="table-scroll"><table><thead><tr><th>Ver.</th><th>Wann</th><th>Wer</th><th>Notiz</th><th></th></tr></thead><tbody>
-      ${bp.versions.map(v => `<tr><td>v${v.version}${v.version === bp.currentVersion ? ' <span class="badge ok">aktuell</span>' : ''}</td><td>${esc(when(v.createdAt))}</td><td>${esc(v.uploadedBy || '–')} <span class="muted">(${esc(v.uploadedVia)})</span></td><td>${esc(v.note || '')}${v.origin.join() !== cur?.origin.join() ? ` <span class="muted mono">@${esc(v.origin.join(','))}</span>` : ''}</td>
-        <td class="row"><a class="btn small" href="/api/blueprints/${encodeURIComponent(id)}/download?version=${v.version}">↓</a>${v.version !== bp.currentVersion ? `<button class="small" data-revert="${v.version}">wiederherstellen</button>` : ''}</td></tr>`).join('')}
-    </tbody></table></div></details>
-    <details><summary>Bauplan verwalten</summary><button class="small danger" id="dArchive">Bauplan archivieren</button></details>`;
-  $('drawer').classList.add('open'); if (!$('drawer').open) $('drawer').showModal();
+      ${a ? `<div class="c-panel c-panel--elevated"><h3>Vergleich mit Live-Bestand #${a.snapshotId}${a.baseSnapshotId ? ` (Planungsstand #${a.baseSnapshotId})` : ''}</h3>
+        <dl class="c-kv">
+          <dt>Fortschritt</dt><dd>${(Math.round(a.progress * 1000) / 10).toLocaleString('de-DE')} %, ${fmt(a.built)} gesetzt, ${fmt(a.cleared)} schon frei</dd>
+          <dt>Noch zu tun</dt><dd>${fmt(a.toPlace)} in Luft setzen · ${fmt(a.toReplace)} ersetzen · ${fmt(a.toClear)} abreißen</dd>
+          <dt>Maschinen im Weg</dt><dd class="${a.conflicts.protectedBlockEntities ? 'err' : ''}">${fmt(a.conflicts.protectedBlockEntities)}</dd>
+          <dt>Seit Planung geändert</dt><dd>${a.baseCompared ? fmt(a.conflicts.changedSinceBase) : 'kein Planungsstand hinterlegt'}</dd>
+          <dt>Außerhalb Bestand</dt><dd>${fmt(a.outsideSnapshot)}</dd>
+          <dt>Überlappungen</dt><dd>${fmt(st?.conflicts?.overlapCells)}</dd>
+        </dl>
+        ${sample('Maschinen / Block-Entities im Weg', a.samples.protectedBlockEntities, [['Position', s => s.pos.join(' ')], ['Live', s => s.blockEntity], ['Geplant', s => s.planned]])}
+        ${sample('Seit Planung geändert', a.samples.changedSinceBase, [['Position', s => s.pos.join(' ')], ['Damals', s => s.base], ['Jetzt', s => s.live], ['Geplant', s => s.planned]])}
+        ${sample('Zu ersetzende Blöcke', a.samples.toReplace, [['Position', s => s.pos.join(' ')], ['Live', s => s.live], ['Geplant', s => s.planned]])}
+      </div>` : '<p class="muted">Noch keine Analyse (kein Live-Snapshot).</p>'}
+      <details class="c-accordion"><summary>Dateien und Versionen</summary><div class="c-accordion-body c-stack c-stack--sm"><div class="c-row"><a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(id)}/download">NBT v${bp.currentVersion}</a><a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(id)}/remaining.nbt" download>Rest-NBT</a><button type="button" class="c-btn c-btn--sm" id="dUpload">Neue Version hochladen</button></div><div class="c-table-wrap"><table class="c-table--dense"><thead><tr><th>Ver.</th><th>Wann</th><th>Wer</th><th>Notiz</th><th></th></tr></thead><tbody>
+        ${bp.versions.map(v => `<tr><td class="c-mono">v${v.version}${v.version === bp.currentVersion ? ' <span class="c-badge c-badge--ok">aktuell</span>' : ''}</td><td>${esc(when(v.createdAt))}</td><td>${esc(v.uploadedBy || '–')} <span class="muted">(${esc(v.uploadedVia)})</span></td><td>${esc(v.note || '')}${v.origin.join() !== cur?.origin.join() ? ` <span class="muted c-mono">@${esc(v.origin.join(','))}</span>` : ''}</td>
+          <td class="c-row"><a class="c-btn c-btn--sm" href="/api/blueprints/${encodeURIComponent(id)}/download?version=${v.version}">↓</a>${v.version !== bp.currentVersion ? `<button type="button" class="c-btn c-btn--sm" data-revert="${v.version}">wiederherstellen</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div></div></details>
+      <details class="c-accordion"><summary>Bauplan verwalten</summary><div class="c-accordion-body"><button type="button" class="c-btn c-btn--sm c-btn--danger" id="dArchive">Bauplan archivieren</button></div></details>
+    </div>`;
+  $('drawer').classList.add('open');
+  if (!$('drawer').open) $('drawer').showModal();
   $('dClose').focus();
   $('dClose').onclick = closeDrawer;
-  $('dUpload').onclick = () => pickFile(file => editForm('Neue Version hochladen', `<p class="muted">${esc(file.name)}</p><label>Änderungsnotiz<input name="note" placeholder="Optional"></label>`, async data => {
-    const r = await api(`/api/blueprints/${encodeURIComponent(id)}/nbt?baseVersion=${bp.currentVersion}&note=${encodeURIComponent(data.get('note'))}`, { method: 'PUT', body: file, headers: { 'content-type': 'application/octet-stream' } });
-    toast(r.unchanged ? 'Identisch mit aktueller Version, nichts geändert.' : `Version ${r.version.version} gespeichert.`);
-    await loadStatus(); await openBlueprint(id);
-  }));
-  $('dMove').onclick = () => editForm('Zielkoordinaten ändern', `<p class="muted">Erstellt eine neue Version des Bauplans. Y ist der Bauplan-Anker.</p>${originInputs(cur.origin)}`, async data => {
-    await api('/api/blueprints/' + encodeURIComponent(id), { method: 'PATCH', body: { origin: ['x','y','z'].map(k => Number(data.get(k))), baseVersion: bp.currentVersion } });
-    toast('Neue Version mit geänderter Position gespeichert.'); await loadStatus(); await openBlueprint(id);
-  });
-  $('drawer').querySelectorAll('[data-revert]').forEach(b => b.onclick = guard(async () => {
-    if (!confirm(`Version ${b.dataset.revert} als neue Version wiederherstellen?`)) return;
-    await api(`/api/blueprints/${encodeURIComponent(id)}/revert`, { method: 'POST', body: { version: Number(b.dataset.revert) } });
-    toast('Wiederhergestellt.'); await loadStatus(); openBlueprint(id);
-  }));
+  $('dUpload').onclick = () =>
+    pickFile(file =>
+      editForm('Neue Version hochladen', `<p class="muted">${esc(file.name)}</p><label class="c-field"><span class="c-field-label">Änderungsnotiz</span><input class="c-input" name="note" placeholder="Optional"></label>`, async data => {
+        const r = await api(`/api/blueprints/${encodeURIComponent(id)}/nbt?baseVersion=${bp.currentVersion}&note=${encodeURIComponent(data.get('note'))}`, {
+          method: 'PUT',
+          body: file,
+          headers: { 'content-type': 'application/octet-stream' },
+        });
+        toast(r.unchanged ? 'Identisch mit aktueller Version, nichts geändert.' : `Version ${r.version.version} gespeichert.`);
+        etagFetcher.invalidate('/api/status');
+        await loadStatus();
+        await openBlueprint(id);
+      }),
+    );
+  $('dMove').onclick = () =>
+    editForm('Zielkoordinaten ändern', `<p class="muted">Erstellt eine neue Version des Bauplans. Y ist der Bauplan-Anker.</p>${originInputs(cur.origin)}`, async data => {
+      await api('/api/blueprints/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        body: { origin: ['x', 'y', 'z'].map(k => Number(data.get(k))), baseVersion: bp.currentVersion },
+      });
+      toast('Neue Version mit geänderter Position gespeichert.');
+      etagFetcher.invalidate('/api/status');
+      await loadStatus();
+      await openBlueprint(id);
+    });
+  $('drawer').querySelectorAll('[data-revert]').forEach(
+    b =>
+      (b.onclick = guard(async () => {
+        if (!confirm(`Version ${b.dataset.revert} als neue Version wiederherstellen?`)) return;
+        await api(`/api/blueprints/${encodeURIComponent(id)}/revert`, { method: 'POST', body: { version: Number(b.dataset.revert) } });
+        toast('Wiederhergestellt.');
+        etagFetcher.invalidate('/api/status');
+        await loadStatus();
+        openBlueprint(id);
+      })),
+  );
   $('dArchive').onclick = guard(async () => {
     if (!confirm('Bauplan archivieren? Er verschwindet aus Edition und Viewer, die Versionen bleiben gespeichert.')) return;
     await api('/api/blueprints/' + encodeURIComponent(id), { method: 'DELETE' });
-    closeDrawer(); toast('Archiviert.'); loadStatus();
+    closeDrawer();
+    toast('Archiviert.');
+    etagFetcher.invalidate('/api/status');
+    loadStatus();
   });
 });
 
 function pickFile(cb) {
-  const f = $('hiddenFile'); f.value = '';
+  const f = $('hiddenFile');
+  f.value = '';
   f.onchange = () => f.files[0] && cb(f.files[0]);
   f.click();
 }
+
 function originInputs(origin) {
-  return `<div class="coords">${['x','y','z'].map((k,i) => `<label>${k.toUpperCase()}<input name="${k}" type="number" step="1" value="${origin[i]}" required></label>`).join('')}</div>`;
+  return `<div class="coords">${['x', 'y', 'z'].map((k, i) => `<label class="c-field"><span class="c-field-label">${k.toUpperCase()}</span><input class="c-input" name="${k}" type="number" step="1" value="${origin[i]}" required></label>`).join('')}</div>`;
 }
-document.addEventListener('invalid', e => {
-  let parent = e.target.parentElement;
-  while (parent) { if (parent.tagName === 'DETAILS') parent.open = true; parent = parent.parentElement; }
-}, true);
+
+document.addEventListener(
+  'invalid',
+  e => {
+    let parent = e.target.parentElement;
+    while (parent) {
+      if (parent.tagName === 'DETAILS') parent.open = true;
+      parent = parent.parentElement;
+    }
+  },
+  true,
+);
+
 function editForm(title, fields, save) {
   const dialog = $('editDialog');
-  dialog.innerHTML = `<h2 id="editTitle">${esc(title)}</h2><form><div class="form-stack">${fields}</div><p class="form-error" role="alert"></p><div class="form-actions"><button class="primary" type="submit">Speichern</button><button type="button" data-cancel>Abbrechen</button></div></form>`;
-  dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+  dialog.innerHTML = `<div class="c-modal-head"><h2 id="editTitle">${esc(title)}</h2><button type="button" class="c-btn c-btn--sm c-btn--ghost" data-cancel>Schließen</button></div><form><div class="c-modal-body form-stack">${fields}<p class="form-error" role="alert"></p></div><div class="c-modal-foot"><button class="c-btn c-btn--ghost" type="button" data-cancel>Abbrechen</button><button class="c-btn c-btn--primary" type="submit">Speichern</button></div></form>`;
+  dialog.querySelectorAll('[data-cancel]').forEach(btn => (btn.onclick = () => dialog.close()));
   dialog.querySelector('form').onsubmit = async e => {
-    e.preventDefault(); const form = e.target, button = form.querySelector('[type=submit]');
+    e.preventDefault();
+    const form = e.target;
+    const button = form.querySelector('[type=submit]');
     if (button.disabled) return;
     button.disabled = true;
-    try { await save(new FormData(form)); dialog.close(); }
-    catch (error) { form.querySelector('.form-error').textContent = error.message; }
-    finally { button.disabled = false; }
+    try {
+      await save(new FormData(form));
+      dialog.close();
+    } catch (error) {
+      form.querySelector('.form-error').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
   };
   dialog.showModal();
 }
-$('newBp').onclick = () => pickFile(file => editForm('Neuer Bauplan', `<p class="muted">${esc(file.name)}</p><label>Name<input name="name" value="${esc(file.name.replace(/\.nbt$/i, ''))}" required></label>${originInputs([0,63,0])}`, async data => {
-  const origin = ['x','y','z'].map(k => Number(data.get(k))).join(',');
-  const r = await api(`/api/blueprints/${encodeURIComponent(file.name.replace(/\.nbt$/i, ''))}/nbt?fileName=${encodeURIComponent(file.name)}&origin=${encodeURIComponent(origin)}&name=${encodeURIComponent(data.get('name'))}`,
-    { method: 'PUT', body: file, headers: { 'content-type': 'application/octet-stream' } });
-  toast(`${r.blueprint.name}: Version ${r.version.version} gespeichert.`); await loadStatus();
-}));
+
+$('newBp').onclick = () =>
+  pickFile(file =>
+    editForm(
+      'Neuer Bauplan',
+      `<p class="muted">${esc(file.name)}</p><label class="c-field"><span class="c-field-label">Name</span><input class="c-input" name="name" value="${esc(file.name.replace(/\.nbt$/i, ''))}" required></label>${originInputs([0, 63, 0])}`,
+      async data => {
+        const origin = ['x', 'y', 'z'].map(k => Number(data.get(k))).join(',');
+        const r = await api(
+          `/api/blueprints/${encodeURIComponent(file.name.replace(/\.nbt$/i, ''))}/nbt?fileName=${encodeURIComponent(file.name)}&origin=${encodeURIComponent(origin)}&name=${encodeURIComponent(data.get('name'))}`,
+          { method: 'PUT', body: file, headers: { 'content-type': 'application/octet-stream' } },
+        );
+        toast(`${r.blueprint.name}: Version ${r.version.version} gespeichert.`);
+        etagFetcher.invalidate('/api/status');
+        await loadStatus();
+      },
+    ),
+  );
 
 // ---------- snapshots ----------
 async function loadSnapshots() {
-  const { sources, snapshots } = await api('/api/snapshots');
+  const { sources, snapshots } = await cachedApi('/api/snapshots');
   const selectedSource = $('snapSource').value;
   $('snapSource').innerHTML = sources.map(s => `<option value="${esc(s)}">${s === 'live' ? 'Live-Welt' : esc(s)}</option>`).join('');
   if (sources.includes(selectedSource)) $('snapSource').value = selectedSource;
   $('snapSource').classList.toggle('hide', sources.length < 2);
-  $('snapRows').innerHTML = snapshots.map(s => `<tr><td>#${s.id}${s.pinned ? ' <span class="muted">(gesichert)</span>' : ''}</td><td>${esc(s.source === 'live' ? 'Live' : s.label)}</td><td>${esc(when(s.capturedAt))}</td><td>${esc(when(s.worldTime))}</td>
-    <td class="num">${fmt(s.recordCount)}</td><td class="num">${fmt(s.blockEntityCount)}</td><td><a class="btn small" href="/viewer?snapshot=${s.id}">im Viewer</a></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Noch keine Snapshots.</td></tr>';
+  $('snapRows').innerHTML =
+    snapshots
+      .map(
+        s =>
+          `<tr><td class="c-mono">#${s.id}${s.pinned ? ' <span class="c-badge c-badge--gold">gesichert</span>' : ''}</td><td>${esc(s.source === 'live' ? 'Live' : s.label)}</td><td>${esc(when(s.capturedAt))}</td><td>${esc(when(s.worldTime))}</td>
+            <td class="num">${fmt(s.recordCount)}</td><td class="num">${fmt(s.blockEntityCount)}</td><td><a class="c-btn c-btn--tech c-btn--sm" href="/viewer?snapshot=${s.id}">im Viewer</a></td></tr>`,
+      )
+      .join('') || '<tr><td colspan="7" class="muted">Noch keine Snapshots.</td></tr>';
 }
+
 $('snapNow').onclick = guard(async () => {
   $('snapNow').disabled = true;
   try {
-    const r = await api('/api/snapshots', { method: 'POST', body: { source: $('snapSource').value || 'live', label: $('snapLabel').value || undefined, force: true } });
-    toast(`Snapshot #${r.snapshot.id} erfasst.`); loadSnapshots();
-  } finally { $('snapNow').disabled = false; }
+    const r = await api('/api/snapshots', {
+      method: 'POST',
+      body: { source: $('snapSource').value || 'live', label: $('snapLabel').value || undefined, force: true },
+    });
+    toast(`Snapshot #${r.snapshot.id} erfasst.`);
+    etagFetcher.invalidate('/api/snapshots');
+    loadSnapshots();
+  } finally {
+    $('snapNow').disabled = false;
+  }
 });
 
 // ---------- cannons ----------
-let cannonLoad = null, cannonRevision = 0, cannonReadSequence = 0, stockReadSequence = 0;
-const cannonBaseline = new Map();
-const cannonLatest = new Map();
-const cannonPending = new Map();
-const cannonPaintSequence = new Map();
-const busyCannons = new Set();
-const isAdmin = () => me?.user?.role === 'admin';
-const dirtyCannons = () => !!document.querySelector('.cannon form[data-dirty], .cannon[data-binding-dirty]');
-const cannonCard = name => [...$('cannonList').querySelectorAll('[data-cannon]')].find(el => el.dataset.cannon.toLowerCase() === name.toLowerCase());
-const cardProtected = (name, card = cannonCard(name)) => busyCannons.has(card?.dataset.cannon || name) || !!(card && (card.dataset.bindingDirty || card.querySelector('form[data-dirty]') || card.contains(document.activeElement)));
-async function loadStock() {
-  const sequence = ++stockReadSequence;
-  const {stock:s} = await api('/api/me/stock');
-  if (sequence !== stockReadSequence) return;
-  $('meLine').textContent = s ? `ME-Bestand ${ago(s.at)} · ${fmt(s.kinds)} relevante Sorten` : 'Noch kein ME-Bestand gemeldet.';
-}
-function cannonParent() {
-  if (!$('cannonList').querySelector('.cannons')) $('cannonList').innerHTML = '<div class="cannons"></div>';
-  return $('cannonList').querySelector('.cannons');
-}
-function renderCannonCard(c, sequence) {
-  if ((cannonPaintSequence.get(c.name.toLowerCase()) || 0) > sequence) return true;
-  const old = cannonCard(c.name);
-  cannonLatest.set(c.name,c);
-  cannonPaintSequence.set(c.name.toLowerCase(),sequence);
-  cannonPicker.update(c);
-  if (old && cardProtected(c.name, old)) {
-    const baseline=cannonBaseline.get(c.name);
-    updateCannonPicker(old,c);
-    updateCannonLive(old,c,{isAdmin:isAdmin(),busy:busyCannons.has(c.name),sameAssignment:baseline?.assignment===c.assignment});
-    cannonPending.set(c.name,{c,sequence});
-    return true;
-  }
-  const template = document.createElement('template');
-  template.innerHTML = renderCannon(c, {isAdmin:isAdmin(), alignmentHtml:alignmentCard(c), ago});
-  const next = template.content.firstElementChild;
-  if (old) {
-    old.querySelectorAll('details[data-section]').forEach(d => {
-      const matching = [...next.querySelectorAll('details[data-section]')].find(n => n.dataset.section === d.dataset.section);
-      if (matching) matching.open = d.open;
-    });
-    old.replaceWith(next);
-  } else {
-    const parent = cannonParent(); parent.querySelector('.empty-cannons')?.remove(); parent.append(next);
-  }
-  cannonBaseline.set(c.name, c);
-  cannonPending.delete(c.name);
-  cannonPaintSequence.set(c.name.toLowerCase(), sequence);
-  return true;
-}
-function removeCannonCard(name, sequence) {
-  if ((cannonPaintSequence.get(name.toLowerCase()) || 0) > sequence) return true;
-  cannonPaintSequence.set(name.toLowerCase(), sequence);
-  if (cardProtected(name)) { cannonPending.set(name,{c:null,sequence});return true; }
-  const old = cannonCard(name);
-  cannonBaseline.delete(old?.dataset.cannon || name); old?.remove();
-  cannonLatest.delete(old?.dataset.cannon || name);cannonPending.delete(name);
-  cannonPaintSequence.set(name.toLowerCase(), sequence);
-  const parent = cannonParent();
-  if (!parent.querySelector('[data-cannon]')) { parent.innerHTML = '<p class="muted empty-cannons">Noch keine Kanone gemeldet. Sobald ein Computer das Script startet, erscheint er hier.</p>'; $('ccSetup').open = true; }
-  return true;
-}
-function flushPendingCannons() {
-  for(const [name,{c,sequence}] of cannonPending) {
-    if(cardProtected(name))continue;
-    if(c)renderCannonCard(c,sequence);else removeCannonCard(name,sequence);
-  }
-}
-const equipment=fleetEquipment($('fleetEquipment'),{admin:isAdmin,notify:toast});
-$('individualEquipment').addEventListener('toggle',()=>{if($('individualEquipment').open && activeTab==='cannons')void guard(loadCannons)();});
-async function loadCannons(force = false) {
-  if (cannonLoad) {
-    if (!force) return cannonLoad;
-    await cannonLoad.catch(() => {});
-  }
-  const loading = cannonLoad = (async () => {
-    const erebor=blueprintProject==='erebor';
-    $('fleetEquipment').hidden=!erebor;
-    await Promise.all([loadStock(),erebor?equipment.refresh():null,
-      !erebor||$('individualEquipment').open?refreshCannons():null]);
-  })();
-  try { return await loading; } finally { if (cannonLoad === loading) cannonLoad = null; }
-}
-async function refreshCannons() {
-  const revision = cannonRevision;
-  const sequence = ++cannonReadSequence;
-  let list;
-  try {list=await api('/api/cannons');}
-  catch(error){
-    let faults=document.getElementById('fleet-connection-faults');
-    if(!faults){faults=document.createElement('section');faults.id='fleet-connection-faults';cannonParent().before(faults);}
-    faults.innerHTML='<p class="notice error" role="status">Verbindung zur Status-API unterbrochen. Angezeigte Stationsdaten sind nicht live; Stromzustand unbekannt.</p>';
-    for(const card of cannonParent().querySelectorAll('[data-cannon]')){
-      const slot=card.querySelector('[data-connection-faults]');
-      if(slot)slot.innerHTML=faults.innerHTML;
-    }
-    throw error;
-  }
-  if (revision !== cannonRevision) return false;
-  $('ccInstall').textContent = `wget run ${location.origin}/cc/install.lua`;
-  if (!list.length) $('ccSetup').open = true;
-  const parent = cannonParent();
-  let faults=document.getElementById('fleet-connection-faults');
-  if(!faults){faults=document.createElement('section');faults.id='fleet-connection-faults';parent.before(faults);}
-  faults.innerHTML=blueprintProject==='erebor'?'':renderFleetIssues(list);
-  for (const c of list) if (!renderCannonCard(c, sequence)) refreshQueue.request('cannon:' + c.name);
-  for (const old of [...parent.querySelectorAll('[data-cannon]')]) {
-    if (!list.some(c => c.name === old.dataset.cannon) && !removeCannonCard(old.dataset.cannon, sequence)) refreshQueue.request('cannon:' + old.dataset.cannon);
-  }
-  if (!parent.querySelector('[data-cannon]')) parent.innerHTML = '<p class="muted empty-cannons">Noch keine Kanone gemeldet. Sobald ein Computer das Script startet, erscheint er hier.</p>';
-  return true;
-}
-async function refreshOneCannon(name) {
-  if (cannonLoad) await cannonLoad;
-  const revision = cannonRevision;
-  const sequence = ++cannonReadSequence;
-  try {
-    const c = await api('/api/cannons/' + encodeURIComponent(name));
-    return revision === cannonRevision && renderCannonCard(c, sequence);
-  } catch (error) { if (error.status === 404 && revision === cannonRevision) return removeCannonCard(name, sequence); throw error; }
-}
-window.addEventListener('beforeunload', e => { if (dirtyCannons()) { e.preventDefault(); e.returnValue = ''; } });
+let stockReadSequence = 0;
+
 const cannonPicker = createCannonPickerDialog({
-  dialog: $('cannonPickerDialog'), ago,
-  read: name => api('/api/cannons/' + encodeURIComponent(name)),
+  dialog: $('cannonPickerDialog'),
+  ago,
+  read: name => api('/api/cannons/' + encodeURIComponent(name) + '?fresh=1'),
   build: async (name, body) => {
-    busyCannons.add(name);
-    try { return await api('/api/cannons/' + encodeURIComponent(name) + '/build', {method:'POST',body}); }
-    finally { busyCannons.delete(name); }
+    cannons.busy.add(name);
+    try {
+      return await api('/api/cannons/' + encodeURIComponent(name) + '/build', { method: 'POST', body });
+    } finally {
+      cannons.busy.delete(name);
+    }
   },
   onSettled: (name, result, error) => {
-    if (result) { document.activeElement?.blur(); toast(`${name}: ${result.message}`); }
-    else if (!$('cannonPickerDialog').open) toast(`${name}: ${error.message}`, true);
-    cannonRevision++; refreshQueue.request('cannon:' + name); refreshQueue.resume();
+    if (result) {
+      document.activeElement?.blur();
+      toast(`${name}: ${result.message}`);
+    } else if (!$('cannonPickerDialog').open) {
+      toast(`${name}: ${error.message}`, true);
+    }
+    cannons.bumpRevision();
+    refreshQueue.request('cannon:' + name);
+    refreshQueue.resume();
   },
 });
 
-function alignmentCard(c) {
-  const a=c.alignment || {state:'disabled',message:'Ausrichtung deaktiviert: keine bestätigte Blockbindung.'}, b=a.binding, d=a.desired, o=a.observed;
-  return `<details class="alignment" data-section="binding"><summary>Erweitert: Position und Ausrichtung</summary>
-    <p class="${a.state==='aligned'?'muted':'warn'}">${esc(a.message)}</p>
-    ${b?`<p>Block: <span class="mono">${esc(b.dimension)} ${esc(b.x)} ${esc(b.y)} ${esc(b.z)}</span> · Owner ${esc(b.owner)}</p>`:''}
-    ${d?`<p>Soll: ${esc(d.file)} · v${esc(d.version)} · Anker ${esc(d.anchor.join(' '))} · Rotation none / Spiegelung none<br><small class="mono">SHA256 ${esc(d.sha256)}</small></p>`:''}
-    ${o?`<p>Ist (Live): ${esc(o.state)} · AmountPlaced ${esc(o.amountPlaced)} · Datei ${esc(o.components?.['create:schematic_file'])} · Owner ${esc(o.components?.['create:schematic_owner'])}<br>Anker ${esc(o.components?.['create:schematic_anchor']?.join(' '))} · Rotation ${esc(o.components?.['create:schematic_rotation'])} · Spiegelung ${esc(o.components?.['create:schematic_mirror'])}<br>Printer-Anker ${esc(o.printer?.Anchor?.join(' ') || 'kein Cache-Anker')}<br><small>Live-Dateihash ${esc(o.fileHash || 'Datei fehlt / nicht prüfbar')}</small></p>`:''}
-    <p class="footnote">Die Prüfung sperrt nur die Campus-Materialfreigabe. Die native Create-GUI und vorhandener Kisteninhalt bleiben nutzbar. Während Apply die Kanone nicht im Spiel bedienen.</p>
-    ${me?.user?.role==='admin'?`<p>Die Position wird normalerweise automatisch erkannt. Nur wenn das scheitert, hier den Kanonenblock angeben, prüfen und ausdrücklich binden. Beispiel (nicht vorausgefüllt): minecraft:overworld 94 64 21, Owner Campus. Die Prüfung schreibt nichts in die Welt.</p>
-      <div class="row"><label>Dimension <select data-bind="dimension">${['minecraft:overworld','minecraft:the_nether','minecraft:the_end'].map(dim=>`<option${b?.dimension===dim?' selected':''}>${dim}</option>`).join('')}</select></label>${['x','y','z'].map(k=>`<label>${k} <input data-bind="${k}" type="number" step="1" value="${esc(b?.[k]??'')}" required></label>`).join('')}<label>Schematic-Owner <input data-bind="owner" value="${esc(b?.owner??'')}" autocomplete="off" maxlength="16" required></label></div>
-      <div class="row"><button class="small" data-act="alignment-probe">Block prüfen / Bindung bestätigen</button><button class="small" data-act="binding-reset">Eingaben verwerfen</button>${b?'<button class="small" data-act="alignment-apply">Nach Stop/Reset: Ausrichtung anwenden</button>':''}</div>
-      <p class="footnote">Bindung braucht einen aktuellen Feeder mit frischer Statusmeldung. Anwenden nur bei gestoppter, zurückgesetzter Kanone (AmountPlaced 0, AmountToPlace 0, kein Printer-Cache); es gibt keinen automatischen Reset. Ohne Automatik die gewählte NBT-Version am Schematic Table hochladen und einlegen. Ein Bauplanwechsel wartet bei laufender Kanone auf einen sicheren Stopp.</p>`:''}
-  </details>`;
-}
-// alignment-card-end
-$('cannonList').addEventListener('input', e => {
-  if (e.target.matches('[data-bind]')) e.target.closest('[data-cannon]').dataset.bindingDirty = '1';
-  const form = e.target.closest('form');
-  if (form) { form.dataset.dirty = '1'; form.querySelector('.draft-note').textContent = 'Ungespeichert'; }
-});
-$('cannonList').addEventListener('reset', e => {
-  const form = e.target; delete form.dataset.dirty;
-  form.querySelector('.draft-note').textContent = '';
-  form.querySelector('.form-error').textContent = '';
-  setTimeout(() => { document.activeElement?.blur(); refreshQueue.request('cannon:' + form.closest('[data-cannon]').dataset.cannon); refreshQueue.resume(); }, 0);
-});
-$('cannonList').addEventListener('submit', async e => {
-  const form = e.target;
-  if (!form.matches('.cannon-settings')) return;
-  e.preventDefault();
-  const card = form.closest('[data-cannon]'), name = card.dataset.cannon;
-  if (busyCannons.has(name)) return;
-  const current = cannonBaseline.get(name), data = new FormData(form);
-  const error = form.querySelector('.form-error'); error.textContent = '';
-  let controls = [];
-  try {
-    const body = cannonSettingsPayload(data, current, isAdmin());
-    if (!Object.keys(body).length) { form.reset(); toast('Keine Änderungen.'); return; }
-    busyCannons.add(name);
-    controls = [...card.querySelectorAll('input, select, button')].map(el => [el, el.disabled]);
-    controls.forEach(([el]) => el.disabled = true);
-    await api('/api/cannons/' + encodeURIComponent(name), {method:'PUT', body});
-    cannonRevision++;
-    delete form.dataset.dirty;
-    form.querySelector('.draft-note').textContent = '';
-    // Force this card to reload, but never discard drafts on a different cannon.
-    document.activeElement?.blur();
-    toast('Gespeichert.');
-  } catch (err) { error.textContent = err.message; }
-  finally {
-    busyCannons.delete(name); controls.forEach(([el, disabled]) => el.disabled = disabled);
-  }
-  if (!form.dataset.dirty && !error.textContent) await loadCannons(true).catch(err => toast(err.message, true));
-});
-$('cannonList').addEventListener('click', guard(async e => {
-  const b = e.target.closest('button[data-act]'), card = e.target.closest('[data-cannon]');
-  if (!b || !card) return;
-  const name = card.dataset.cannon;
-  if (b.disabled || busyCannons.has(name)) return;
-  if (b.dataset.act === 'open-settings') {
-    const details = card.querySelector('[data-section="settings"]');
-    for (let p = details; p && p !== card; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
-    details.scrollIntoView({block:'nearest'}); details.querySelector('input:not(:disabled),select:not(:disabled)')?.focus(); return;
-  }
-  if (b.dataset.act === 'binding-reset') { delete card.dataset.bindingDirty; b.blur(); refreshQueue.request('cannon:' + name); refreshQueue.resume(); return; }
-  if (b.dataset.act !== 'position' && card.querySelector('form[data-dirty]')) { toast('Änderungen zuerst speichern oder verwerfen.', true); return; }
-  if (b.dataset.act === 'start') {
-    const current = cannonBaseline.get(name), start = cannonStartState(current, isAdmin());
-    if (!start.enabled) throw new Error(start.reason);
-    if (card.dataset.bindingDirty) throw new Error('Die Blockbindung zuerst bestätigen oder verwerfen.');
-    busyCannons.add(name); b.disabled = true; b.textContent = 'Wird geprüft …';
-    try {
-      const result = await api('/api/cannons/' + encodeURIComponent(name) + '/start', {method:'POST',body:{assignment:current.assignment,version:current.blueprint.version}});
-      toast(`${name}: ${result.message || 'Start bestätigt.'}`);
-    } finally {
-      busyCannons.delete(name); b.disabled = false; b.textContent = start.label; cannonRevision++; b.blur(); refreshQueue.request('cannon:' + name); refreshQueue.resume();
-    }
-    return;
-  }
-  const alignmentUrl='/api/cannons/'+encodeURIComponent(name)+'/alignment';
-  if (b.dataset.act === 'transfer') {
-    if (!confirm(`Auftrag von ${name} an ${b.dataset.target} verschieben? Beide Kanonen müssen vollständig gestoppt und zurückgesetzt sein. Einstellungen und Bauplan-Ziel werden übernommen. Danach kannst du die Zielkanone starten.`)) return;
-    b.disabled = true; busyCannons.add(name);
-    try {
-      const result = await api('/api/cannons/' + encodeURIComponent(name) + '/transfer', { method: 'POST', body: {
-        target: b.dataset.target, sourceAssignment: Number(b.dataset.sourceAssignment), targetAssignment: Number(b.dataset.targetAssignment), baseVersion: Number(b.dataset.version)
-      } });
-      const job = result.target.schematic?.job;
-      toast(job?.state === 'ready' ? `Auftrag an ${result.target.name} verschoben und Schematic eingesetzt.` : `Auftrag an ${result.target.name} verschoben. ${job?.message || 'Vorbereitung wartet.'}`);
-    } finally { b.disabled = false; busyCannons.delete(name); }
-    cannonRevision++; b.blur(); await loadCannons(true);
-    return;
-  }
-  if (b.dataset.act === 'position') { openBlueprint(b.dataset.bp); return; }
-  if (b.dataset.act === 'choose-blueprint') {
-    if (card.dataset.bindingDirty) throw new Error('Die Blockbindung zuerst bestätigen oder verwerfen.');
-    cannonPicker.open(name, cannonLatest.get(name));
-    return;
-  }
-  busyCannons.add(name); b.disabled = true;
-  try {
-    if (b.dataset.act === 'discover') {
-      if (card.dataset.bindingDirty) throw new Error('Die manuellen Positionseingaben zuerst bestätigen oder verwerfen.');
-      const result = await api('/api/cannons/' + encodeURIComponent(name) + '/discover', {method:'POST',body:{}});
-      toast(result.discovery?.message || result.alignment?.discovery?.message || result.message || 'Positionssuche wurde angefordert.');
-    }
-    if(b.dataset.act==='alignment-probe') {
-      const binding={};
-      for(const k of ['dimension','x','y','z','owner']) {
-        const value=card.querySelector(`[data-bind="${k}"]`).value;
-        if(!value)throw new Error('Dimension, x/y/z und Owner vollständig eingeben.');
-        binding[k]=['x','y','z'].includes(k)?Number(value):value;
-      }
-      const probe=await api(alignmentUrl+'/probe',{method:'POST',body:{binding}});
-      const o=probe.observed;
-      if(confirm(`READ-ONLY PROBE: create:schematicannon in ${binding.dimension} ${binding.x} ${binding.y} ${binding.z}\nNative State: ${o.state}, AmountPlaced ${o.amountPlaced}\nOwner-Bindung: ${binding.owner}\nEingelegte Datei: ${o.components?.['create:schematic_file']||'keine'}\n\nIst dies wirklich die Kanone dieser Station? Bindung und Materialschutz AKTIVIEREN? Bis zum sicheren Apply wird die Materiallieferung gesperrt. Kein Welt-NBT-Write durch Binden. Native GUI bleibt bedienbar.`)) {
-        await api(alignmentUrl+'/bind',{method:'POST',body:{binding,nonce:probe.nonce,confirm:true}});
-        delete card.dataset.bindingDirty;
-        toast('Blockbindung bestätigt. Jetzt die automatische Schematic-Vorbereitung aktivieren und speichern.');
-      }
-    }
-    if(b.dataset.act==='alignment-apply') {
-      if(!confirm('Nur gestoppte, ungestartete Kanone ohne Printer-Cache. Niemand darf während Apply die native GUI bedienen. Sichere Ausrichtung jetzt versuchen (kein Reset)?'))return;
-      const result=await api(alignmentUrl+'/apply',{method:'POST',body:{}});toast(result.state==='aligned'?'Ausrichtung live bestätigt.':result.message);
-    }
-    if (b.dataset.act === 'delete') {
-      if (!confirm(`${name} entfernen? Läuft der Computer noch, meldet er sich gleich wieder an.`)) return;
-      await api('/api/cannons/' + encodeURIComponent(name), { method: 'DELETE' });
-    }
-    if (b.dataset.act === 'unassign') {
-      if (!confirm(`Auftrag von ${name} aufheben? Reste gehen zurück ins ME, und eine laufende Kanone bekommt kein Material mehr.`)) return;
-      await api('/api/cannons/' + encodeURIComponent(name), { method: 'PUT', body: { blueprint: null } });
-    }
-    if (b.dataset.act === 'upgrade') {
-      if (!confirm('Die aktuelle Bauplan-Version zuweisen? Der bisherige Auftrag wird ersetzt.')) return;
-      await api('/api/cannons/' + encodeURIComponent(name), { method: 'PUT', body: { blueprint: b.dataset.bp, version: null } });
-    }
-    if (b.dataset.act === 'prepare') {
-      await api('/api/cannons/' + encodeURIComponent(name) + '/schematic/prepare', { method: 'POST', body: {} });
-      toast('Aktueller Rest-Plan wird bei gestoppter Kanone eingesetzt.');
-    }
-    cannonRevision++;
-  } finally {
-    busyCannons.delete(name); b.disabled = false; b.blur(); refreshQueue.request('cannon:' + name); refreshQueue.resume();
-  }
-}));
-
-const { configure: configureAccount, loadTokens, loadActivity, loadAdmin } = setupAccountTools({
-  currentUser: () => me.user, when, ago, guard, toast, loadStatus
-});
-
-// ---------- server updates ----------
 const refreshQueue = createRefreshQueue({
   canRun(key) {
     if (document.hidden || !me || $('editDialog').open) return false;
-    if (key === 'status') return ['overview','coordinates'].includes(activeTab) && !$('drawer').open && !document.activeElement?.closest('#bpRows,#coordinateRows');
+    if (key === 'status') return ['overview', 'coordinates'].includes(activeTab) && !$('drawer').open && !document.activeElement?.closest('#bpRows,#coordinateRows');
     if (key === 'snapshots') return activeTab === 'snapshots' && !document.activeElement?.closest('[data-pane="snapshots"] input,[data-pane="snapshots"] select');
     if (key === 'activity') return activeTab === 'activity';
     if (activeTab !== 'cannons') return false;
@@ -653,55 +598,434 @@ const refreshQueue = createRefreshQueue({
     if (key === 'snapshots') return loadSnapshots();
     if (key === 'activity') return loadActivity();
     if (key === 'stock') return loadStock();
-    if (key === 'cannons') { if (cannonLoad) await cannonLoad; return refreshCannons(); }
-    if (key.startsWith('cannon:')) return refreshOneCannon(key.slice(7));
+    if (key === 'cannons') {
+      if (cannons.getLoad()) await cannons.getLoad();
+      return cannons.refreshAll();
+    }
+    if (key.startsWith('cannon:')) return cannons.refreshOne(key.slice(7));
   },
 });
-async function refreshVisible() {
-  if(document.hidden||!me||$('editDialog').open)return false;
-  if(['overview','coordinates'].includes(activeTab)&&($('drawer').open||document.activeElement?.closest('#bpRows,#coordinateRows')))return false;
-  if(['snapshots','admin'].includes(activeTab)&&document.activeElement?.closest(`[data-pane="${activeTab}"] input,[data-pane="${activeTab}"] select`))return false;
-  const loader={overview:loadStatus,coordinates:loadStatus,snapshots:loadSnapshots,cannons:loadCannons,'cannon-coordinates':()=>cannonSites.load(),agent:loadTokens,activity:loadActivity,admin:loadAdmin}[activeTab];
-  return loader?loader():false;
+
+const cannons = createCannonController({
+  api: cachedApi,
+  listEl: $('cannonList'),
+  isAdmin,
+  isErebor: () => blueprintProject === 'erebor',
+  cannonPicker,
+  updateCannonPicker,
+  updateCannonLive,
+  renderCannon,
+  renderFleetIssues,
+  alignmentHtmlFor: c => alignmentCard(c, { isAdmin: isAdmin() }),
+  ago,
+  refreshQueue,
+  onEmpty: () => { if ($('ccSetup')) $('ccSetup').open = true; },
+  onInstallHint: () => { if ($('ccInstall')) $('ccInstall').textContent = `wget run ${location.origin}/cc/install.lua`; },
+});
+
+const equipment = fleetEquipment($('fleetEquipment'), {
+  api: cachedApi,
+  admin: isAdmin,
+  notify: toast,
+  getMeStatus: () => lastMeText,
+  onFreshInspect: async () => {
+    $('individualEquipment').open = true;
+    await cannons.refreshAll({ fresh: true });
+    toast('Live-Kanonenprüfung aktualisiert.');
+  },
+});
+
+async function loadStock() {
+  const sequence = ++stockReadSequence;
+  const { stock: s } = await cachedApi('/api/me/stock');
+  if (sequence !== stockReadSequence) return;
+  lastMeText = s ? `ME-Bestand ${ago(s.at)} · ${fmt(s.kinds)} Sorten` : 'Noch kein ME-Bestand';
+  $('meLine').textContent = lastMeText;
+  equipment.setMeChip(lastMeText);
 }
-function renderPollingState({phase,remainingSeconds,progress,lastUpdatedAt,error}) {
-  const loading=phase==='refreshing';
-  $('refreshLabel').textContent=loading?'Wird aktualisiert …':phase==='paused'?'Aktualisierung pausiert':phase==='deferred'?`Bearbeitung offen · ${remainingSeconds} s`:phase==='error'?`Fehler · neuer Versuch in ${remainingSeconds} s`:`Live · ${remainingSeconds} s`;
-  const last=lastUpdatedAt?`Zuletzt ${new Date(lastUpdatedAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`:'Noch nicht aktualisiert';
-  const detail=error?`${error} · ${last}`:last;
-  if($('refreshLast').textContent!==detail)$('refreshLast').textContent=detail;
-  const pill=$('refreshStatus');
-  pill.dataset.state=loading?'loading':phase==='error'?'error':phase==='paused'||phase==='deferred'?'stale':lastUpdatedAt?'current':'idle';
-  pill.classList.toggle('error',phase==='error');
-  pill.setAttribute('aria-busy',String(loading));
-  $('refreshNow').disabled=loading;
-  if(loading)$('refreshProgress').removeAttribute('value');else $('refreshProgress').value=progress;
+
+$('individualEquipment').addEventListener('toggle', () => {
+  if ($('individualEquipment').open && activeTab === 'cannons') void guard(loadCannons)();
+});
+
+async function loadCannons(force = false) {
+  const existing = cannons.getLoad();
+  if (existing) {
+    if (!force) return existing;
+    await existing.catch(() => {});
+  }
+  const loading = (async () => {
+    const erebor = blueprintProject === 'erebor';
+    $('fleetEquipment').hidden = !erebor;
+    $('meLine').classList.toggle('hide', erebor);
+    await Promise.all([
+      loadStock(),
+      erebor ? equipment.refresh() : null,
+      !erebor || $('individualEquipment').open ? cannons.refreshAll() : null,
+    ]);
+  })();
+  cannons.setLoad(loading);
+  try {
+    return await loading;
+  } finally {
+    if (cannons.getLoad() === loading) cannons.setLoad(null);
+  }
 }
-$('refreshNow').onclick=()=>polling?.refreshNow();
-document.addEventListener('focusout', () => setTimeout(() => {flushPendingCannons();refreshQueue.resume();},0));
+
+window.addEventListener('beforeunload', e => {
+  if (cannons.dirty()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+$('cannonList').addEventListener('input', e => {
+  if (e.target.matches('[data-bind]')) e.target.closest('[data-cannon]').dataset.bindingDirty = '1';
+  const form = e.target.closest('form');
+  if (form) {
+    form.dataset.dirty = '1';
+    form.querySelector('.draft-note').textContent = 'Ungespeichert';
+  }
+});
+
+$('cannonList').addEventListener('reset', e => {
+  const form = e.target;
+  delete form.dataset.dirty;
+  form.querySelector('.draft-note').textContent = '';
+  form.querySelector('.form-error').textContent = '';
+  setTimeout(() => {
+    document.activeElement?.blur();
+    refreshQueue.request('cannon:' + form.closest('[data-cannon]').dataset.cannon);
+    refreshQueue.resume();
+  }, 0);
+});
+
+$('cannonList').addEventListener('submit', async e => {
+  const form = e.target;
+  if (!form.matches('.cannon-settings')) return;
+  e.preventDefault();
+  const card = form.closest('[data-cannon]');
+  const name = card.dataset.cannon;
+  if (cannons.busy.has(name)) return;
+  const current = cannons.baseline.get(name);
+  const data = new FormData(form);
+  const error = form.querySelector('.form-error');
+  error.textContent = '';
+  let controls = [];
+  try {
+    const body = cannonSettingsPayload(data, current, isAdmin());
+    if (!Object.keys(body).length) {
+      form.reset();
+      toast('Keine Änderungen.');
+      return;
+    }
+    cannons.busy.add(name);
+    controls = [...card.querySelectorAll('input, select, button')].map(el => [el, el.disabled]);
+    controls.forEach(([el]) => (el.disabled = true));
+    await api('/api/cannons/' + encodeURIComponent(name), { method: 'PUT', body });
+    cannons.bumpRevision();
+    delete form.dataset.dirty;
+    form.querySelector('.draft-note').textContent = '';
+    document.activeElement?.blur();
+    toast('Gespeichert.');
+  } catch (err) {
+    error.textContent = err.message;
+  } finally {
+    cannons.busy.delete(name);
+    controls.forEach(([el, disabled]) => (el.disabled = disabled));
+  }
+  if (!form.dataset.dirty && !error.textContent) {
+    etagFetcher.invalidate('/api/cannons');
+    await loadCannons(true).catch(err => toast(err.message, true));
+  }
+});
+
+$('cannonList').addEventListener(
+  'click',
+  guard(async e => {
+    const b = e.target.closest('button[data-act]');
+    const card = e.target.closest('[data-cannon]');
+    if (!b || !card) return;
+    const name = card.dataset.cannon;
+    if (b.disabled || cannons.busy.has(name)) return;
+    if (b.dataset.act === 'open-settings') {
+      const details = card.querySelector('[data-section="settings"]');
+      for (let p = details; p && p !== card; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+      details.scrollIntoView({ block: 'nearest' });
+      details.querySelector('input:not(:disabled),select:not(:disabled)')?.focus();
+      return;
+    }
+    if (b.dataset.act === 'refresh-live') {
+      b.disabled = true;
+      try {
+        await cannons.refreshOne(name, { fresh: true });
+        toast(`${name}: Live-Prüfung aktualisiert.`);
+      } finally {
+        b.disabled = false;
+      }
+      return;
+    }
+    if (b.dataset.act === 'binding-reset') {
+      delete card.dataset.bindingDirty;
+      b.blur();
+      refreshQueue.request('cannon:' + name);
+      refreshQueue.resume();
+      return;
+    }
+    if (b.dataset.act !== 'position' && card.querySelector('form[data-dirty]')) {
+      toast('Änderungen zuerst speichern oder verwerfen.', true);
+      return;
+    }
+    if (b.dataset.act === 'start') {
+      const current = cannons.baseline.get(name);
+      const start = cannonStartState(current, isAdmin());
+      if (!start.enabled) throw new Error(start.reason);
+      if (card.dataset.bindingDirty) throw new Error('Die Blockbindung zuerst bestätigen oder verwerfen.');
+      cannons.busy.add(name);
+      b.disabled = true;
+      b.textContent = 'Wird geprüft …';
+      try {
+        const result = await api('/api/cannons/' + encodeURIComponent(name) + '/start', {
+          method: 'POST',
+          body: { assignment: current.assignment, version: current.blueprint.version },
+        });
+        toast(`${name}: ${result.message || 'Start bestätigt.'}`);
+      } finally {
+        cannons.busy.delete(name);
+        b.disabled = false;
+        b.textContent = start.label;
+        cannons.bumpRevision();
+        b.blur();
+        refreshQueue.request('cannon:' + name);
+        refreshQueue.resume();
+      }
+      return;
+    }
+    const alignmentUrl = '/api/cannons/' + encodeURIComponent(name) + '/alignment';
+    if (b.dataset.act === 'transfer') {
+      if (
+        !confirm(
+          `Auftrag von ${name} an ${b.dataset.target} verschieben? Beide Kanonen müssen vollständig gestoppt und zurückgesetzt sein. Einstellungen und Bauplan-Ziel werden übernommen. Danach kannst du die Zielkanone starten.`,
+        )
+      )
+        return;
+      b.disabled = true;
+      cannons.busy.add(name);
+      try {
+        const result = await api('/api/cannons/' + encodeURIComponent(name) + '/transfer', {
+          method: 'POST',
+          body: {
+            target: b.dataset.target,
+            sourceAssignment: Number(b.dataset.sourceAssignment),
+            targetAssignment: Number(b.dataset.targetAssignment),
+            baseVersion: Number(b.dataset.version),
+          },
+        });
+        const job = result.target.schematic?.job;
+        toast(
+          job?.state === 'ready'
+            ? `Auftrag an ${result.target.name} verschoben und Schematic eingesetzt.`
+            : `Auftrag an ${result.target.name} verschoben. ${job?.message || 'Vorbereitung wartet.'}`,
+        );
+      } finally {
+        b.disabled = false;
+        cannons.busy.delete(name);
+      }
+      cannons.bumpRevision();
+      b.blur();
+      await loadCannons(true);
+      return;
+    }
+    if (b.dataset.act === 'position') {
+      openBlueprint(b.dataset.bp);
+      return;
+    }
+    if (b.dataset.act === 'choose-blueprint') {
+      if (card.dataset.bindingDirty) throw new Error('Die Blockbindung zuerst bestätigen oder verwerfen.');
+      cannonPicker.open(name, cannons.latest.get(name));
+      return;
+    }
+    cannons.busy.add(name);
+    b.disabled = true;
+    try {
+      if (b.dataset.act === 'discover') {
+        if (card.dataset.bindingDirty) throw new Error('Die manuellen Positionseingaben zuerst bestätigen oder verwerfen.');
+        const result = await api('/api/cannons/' + encodeURIComponent(name) + '/discover', { method: 'POST', body: {} });
+        toast(result.discovery?.message || result.alignment?.discovery?.message || result.message || 'Positionssuche wurde angefordert.');
+      }
+      if (b.dataset.act === 'alignment-probe') {
+        const binding = {};
+        for (const k of ['dimension', 'x', 'y', 'z', 'owner']) {
+          const value = card.querySelector(`[data-bind="${k}"]`).value;
+          if (!value) throw new Error('Dimension, x/y/z und Owner vollständig eingeben.');
+          binding[k] = ['x', 'y', 'z'].includes(k) ? Number(value) : value;
+        }
+        const probe = await api(alignmentUrl + '/probe', { method: 'POST', body: { binding } });
+        const o = probe.observed;
+        if (
+          confirm(
+            `READ-ONLY PROBE: create:schematicannon in ${binding.dimension} ${binding.x} ${binding.y} ${binding.z}\nNative State: ${o.state}, AmountPlaced ${o.amountPlaced}\nOwner-Bindung: ${binding.owner}\nEingelegte Datei: ${o.components?.['create:schematic_file'] || 'keine'}\n\nIst dies wirklich die Kanone dieser Station? Bindung und Materialschutz AKTIVIEREN? Bis zum sicheren Apply wird die Materiallieferung gesperrt. Kein Welt-NBT-Write durch Binden. Native GUI bleibt bedienbar.`,
+          )
+        ) {
+          await api(alignmentUrl + '/bind', { method: 'POST', body: { binding, nonce: probe.nonce, confirm: true } });
+          delete card.dataset.bindingDirty;
+          toast('Blockbindung bestätigt. Jetzt die automatische Schematic-Vorbereitung aktivieren und speichern.');
+        }
+      }
+      if (b.dataset.act === 'alignment-apply') {
+        if (
+          !confirm(
+            'Nur gestoppte, ungestartete Kanone ohne Printer-Cache. Niemand darf während Apply die native GUI bedienen. Sichere Ausrichtung jetzt versuchen (kein Reset)?',
+          )
+        )
+          return;
+        const result = await api(alignmentUrl + '/apply', { method: 'POST', body: {} });
+        toast(result.state === 'aligned' ? 'Ausrichtung live bestätigt.' : result.message);
+      }
+      if (b.dataset.act === 'delete') {
+        if (!confirm(`${name} entfernen? Läuft der Computer noch, meldet er sich gleich wieder an.`)) return;
+        await api('/api/cannons/' + encodeURIComponent(name), { method: 'DELETE' });
+      }
+      if (b.dataset.act === 'unassign') {
+        if (!confirm(`Auftrag von ${name} aufheben? Reste gehen zurück ins ME, und eine laufende Kanone bekommt kein Material mehr.`)) return;
+        await api('/api/cannons/' + encodeURIComponent(name), { method: 'PUT', body: { blueprint: null } });
+      }
+      if (b.dataset.act === 'upgrade') {
+        if (!confirm('Die aktuelle Bauplan-Version zuweisen? Der bisherige Auftrag wird ersetzt.')) return;
+        await api('/api/cannons/' + encodeURIComponent(name), { method: 'PUT', body: { blueprint: b.dataset.bp, version: null } });
+      }
+      if (b.dataset.act === 'prepare') {
+        await api('/api/cannons/' + encodeURIComponent(name) + '/schematic/prepare', { method: 'POST', body: {} });
+        toast('Aktueller Rest-Plan wird bei gestoppter Kanone eingesetzt.');
+      }
+      cannons.bumpRevision();
+    } finally {
+      cannons.busy.delete(name);
+      b.disabled = false;
+      b.blur();
+      refreshQueue.request('cannon:' + name);
+      refreshQueue.resume();
+    }
+  }),
+);
+
+const { configure: configureAccount, loadTokens, loadActivity, loadAdmin } = setupAccountTools({
+  currentUser: () => me.user,
+  when,
+  ago,
+  guard,
+  toast,
+  loadStatus,
+});
+
+// ---------- event-driven live sync ----------
+async function refreshVisible(reason = 'topic', changedTopics = []) {
+  if (
+    !canRefreshWorkspace({
+      tab: activeTab,
+      hidden: document.hidden,
+      authenticated: Boolean(me),
+      editDialogOpen: $('editDialog').open,
+      drawerOpen: $('drawer').open,
+      activeElement: document.activeElement,
+    })
+  ) {
+    return false;
+  }
+  const forceCatalog = reason === 'manual' || changedTopics.includes('erebor.catalog');
+  if (reason === 'manual') etagFetcher.invalidate();
+  if (forceCatalog) {
+    ereborBlueprints.invalidate();
+    cannonSites.invalidateCatalog();
+  }
+  const loaders = {
+    overview: () => loadStatus({ forceCatalog }),
+    coordinates: () => loadStatus({ forceCatalog }),
+    snapshots: loadSnapshots,
+    cannons: () => loadCannons(reason === 'manual' || reason === 'navigation'),
+    'cannon-coordinates': () => cannonSites.load({ forceCatalog }),
+    agent: loadTokens,
+    activity: loadActivity,
+    admin: loadAdmin,
+  };
+  const loader = loaders[activeTab];
+  return loader ? loader() : false;
+}
+
+function handlePatch(msg) {
+  if (!msg?.topic) return false;
+  if (msg.topic.startsWith('erebor.queue:')) {
+    return ereborQueue.applyPatch(msg.data);
+  }
+  if (msg.topic === 'erebor.fleet') {
+    if (activeTab === 'cannons' && blueprintProject === 'erebor') {
+      return equipment.applyPatch(msg.data);
+    }
+    if (activeTab === 'cannon-coordinates' && blueprintProject === 'erebor') {
+      void cannonSites.load();
+    }
+    return true;
+  }
+  return true;
+}
+
+function renderSyncState(state) {
+  updateSyncPill($('refreshStatus'), state, {
+    onRefresh: () => void liveSync?.refreshNow('manual', currentTopics()),
+  });
+  const banner = $('syncErrorBanner');
+  if (banner) {
+    banner.hidden = !state.error;
+    if (state.error) banner.textContent = 'Live-Verbindung gestört: ' + state.error;
+  }
+}
+
+document.addEventListener('focusout', () =>
+  setTimeout(() => {
+    cannons.flushPending();
+    refreshQueue.resume();
+  }, 0),
+);
 document.addEventListener('visibilitychange', () => refreshQueue.resume());
 $('drawer').addEventListener('close', () => refreshQueue.resume());
 $('editDialog').addEventListener('close', () => refreshQueue.resume());
 
-
 function routeFromHash() {
-  const tab = location.hash.slice(1), bpLink = /^bp=(.+)$/.exec(tab);
+  const tab = location.hash.slice(1);
+  const bpLink = /^bp=(.+)$/.exec(tab);
   closeDrawer();
   showTab(['overview', 'coordinates', 'snapshots', 'cannons', 'cannon-coordinates', 'agent', 'activity', 'admin'].includes(tab) ? tab : 'overview');
   if (bpLink) openBlueprint(decodeURIComponent(bpLink[1]));
 }
-window.addEventListener('hashchange', () => { if (me) routeFromHash(); });
+window.addEventListener('hashchange', () => {
+  if (me) routeFromHash();
+});
 
 (async () => {
   try {
     me = await api('/api/me');
-    const collections=await api('/api/projects?includeArchived=1');
-    campusArchived=!!collections.find(p=>p.id==='campus')?.archivedAt;
-    $('blueprintProject').querySelector('[value="campus"]').textContent=campusArchived?'Campus (Archiv)':'Campus';
-    if(blueprintProject==='campus'&&campusArchived&&['','#overview'].includes(location.hash)){location.replace('/projects?id=campus');return;}
+    const collections = await cachedApi('/api/projects?includeArchived=1');
+    campusArchived = !!collections.find(p => p.id === 'campus')?.archivedAt;
+    $('blueprintProject').querySelector('[value="campus"]').textContent = campusArchived ? 'Campus (Archiv)' : 'Campus';
+    if (blueprintProject === 'campus' && campusArchived && ['', '#overview'].includes(location.hash)) {
+      location.replace('/projects?id=campus');
+      return;
+    }
     configureAccount();
-    polling=connectPolling({refresh:refreshVisible,onState:renderPollingState,immediate:false});
+    liveSync = connectLiveSync({
+      topics: currentTopics(),
+      fetchSnapshot: refreshVisible,
+      onPatch: handlePatch,
+      onState: renderSyncState,
+      onAuthError: () => location.assign('/login'),
+      fallbackIntervalMs: 30_000,
+      immediate: false,
+    });
     routeFromHash();
-    if (!['#overview','#coordinates'].includes(location.hash)) $('liveLine').textContent='Gespeicherter Weltbestand unter Weltaufnahmen.';
-  } catch (e) { toast(e.message, true); }
+    if (!['#overview', '#coordinates'].includes(location.hash)) {
+      $('liveLine').textContent = 'Gespeicherter Weltbestand unter Weltaufnahmen.';
+    }
+  } catch (e) {
+    toast(e.message, true);
+  }
 })();

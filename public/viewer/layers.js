@@ -1,5 +1,5 @@
 // Combinable layers: each layer maps to face categories from the mesher and gets a draw mode.
-import { MODE } from './renderer.js?v=20261125-overhaul-1';
+import { MODE } from './renderer.js?v=20261207-atm10-v1';
 
 const { OFF, TEXTURE: TEX, COLOR, GHOST, DIM } = MODE;
 
@@ -17,13 +17,13 @@ export const MODES = [
 
 export const LAYERS = [
   { id: 'context', group: 'Bestand', label: 'Bestand', hint: 'Welt aus dem Snapshot, vom Plan unberührt', color: '#93a9bd', cats: [CAT.CONTEXT] },
-  { id: 'demolish', group: 'Bestand', label: 'Abriss', hint: 'Vorhandene Blöcke, die der Plan entfernt (Luft im Bauplan)', color: '#ff5a4f', cats: [CAT.DEMOLISH] },
-  { id: 'done', group: 'Plan', label: 'Gebaut', hint: 'Plan-Blöcke, die schon so in der Welt stehen', color: '#4fd08a', status: 0 },
-  { id: 'place', group: 'Plan', label: 'Noch setzen', hint: 'Plan-Blöcke, wo jetzt Luft ist', color: '#4fc3ff', status: 1 },
-  { id: 'replace', group: 'Plan', label: 'Ersetzen', hint: 'An der Stelle steht ein anderer Block', color: '#ffb347', status: 2 },
-  { id: 'blocked', group: 'Plan', label: 'Maschine im Weg', hint: 'Block-Entity (Maschine, Kiste …) müsste weichen', color: '#ff3d71', status: 3 },
-  { id: 'changed', group: 'Plan', label: 'Seit Planung geändert', hint: 'Die Welt hat sich hier seit dem Planungs-Snapshot verändert', color: '#b48cff', status: 4 },
-  { id: 'unknown', group: 'Plan', label: 'Außerhalb Snapshot', hint: 'Kein Bestand bekannt (außerhalb des erfassten Bereichs)', color: '#8d97a3', status: 5 },
+  { id: 'demolish', group: 'Bestand', label: 'Abriss', hint: 'Vorhandene Blöcke, die der Plan entfernt (Luft im Bauplan)', color: '#f45b69', cats: [CAT.DEMOLISH] },
+  { id: 'done', group: 'Plan', label: 'Gebaut', hint: 'Plan-Blöcke, die schon so in der Welt stehen', color: '#34d399', status: 0 },
+  { id: 'place', group: 'Plan', label: 'Noch setzen', hint: 'Plan-Blöcke, wo jetzt Luft ist', color: '#38d9f5', status: 1 },
+  { id: 'replace', group: 'Plan', label: 'Ersetzen', hint: 'An der Stelle steht ein anderer Block', color: '#f59e0b', status: 2 },
+  { id: 'blocked', group: 'Plan', label: 'Maschine im Weg', hint: 'Block-Entity (Maschine, Kiste …) müsste weichen', color: '#f45b69', status: 3 },
+  { id: 'changed', group: 'Plan', label: 'Seit Planung geändert', hint: 'Die Welt hat sich hier seit dem Planungs-Snapshot verändert', color: '#b78bfa', status: 4 },
+  { id: 'unknown', group: 'Plan', label: 'Außerhalb Snapshot', hint: 'Kein Bestand bekannt (außerhalb des erfassten Bereichs)', color: '#6b7a94', status: 5 },
 ];
 for (const l of LAYERS) if (l.status !== undefined) l.cats = [CAT.BP + l.status];
 
@@ -58,4 +58,4 @@ export function categoryColors() {
 }
 
 export const statusLabel = s => LAYERS.find(l => l.status === (s & 15))?.label ?? 'Unbekannt';
-export const statusColor = s => LAYERS.find(l => l.status === (s & 15))?.color ?? '#8d97a3';
+export const statusColor = s => LAYERS.find(l => l.status === (s & 15))?.color ?? '#6b7a94';
