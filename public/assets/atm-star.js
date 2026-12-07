@@ -325,21 +325,20 @@ function renderHero() {
         ? '<span class="is-ok">Alle 13 Bauteile gedeckt</span>'
         : `${fmt(ms.partsTotalCount - ms.partsReadyCount)} Bauteile noch offen`;
 
-  // KPI 3: Nether Stars
-  const ns = ms.netherStarSummary;
-  const rate = ns.ratePerHour ?? plan.history?.netherStarRatePerHour;
-  const etaText = formatDurationHours(ns.etaHours);
-  const kpi3Main = hasStock ? fmt(ns.totalEquivalent) : '–';
-  const kpi3Badge = hasStock && ns.coveragePct != null
-    ? `<span class="c-badge ${ns.coveragePct >= 100 ? 'c-badge--ok' : 'c-badge--neutral'}">${esc(fmtPercent(ns.coveragePct))}</span>`
+  // KPI 3: Diamond 4x demand after existing Stars and finished Seeds are allocated.
+  const diamond = ms.parts.find((part) => part.key === 'allthetweaks:dimensional_seed')
+    ?.ingredients.find((ingredient) => ingredient.key === 'allthecompressed:diamond_block_4x');
+  const hasDiamondStock = hasStock && diamond?.inMe != null;
+  const kpi3Main = `${hasDiamondStock ? fmt(diamond.inMe) : '–'} / ${fmt(diamond?.needed)}`;
+  const kpi3Badge = hasDiamondStock && diamond.coveragePct != null
+    ? `<span class="c-badge ${diamond.coveragePct >= 100 ? 'c-badge--ok' : 'c-badge--neutral'}">${esc(fmtPercent(diamond.coveragePct))}</span>`
     : '';
-  const kpi3Bits = [`Bedarf: <strong>${fmt(ns.neededNetherStars)}</strong>`];
-  if (hasStock && rate != null && rate > 0) {
-    kpi3Bits.push(`<span class="is-ok">+${fmt(Math.round(rate))}/h</span>`);
-    if (etaText) kpi3Bits.push(`ETA ${esc(etaText)}`);
-  } else if (hasStock && ns.missingNetherStars === 0) {
-    kpi3Bits.push('<span class="is-ok">Vollständig gedeckt</span>');
-  }
+  // Generic compressibleFromLower=0 and Seed craftability do not measure diamond craftability.
+  const kpi3Bits = [
+    'Im ME / Restbedarf',
+    hasDiamondStock && diamond.missing != null ? `Fehlen: <strong>${fmt(diamond.missing)}</strong>` : 'Fehlen: unbekannt',
+    'Zusätzlich craftbar: Menge unbekannt',
+  ];
 
   els.heroKpis.innerHTML = `
     <div class="star-kpi">
@@ -365,8 +364,8 @@ function renderHero() {
     </div>
     <div class="star-kpi">
       <div class="star-kpi-head">
-        <span class="star-kpi-label">Nethersterne gesamt</span>
-        ${iconHtml(ns.tiers?.[0]?.icon ?? 2, { size: 'sm', title: 'Netherstern' })}
+        <span class="star-kpi-label">Diamantblöcke 4x</span>
+        ${iconHtml(diamond?.icon, { size: 'sm', title: 'Diamantblock 4x' })}
       </div>
       <div class="star-kpi-value-row">
         <strong class="star-kpi-value">${esc(kpi3Main)}</strong>
