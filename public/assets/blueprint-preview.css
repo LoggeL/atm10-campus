@@ -1,6 +1,6 @@
 /* ==========================================================================
-   ATM10 Campus — Blueprint Preview Frame
-   Layers onto campus-tokens.css.
+   ATM10 Campus — Blueprint Isometric Preview Frame (.c-slot aesthetic)
+   Layers onto campus-tokens.css & campus-ui.css.
    ========================================================================== */
 
 .blueprint-preview {
@@ -9,18 +9,21 @@
   flex: none;
   overflow: hidden;
   aspect-ratio: 8 / 5;
-  background: var(--field, #0d1512);
-  border: 1px solid var(--border, #263730);
-  border-radius: var(--radius-sm, 8px);
-  color: var(--muted, #8ea397);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(56, 217, 245, 0.06), transparent 68%),
+    var(--bg-slot);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--bevel-slot);
+  color: var(--text-muted);
 }
 
 .blueprint-preview.thumbnail {
-  width: 144px;
+  width: 136px;
 }
 
 .blueprint-preview.small {
-  width: 96px;
+  width: 92px;
 }
 
 .blueprint-preview.large {
@@ -43,8 +46,10 @@
   place-items: center;
   text-align: center;
   padding: 8px;
-  font-size: 0.7rem;
-  line-height: 1.4;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 .blueprint-preview.loaded .preview-placeholder,
@@ -55,7 +60,7 @@
 .blueprint-entry {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   text-align: left;
   min-width: 0;
 }
@@ -66,18 +71,19 @@
 }
 
 .blueprint-figure {
-  margin: 18px 0;
+  margin: 16px 0;
 }
 
 .blueprint-figure figcaption {
-  margin-top: 8px;
-  font-size: var(--text-xs, 0.75rem);
-  color: var(--muted, #8ea397);
+  margin-top: 7px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
 @media (max-width: 860px) {
   .blueprint-preview.thumbnail {
-    width: 108px;
+    width: 104px;
   }
 
   .blueprint-entry {

@@ -44,6 +44,8 @@ test('ME columns show stock/shortage and retain empty-list feedback', () => {
   r.totals.me = {at:'2026-10-31T15:12:00Z',source:'kanone-1',short:1};
   const html = materialsHtml(r, 'Test', '/api/materials?format=html');
   assert.match(html, /Im ME craftbar/);
-  assert.match(html, /<td>Ja<\/td>/);
+  assert.match(html, /<td><span class="c-badge c-badge--fluix">Ja<\/span><\/td>/);
+  assert.match(html, /class="c-slot c-slot--md/);
+  assert.match(html, /class="c-menu"/);
   assert.match(materialsHtml(report([]), 'Leer', '/api/materials?format=html'), /fehlen keine Materialien/);
 });

@@ -1,0 +1,179 @@
+/* ==========================================================================
+   ATM10 Campus — API Documentation (/docs)
+   Layers cleanly onto campus-tokens.css & campus-ui.css.
+   ========================================================================== */
+
+.docs-layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.docs-toc {
+  position: sticky;
+  top: calc(var(--header-h) + 16px);
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  background: var(--bg-surface-1);
+  border: 1px solid var(--border-default);
+  border-top: 2px solid var(--fluix);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--bevel-top), var(--shadow-block);
+}
+
+.docs-toc-label {
+  margin: 0 0 6px;
+  padding: 2px 8px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.docs-toc a {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid transparent;
+  border-left: 2px solid transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+
+.docs-toc a:hover {
+  background: var(--bg-surface-2);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.docs-toc a[aria-current='location'] {
+  background: var(--bg-surface-2);
+  border-color: var(--border-default);
+  border-left-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.docs-stack {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.docs-section {
+  min-width: 0;
+  scroll-margin-top: calc(var(--header-h) + 18px);
+}
+
+.docs-section h3 {
+  margin: 20px 0 8px;
+  font-size: var(--h3);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.docs-section p,
+.docs-section li {
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.docs-section p {
+  margin: 8px 0;
+}
+
+.docs-section strong {
+  color: var(--text-primary);
+}
+
+.docs-section ul {
+  margin: 10px 0 14px;
+  padding-left: 20px;
+  display: grid;
+  gap: 7px;
+}
+
+.docs-section pre .base {
+  color: var(--gold-bright);
+}
+
+.docs-endpoints {
+  margin: 14px 0 16px;
+}
+
+.docs-endpoints td:first-child {
+  width: 78px;
+  white-space: nowrap;
+}
+
+.docs-endpoints td:nth-child(2) {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1024px) {
+  .docs-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .docs-toc {
+    position: sticky;
+    top: calc(var(--header-h) + 6px);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 6px 8px;
+  }
+
+  .docs-toc::-webkit-scrollbar {
+    display: none;
+  }
+
+  .docs-toc-label {
+    display: none;
+  }
+
+  .docs-toc a {
+    white-space: nowrap;
+    border-left: 1px solid transparent;
+    border-bottom: 2px solid transparent;
+  }
+
+  .docs-toc a[aria-current='location'] {
+    border-left-color: var(--border-default);
+    border-bottom-color: var(--gold);
+  }
+
+  .docs-section {
+    scroll-margin-top: calc(var(--header-h) + 66px);
+  }
+}
+
+@media (max-width: 640px) {
+  .docs-section pre {
+    padding: 11px;
+    font-size: 0.75rem;
+  }
+
+  .c-pre-wrap pre {
+    padding-top: 38px;
+    padding-right: 11px;
+  }
+}

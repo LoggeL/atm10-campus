@@ -1,4 +1,4 @@
-import { api } from './campus-client.js?v=20261125-overhaul-1';
+import { api } from './campus-client.js?v=20261207-atm10-v1';
 
 const head = document.querySelector('.campus-head');
 const nav = document.querySelector('.campus-nav');

@@ -2,6 +2,7 @@
 const search = document.getElementById('materialSearch');
 const empty = document.getElementById('materialEmpty');
 const rows = [...document.querySelectorAll('tr[data-material]')];
+
 if (search) {
   search.addEventListener('input', () => {
     const q = search.value.trim().toLocaleLowerCase('de-DE');
@@ -15,18 +16,28 @@ if (search) {
     if (empty) empty.classList.toggle('hide', !rows.length || shown > 0);
   });
 }
-document.addEventListener('click', e => {
-  document.querySelectorAll('.menu[open]').forEach(d => {
-    if (!d.contains(e.target)) d.open = false;
-  });
-});
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    document.querySelectorAll('.menu[open]').forEach(d => {
+
+const closeMenus = (target = null) => {
+  document.querySelectorAll('.c-menu[open], .menu[open]').forEach((d) => {
+    if (!target || !d.contains(target)) {
       d.open = false;
-      d.querySelector('summary')?.focus();
-    });
-  } else if (e.key === '/' && search && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, select')) {
+      if (!target) d.querySelector('summary')?.focus();
+    }
+  });
+};
+
+document.addEventListener('click', (e) => closeMenus(e.target));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeMenus(null);
+  } else if (
+    e.key === '/' &&
+    search &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !e.target.closest?.('input, textarea, select')
+  ) {
     e.preventDefault();
     search.focus();
   }
