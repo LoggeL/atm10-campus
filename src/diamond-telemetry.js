@@ -20,14 +20,14 @@ export function diamondHistory(stock, rows = [], time = Date.now()) {
   if(current===null) return {...result,status:'incomplete-or-capped'};
   result.equivalentDiamonds=Number(current)/9;
   if(!Number.isFinite(Date.parse(stock?.at))||time-Date.parse(stock.at)>120000||time<Date.parse(stock.at)) return {...result,status:'stale'};
-  // Never sum networks or compare distinct source labels; retain only a contiguous
-  // complete same-source run, so a producer switch/incomplete report breaks history.
-  const ordered=[...rows,stock].filter(r=>Date.parse(r.at)<=Date.parse(stock.at))
+  // Other stations report between samples. Ignore them, but never borrow counts
+  // from them. An incomplete report or a long gap from this producer breaks the run.
+  const ordered=[...rows,stock].filter(r=>r.source===stock.source&&Date.parse(r.at)<=Date.parse(stock.at))
     .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
   const points=[];
   for(const row of ordered) {
     const value=total(row), t=Date.parse(row.at);
-    if(row.source!==stock.source||value===null||!Number.isFinite(t)) {points.length=0;continue;}
+    if(value===null||!Number.isFinite(t)) {points.length=0;continue;}
     if(Date.parse(stock.at)-t>3600000) continue;
     const last=points.at(-1);
     if(last?.t===t) {points[points.length-1]={t,value};continue;}
@@ -43,7 +43,7 @@ export function diamondHistory(stock, rows = [], time = Date.now()) {
   result.ratePerHour=result.netDiamonds/(duration/3600000);
   result.status=result.ratePerHour<=0?'non-positive':'measuring';
   const rates=points.slice(1).map((p,i)=>Number(p.value-points[i].value)/9/((p.t-points[i].t)/3600000));
-  result.stable=points.length>=4 && duration>=300000 && rates.every(r=>r>0 && r>=result.ratePerHour*0.5 && r<=result.ratePerHour*1.5);
+  result.stable=points.length>=3 && duration>=600000 && rates.every(r=>r>0 && r>=result.ratePerHour*0.5 && r<=result.ratePerHour*1.5);
   if(result.stable) result.status='stable-positive';
   return result;
 }

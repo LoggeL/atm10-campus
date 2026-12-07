@@ -23,14 +23,15 @@ test('history requires complete same-source fresh snapshots; first sample, missi
  assert.equal(telemetry.diamondHistory(s,[sample(0),bad,s],base+600000).ratePerHour,null);
  const cap=sample(10,{'allthecompressed:diamond_block_9x':Number.MAX_SAFE_INTEGER});
  assert.equal(telemetry.diamondHistory(cap,[],base+600000).status,'incomplete-or-capped');
- assert.equal(telemetry.diamondHistory(s,[sample(0),sample(5,{},'other'),s],base+600000).ratePerHour,null);
+ assert.equal(telemetry.diamondHistory(s,[sample(0,{},'other'),sample(5,{},'other'),s],base+600000).ratePerHour,null);
 });
 test('only a stable positive window supports an ETA, while negative, zero and spikes do not',()=>{
- const rows=[0,2,4,6].map(m=>sample(m,{'minecraft:diamond':m*10}));
- const h=telemetry.diamondHistory(rows.at(-1),rows,base+360000);
- assert.equal(h.stable,true);assert.equal(h.ratePerHour,600);assert.equal(h.windowMinutes,6);
- const spike=[...rows.slice(0,3),sample(6,{'minecraft:diamond':10000})];
- assert.equal(telemetry.diamondHistory(spike.at(-1),spike,base+360000).stable,false);
- const drain=rows.map((r,i)=>sample(i*2,{'minecraft:diamond':100-i*10}));
- assert.equal(telemetry.diamondHistory(drain.at(-1),drain,base+360000).status,'non-positive');
+ const rows=[0,5,10].map(m=>sample(m,{'minecraft:diamond':m*10}));
+ const mixed=[...rows,sample(3,{'minecraft:diamond':10000},'other'),sample(8,{},'other')];
+ const h=telemetry.diamondHistory(rows.at(-1),mixed,base+600000);
+ assert.equal(h.stable,true);assert.equal(h.ratePerHour,600);assert.equal(h.windowMinutes,10);
+ const spike=[...rows.slice(0,2),sample(10,{'minecraft:diamond':10000})];
+ assert.equal(telemetry.diamondHistory(spike.at(-1),spike,base+600000).stable,false);
+ const drain=rows.map((r,i)=>sample(i*5,{'minecraft:diamond':100-i*10}));
+ assert.equal(telemetry.diamondHistory(drain.at(-1),drain,base+600000).status,'non-positive');
 });

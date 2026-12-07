@@ -83,9 +83,15 @@ test('history records producer transitions even with identical counts so source 
   const counts=Object.fromEntries(atmStarStockRequest.rules.map(r=>[r.key,0]));
   const report={revision:atmStarStockRequest.revision,counts};
   const now=Date.now();
-  for(const [i,source] of ['A','B','A'].entries()) saveAtmStarStock(app.campus.db,source,report,{at:new Date(now-60000+i*30000).toISOString()});
+  for(const [i,source] of ['A','B','A','C','A'].entries()) {
+   const event=source==='C'?{...report,counts:{...counts,'diamond-input-v1/minecraft:diamond':123456}}:report;
+   saveAtmStarStock(app.campus.db,source,event,{at:new Date(now-120000+i*30000).toISOString()});
+  }
   const sources=app.campus.db.prepare('SELECT source FROM atm_star_stock_history ORDER BY id').all().map(r=>r.source);
-  assert.deepEqual(sources,['A','B','A']);
-  assert.equal(readAtmStarPlan(app.campus.db).diamondTelemetry.history.ratePerHour,null);
+  assert.deepEqual(sources,['A','B','A','C','A']);
+  const history=readAtmStarPlan(app.campus.db).diamondTelemetry.history;
+  assert.equal(history.sampleCount,3);
+  assert.equal(history.ratePerHour,0);
+  assert.equal(history.stable,false);
  } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
 });

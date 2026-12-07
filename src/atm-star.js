@@ -865,7 +865,10 @@ export function readAtmStarPlan(db) {
     .filter(({key})=>Object.hasOwn(stock.counts,key)).map(({key,id})=>[id,[stock.counts[key],0]]))}
     : db.prepare('SELECT at, source, items_json FROM me_stock WHERE source=? ORDER BY id DESC LIMIT 1').get(stock.source);
   plan.diamondTelemetry = diamondTelemetry(me ? {...me, items:me.items??JSON.parse(me.items_json)} : null, stock);
-  plan.diamondTelemetry.history = diamondHistory(stock, historyRows);
+  const sameSourceHistory = db.prepare(`SELECT at, source, counts_json FROM atm_star_stock_history
+    WHERE revision=? AND source=? ORDER BY id DESC LIMIT ?`).all(revision, stock.source, HISTORY_READ_LIMIT)
+    .map(r=>({at:r.at,source:r.source,counts:JSON.parse(r.counts_json)}));
+  plan.diamondTelemetry.history = diamondHistory(stock, sameSourceHistory);
   return plan;
 }
 
