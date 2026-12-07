@@ -20,6 +20,18 @@ export function goldBuildRelease(plan) {
 export const essenceNames = ['air', 'earth', 'fire', 'water'];
 const fixtures = [[49,65,87,'imbuement_chamber'],[49,64,86,'arcane_pedestal'],
   [50,64,87,'arcane_pedestal'],[48,65,87,'arcane_pedestal']];
+// Read the inventory of the dedicated chamber, pedestals and input barrel only.
+// Item components and unrelated block entities never leave the server.
+export function readGoldWorkbench(chunk) {
+  return [...fixtures,[49,63,87,'barrel']].map(([x,y,z,type])=>{
+    const id=(type==='barrel'?'minecraft:':'ars_nouveau:')+type;
+    const block=chunk?.block_entities?.find(b=>b.x===x && b.y===y && b.z===z && b.id===id);
+    const stacks=type==='barrel'?block?.Items:[block?.itemStack];
+    const items=(Array.isArray(stacks)?stacks:[]).filter(s=>typeof s?.id==='string' && /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(s.id) && s.id!=='minecraft:air')
+      .map(s=>({id:s.id,count:Number.isInteger(s.count)?s.count:1}));
+    return {pos:[x,y,z],type,present:!!block,items};
+  });
+}
 const positions = [
   [72,168,29], [73,168,29], [74,168,29],
   [69,168,31], [69,168,32], [69,168,33],
@@ -152,7 +164,7 @@ export function registerGoldArs(app, campus) {
       }
       const installed=(x,id)=>local?.block_entities?.some(b=>b.x===x && b.y===63 && b.z===87 && b.id===id) || false;
       const orders={provider:installed(48,'ae2:pattern_provider'),barrel:installed(49,'minecraft:barrel')};
-      cached = {...readGoldJars(region,time), fixtures:built,orders,apparatus:readGoldApparatus(region),tickets};
+      cached = {...readGoldJars(region,time), fixtures:built,orders,workbench:readGoldWorkbench(local),apparatus:readGoldApparatus(region),tickets};
       sampled = time;
     }
     const row=campus.db.prepare('SELECT status_json FROM cannons WHERE name=?').get(goldStation);
