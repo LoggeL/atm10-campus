@@ -7,7 +7,7 @@ import { parseNBT } from './nbt.js';
 
 export const goldStation = 'Blutfarm-Suedwest';
 export const goldComputer = 95;
-export const goldVersion = '1.4.33';
+export const goldVersion = '1.4.34';
 
 // One material release for the running 46C job. Reassigning the plan creates a new assignment.
 export function goldBuildRelease(plan) {
@@ -98,7 +98,9 @@ export function goldReport(value) {
   return {stage:String(value.stage || '').slice(0,40), detail:String(value.detail || '').slice(0,300),
     stock:num(value.stock), before:num(value.before), sourceAtOrder:num(value.sourceAtOrder),
     accepted:value.accepted === true,
-    abjuration:{stock:num(value.abjuration?.stock),delivered:value.abjuration?.delivered===true},
+    abjuration:{stock:num(value.abjuration?.stock),delivered:value.abjuration?.delivered===true,
+      eyeCraftable:typeof value.abjuration?.eyeCraftable==='boolean'?value.abjuration.eyeCraftable:null,
+      spiderEyes:num(value.abjuration?.spiderEyes),mushrooms:num(value.abjuration?.mushrooms)},
     materials:Object.fromEntries(Object.entries(value.materials || {})
       .filter(([name])=>name==='ae2:blank_pattern'||/^(minecraft|ars_nouveau|allthemodium):[a-z_]{1,40}$/.test(name)).slice(0,24)
       .map(([name,count])=>[name,num(count)])),

@@ -37,6 +37,7 @@ local function goldArsWorker()
   local loaded=ticket..".loaded"
   local finishing=ticket..".return"
   local abjurationReceipt=path..".abjuration-delivered"
+  local abjurationDirect=path..".abjuration-direct"
   local ingredientJobs={}
   local function mark(file,body)
     local f=assert(fs.open(file..".tmp","w")); f.write(body or "1"); f.close()
@@ -56,7 +57,8 @@ local function goldArsWorker()
   local function clearPad(side)
     local id=current(side)
     if not id then return true end
-    if not (isCatalyst(1,id) or isCatalyst(2,id) or isCatalyst(3,id)) then return false end
+    local looseCable=plan and plan.goldAbjuration and id=="ae2:fluix_glass_cable"
+    if not (looseCable or isCatalyst(1,id) or isCatalyst(2,id) or isCatalyst(3,id)) then return false end
     return transfer(bridge.importItem,side,id)
   end
   local function remotePad(item)
@@ -90,17 +92,30 @@ local function goldArsWorker()
     end
     local inside=current("top")
     local kind
-    if plan.goldAbjuration and amounts and not fs.exists(abjurationReceipt) and not active and
-        not fs.exists(preparing) and not fs.exists(makingGem) and not inside and not next(contents) then
-      for _,id in ipairs({lapis,table.unpack(recipes.abjuration)}) do
+    local direct=fs.exists(abjurationDirect)
+    if plan.goldAbjuration and amounts and not fs.exists(abjurationReceipt) and not active and not direct and
+        not fs.exists(preparing) and not fs.exists(makingGem) and not inside and not slots[recipes.abjuration[3]] then
+      local shortage
+      for _,id in ipairs(recipes.abjuration) do
         if (amounts[id] or 0)<1 then
-          if craftables[id] and not ingredientJobs[id] then
+          local job=ingredientJobs[id]
+          if job and (job.hasErrorOccurred() or job.isCalculationNotSuccessful() or job.isCanceled()) then
+            shortage="Abjuration: "..id.." - "..tostring(job.getDebugMessage() or "ME-Berechnung abgelehnt")
+          elseif craftables[id] and not job then
             ingredientJobs[id]=bridge.craftItem({name=id,count=1})
           end
-          return "Abjuration: "..(ingredientJobs[id] and "ME-Zutat angefordert: " or "Zutat fehlt: ")..id
+          shortage=shortage or ("Abjuration: "..(ingredientJobs[id] and "ME-Zutat angefordert: " or "Zutat fehlt: ")..id)
+          break
         end
       end
-      mark(preparing,"abjuration")
+      if shortage then
+        if not next(contents) then return shortage end
+      elseif (amounts[gem] or 0)>0 then
+        if not clearPad(pads[1]) or not clearPad(pads[2]) or not remotePad(nil) then return "Abjuration: Podest belegt" end
+        mark(abjurationDirect); direct=true
+      elseif not next(contents) then
+        mark(preparing,"abjuration")
+      end
     end
     if fs.exists(preparing) then
       local k=readTicket(preparing)
@@ -110,7 +125,8 @@ local function goldArsWorker()
       fs.delete(preparing)
       return "Auftrag im Fass bereit: "..k
     end
-    if active then kind=readTicket()
+    if direct then kind="abjuration"
+    elseif active then kind=readTicket()
     elseif not inside and not fs.exists(makingGem) and slots[lapis] then
       for _,k in ipairs(kinds) do if slots[recipes[k][3]] then kind=k; break end end
       if not kind and slots[recipes.abjuration[3]] then kind="abjuration" end
@@ -137,11 +153,17 @@ local function goldArsWorker()
       if current(pads[1]) and (current(pads[1])~=marker or not clearPad(pads[1])) then return "Auftragsmarker belegt" end
       if not clearPad(pads[2]) or not remotePad(nil) then return "Katalysatorrueckgabe wartet" end
       if kind=="abjuration" and plan.goldAbjuration and not fs.exists(abjurationReceipt) then mark(abjurationReceipt) end
-      fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
+      fs.delete(abjurationDirect); fs.delete(ticket); fs.delete(loaded); fs.delete(finishing)
       return "Einzelauftrag ins ME geliefert: "..kind
     end
     -- Ars compares the complete pedestal list. Lapis needs zero items and
     -- the Source Gem needs exactly three, so stage these recipes separately.
+    if direct and not inside then
+      if fs.exists(loaded) then return "Abjuration: Kammer nach Einwurf leer" end
+      if not transfer(bridge.exportItem,"top",gem) then return "Abjuration: Source Gem wartet auf die Kammer" end
+      mark(loaded)
+      return "Abjuration: Source Gem in die Kammer gelegt"
+    end
     if not inside or inside==lapis then
       local first=current(pads[1])
       if first and first==marker then
@@ -160,7 +182,12 @@ local function goldArsWorker()
     if inside==gem and recipe then
       local first=current(pads[1])
       if first~=marker then
-        if first or not slots[marker] or peripheral.call("bottom","pushItems",pads[1],slots[marker],1)~=1 then
+        local placed=false
+        if not first then
+          if direct then placed=transfer(bridge.exportItem,pads[1],marker)
+          elseif slots[marker] then placed=peripheral.call("bottom","pushItems",pads[1],slots[marker],1)==1 end
+        end
+        if not placed then
           return "Auftragsmarker fehlt: "..marker
         end
       end
@@ -297,7 +324,9 @@ local function goldArsWorker()
       if not craftables[block] then missing[#missing+1]=kind end
     end
     report.stock = amounts[alloy] or 0
-    report.abjuration={stock=amounts["ars_nouveau:abjuration_essence"] or 0,delivered=fs.exists(abjurationReceipt)}
+    report.abjuration={stock=amounts["ars_nouveau:abjuration_essence"] or 0,delivered=fs.exists(abjurationReceipt),
+      eyeCraftable=craftables["minecraft:fermented_spider_eye"]==true,spiderEyes=amounts["minecraft:spider_eye"] or 0,
+      mushrooms=amounts["minecraft:brown_mushroom"] or 0}
     report.materials={}
     for _,item in ipairs(reagents) do report.materials[item]=amounts[item] or 0 end
     for _,item in ipairs({gem,lapis,"ars_nouveau:arcane_pedestal","ars_nouveau:imbuement_chamber",

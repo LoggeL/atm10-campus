@@ -122,6 +122,14 @@ class GoldturmTest(unittest.TestCase):
             pads.top=abj;tick();tick()
             assert(storage[abj]==1 and not next(pads))
             tick();assert(view.goldturmArs.abjuration.delivered and not next(barrel))
+            fsdata["/.campus-goldturm-ars-v1.abjuration-delivered"]=nil
+            storage[gem]=1; pads.left="ae2:fluix_glass_cable"
+            barrel[1]={name="minecraft:dirt",count=42}
+            tick();assert(pads.top==gem and storage["ae2:fluix_glass_cable"]==1)
+            tick();assert(pads.left==eye and pads.right==milk and pads["@up"]==sugar)
+            pads.top=abj;tick();tick();tick()
+            assert(storage[abj]==2 and view.goldturmArs.abjuration.delivered and not next(pads))
+            assert(barrel[1].count==42);barrel[1]=nil;outputs=outputs-1
             plan.goldAbjuration=nil;fsdata["/.campus-goldturm-ars-v1.abjuration-delivered"]=nil
             used=used-1;outputs=outputs-1
             -- One gem and one essence share the barrel. Serve the pair first,
