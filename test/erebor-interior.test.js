@@ -28,6 +28,11 @@ test('interior world proof rejects unknown terrain and protects a machine just a
  be=[{x:-1,y:0,z:0}];assert.equal(interiorWorldCheck('.',args),false);
  be=[{x:-1,y:0,z:0,id:'naturesaura:aura_bloom'}];assert.equal(interiorWorldCheck('.',args),true);
  for(const y of [0,1]){be=[{x:0,y,z:0,id:'naturesaura:aura_bloom'}];assert.equal(interiorWorldCheck('.',args),false);}
+ for(const id of ['evilcraft:blood_stain','productivetrees:pollinated_leaves']){
+  be=[{x:-1,y:0,z:0,id}];assert.equal(interiorWorldCheck('.',args),true);
+  be=[{x:0,y:1,z:0,id}];assert.equal(interiorWorldCheck('.',args),false);
+ }
+ be=[{x:-1,y:0,z:0,id:'minecraft:beehive'}];assert.equal(interiorWorldCheck('.',args),false);
  be=[];block='ae2:controller';assert.equal(interiorWorldCheck('.',args),false);
  absent=true;assert.equal(interiorWorldCheck('.',args),false);
 });
@@ -72,6 +77,7 @@ test('published tunnel cuts and terrace foundations allow only the matching terr
  assert.equal(interiorWorldCheck('.',{...base,terrainWorkGroup:null}),false);
  assert.equal(interiorWorldCheck('.',{...base,bytes:build('minecraft:stone_brick_stairs')}),false);
  state={Name:'minecraft:ice'};assert.equal(interiorWorldCheck('.',base),true);
+ state={Name:'minecraft:glow_lichen'};assert.equal(interiorWorldCheck('.',base),true);
  assert.equal(interiorWorldCheck('.',{...base,bytes:build('minecraft:stone_brick_stairs')}),false);
  protectedBlocks=[{x:1,y:0,z:0}];assert.equal(interiorWorldCheck('.',base),false);
  protectedBlocks=[];state={Name:'ae2:controller'};assert.equal(interiorWorldCheck('.',base),false);

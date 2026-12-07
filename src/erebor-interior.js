@@ -102,9 +102,10 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
   if(minimumSave&&stamps.get(key)<minimumSave)return false;
   const at=readers.get(key),state=at(x,y,z),name=state.Name;
   const protectedEntity=tech.find(b=>{
-   // Architecture export treats a naturally occurring Aura Bloom as flora.
-   // Keep the plant and its support; all other block entities keep their buffer.
-   if(b.id==='naturesaura:aura_bloom')return b.x===x&&b.z===z&&(b.y===y||b.y===y+1);
+   // These decorations are exempted by architecture export. Keep their actual
+   // cell and support, and keep the full buffer around storage, hives and machines.
+   if(b.id==='naturesaura:aura_bloom'||b.id==='evilcraft:blood_stain'||b.id==='productivetrees:pollinated_leaves')
+    return b.x===x&&b.z===z&&(b.y===y||b.y===y+1);
    return Math.abs(b.x-x)<=4&&Math.abs(b.y-y)<=4&&Math.abs(b.z-z)<=4;
   });
   if(protectedEntity)return rejected('Geschützte Block-Entity bei Ziel '+[x,y,z].join(' / ')+(protectedEntity.id?' · '+protectedEntity.id:''));
@@ -125,7 +126,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
     !(terrainWorkGroup==='E23'&&kind==='clear'&&name.endsWith('_ore')&&isPublishedTerrain(name))&&
-    !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&(name==='minecraft:water'||gateGeology(name))&&
+    !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&isPublishedTerrain(name)&&
       (pt.name==='minecraft:stone_bricks'||pt.name==='chipped:smooth_stone_bricks'))&&
     !(gateFooting&&name==='minecraft:water'&&gateMasonry.has(pt.name))&&
     !(gateTerrain&&kind==='build'&&outdoor&&gateGeology(name))&&
