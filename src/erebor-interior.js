@@ -5,6 +5,9 @@ import {parseStructure} from './nbt.js';
 import {saplingSoil} from './erebor-saplings.js';
 import {isPublishedTerrain} from './erebor-export.js';
 
+// Snow left on the two published gate-foot excavation tiles (E02_905).
+const gateSnowClearance=new Set(['384,93,-10076','385,90,-10102','386,90,-10102','387,90,-10102','398,95,-10089']);
+
 export const interiorGroup=id=>/^(?:E(?:0[5-9]|1[0-46-9]|21[AB]|3[0-9])|S[1-4])$/.test(id);
 // Each architecture file occupies one aligned 32³ tile. Excavations on other
 // levels can proceed independently. Build the structure from its lowest open
@@ -84,6 +87,8 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
  if(!points.length)return false;
  const regions=new Map(),readers=new Map(),stamps=new Map(),tech=[];
  const [ox,oy,oz]=anchor,[sx,sy,sz]=plan.size;
+ const gateSnow=kind==='clear'&&ox===384&&oy===64&&(oz===-10080||oz===-10112)&&points.length<=4&&
+   points.every(p=>gateSnowClearance.has([ox+p.x,oy+p.y,oz+p.z].join(',')));
  const gateFooting=gateTerrain&&outdoor&&kind==='build'&&ox===480&&oy===96&&oz===-10016;
  for(let cx=(ox-4)>>4;cx<=(ox+sx+3)>>4;cx++)for(let cz=(oz-4)>>4;cz<=(oz+sz+3)>>4;cz++){
   const rk=(cx>>5)+','+(cz>>5);
@@ -125,6 +130,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(sapling&&!grown&&!saplingSoil(planned.get(index(pt)-sx*sz)??at(x,y-1,z).Name))return rejected('Pflanzboden fehlt bei '+[x,y,z].join(' / '));
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
+    !(gateSnow&&name==='minecraft:snow')&&
     !(terrainWorkGroup==='E23'&&kind==='clear'&&name.endsWith('_ore')&&isPublishedTerrain(name))&&
     !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&isPublishedTerrain(name)&&
       (pt.name==='minecraft:stone_bricks'||pt.name==='chipped:smooth_stone_bricks'))&&

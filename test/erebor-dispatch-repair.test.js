@@ -76,3 +76,17 @@ test('water at the surveyed gate footing only admits its published solid masonry
   assert.equal(interiorWorldCheck('.',{...args,completed:true}),false);
   entities=[{x:480,y:96,z:-10016}];assert.equal(interiorWorldCheck('.',args),false);
 });
+
+test('only the surveyed snow cells can be excavated on the gate-foot rest plans',t=>{
+  let block='minecraft:snow',entities=[];
+  t.mock.method(Region,'open',()=>({chunk:(x,z)=>({xPos:x,zPos:z,Status:'minecraft:full',sections:[{Y:5,block_states:{palette:[{Name:block}]}}],block_entities:entities})}));
+  const cells=new Int16Array(32768).fill(-1);cells[29*1024+4*32]=0;
+  const bytes=tileNBT([{name:'minecraft:air'}],cells,'clear').bytes;
+  const args={bytes,kind:'clear',anchor:[384,64,-10080]};
+  assert.equal(interiorWorldCheck('.',args),true);
+  assert.equal(interiorWorldCheck('.',{...args,completed:true}),false);
+  assert.equal(interiorWorldCheck('.',{...args,anchor:[385,64,-10080]}),false);
+  block='minecraft:stone_bricks';assert.equal(interiorWorldCheck('.',args),false);
+  block='minecraft:snow';entities=[{x:384,y:93,z:-10076,id:'minecraft:chest'}];
+  assert.equal(interiorWorldCheck('.',args),false);
+});
