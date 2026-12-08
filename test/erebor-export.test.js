@@ -10,6 +10,27 @@ import {parseStructure} from '../src/nbt.js';
 import {buildServer} from '../src/server.js';
 import {decodePng} from '../src/preview/png.js';
 
+test('gate residual omits matching blocks, air and equipment and emits only the surveyed work',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'erebor-gate-rest-'));
+ try{
+  writeWorld(dir,[{cx:0,cz:0,blocks:[
+   {x:1,y:5,z:1,name:'minecraft:stone'},{x:2,y:5,z:1,name:'minecraft:stone_bricks'},
+   {x:3,y:5,z:1,name:'minecraft:stone'},{x:4,y:5,z:1,name:'ae2:cable_bus'}]}]);
+  const cells=new Int16Array(32**3).fill(-1),start=5*1024+32;
+  for(const [x,s] of [[1,1],[2,1],[3,0],[4,0],[5,0]])cells[start+x]=s;
+  const tile={id:'X0_Y0_Z0',origin:[0,0,0],size:[32,32,32],cannon:'K37',cannonPosition:[1,3,1],cells};
+  const scene={revision:5,palette:[{name:'minecraft:air'},{name:'minecraft:stone_bricks'}]};
+  const {bytes,report}=architecturePackage(scene,{id:'E02_905',group:'E02',title:'Tor',tiles:[tile]},dir,{id:'erebor',version:12},true);
+  assert.equal(report.blocks,1);assert.equal(report.clearBlocks,1);assert.equal(report.protectedCells,1);
+  for(const f of report.files){
+   assert.match(f.id,/_REST_/);
+   const plan=parseStructure(storedZipEntry(bytes,f.fileName));
+   if(f.kind==='clear')assert.deepEqual(plan.clear,[3,5,1]);
+   else assert.deepEqual(plan.placed,[{x:1,y:5,z:1,name:'minecraft:stone_bricks'}]);
+  }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test('architecture protects machines and inventories, excludes unknown excavation, leaves the world unchanged',()=>{
  const dir=mkdtempSync(join(tmpdir(),'erebor-protection-'));
  try{writeWorld(dir,[{cx:0,cz:0,blocks:[{x:4,y:5,z:4,name:'minecraft:chest'},{x:14,y:5,z:14,name:'ae2:cable_bus'}],blockEntities:[{id:'minecraft:chest',x:4,y:5,z:4}]}]);const before=readFileSync(join(dir,'region','r.0.0.mca'));

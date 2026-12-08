@@ -6,7 +6,10 @@ import {buildEreborDesign} from './erebor-design.js';
 import {hallExport} from './erebor-hall-split.js';
 import {drawGoldHalls,finishingScene,finishId,finishRoom} from './erebor-gold-halls.js';
 import {interiorWorldCheck} from './erebor-interior.js';
-try{if(d.transferChecks){
+import {gateRepair} from './erebor-gate-repair.js';
+try{if(d.gateSources){
+ parentPort.postMessage({ok:true,result:gateRepair(d.project,d.gateSources,d.worldDir)});
+}else if(d.transferChecks){
  parentPort.postMessage({ok:true,result:d.transferChecks.map(check=>({name:check.name,result:interiorWorldCheck(d.worldDir,{...check,bytes:Buffer.from(check.bytes)})}))});
 }else if(d.hallSources){
  parentPort.postMessage({ok:true,result:hallExport(d.hallSources,d.worldDir)});

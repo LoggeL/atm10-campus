@@ -11,6 +11,7 @@ import {sendPackagePreview} from './preview/service.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {dispatchRepair,replacementParents,neighborPack} from './erebor-dispatch-repair.js';
 import {sendCachedJson} from './http-cache.js';
+import {gateRepairId,gateSources} from './erebor-gate-repair.js';
 
 export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){const db=campus.db,previews=new Map(),manifests=new Map();let busy=false;
  db.exec(`CREATE TABLE IF NOT EXISTS project_architecture_packages(project_id TEXT NOT NULL REFERENCES build_projects(id),base_version INTEGER NOT NULL,revision INTEGER NOT NULL,package_id TEXT NOT NULL,sha256 TEXT NOT NULL,zip BLOB NOT NULL,report_json TEXT NOT NULL,saved_at TEXT NOT NULL,user_id INTEGER REFERENCES users(id),PRIMARY KEY(project_id,base_version,revision,package_id))`);
@@ -28,6 +29,15 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
   const guard=()=>{if(split||parents.length){if(split||!b.dryRun)requireActor(req,'admin');if(p.version!==12||DESIGN_REVISION!==5)throw new HttpError(409,'Standort oder Entwurf geändert.');}};
   guard();
   const prepare=async()=>{
+   if(b.package===gateRepairId){
+    const completed=db.prepare('SELECT 1 FROM erebor_finished_plans WHERE version=? AND site=? AND name=?');
+    const sources=gateSources.map(([part,id,sha])=>{
+      const source=row(p,part),f=source&&JSON.parse(source.report_json).files.find(file=>file.id===id&&file.sha256===sha);
+      if(!f||!completed.get(p.version,f.cannon,id))throw new HttpError(409,'Am Tor fehlt eine Originaldatei oder ihre Fertigmeldung: '+id);
+      return {f,bytes:storedZipEntry(source.zip,f.fileName)};
+    });
+    return run({project:p,gateSources:sources,worldDir:campus.config.worldSources.live});
+   }
    if(parents.length){
     const {entries,position,candidates}=campus.checkDispatchRepair(p.version,b.package);
     const sources=entries.map(e=>{
