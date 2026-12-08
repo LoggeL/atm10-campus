@@ -8,6 +8,7 @@ import {ereborUploadName} from './erebor-file.js';
 import {tx} from './db.js';
 import {witnessedUrn} from './erebor-manual-urn.js';
 import {readySurface,oldTreeInput} from './erebor-landscape-work.js';
+import {isRavenhillRepair} from './erebor-ravenhill.js';
 
 export const parallelLayout=JSON.parse(readFileSync(new URL('./erebor-fleet/parallel.json',import.meta.url)));
 const ambiguousInspect='Minecraft hat keine eindeutige Antwort für diese Kanonenposition geliefert. Bitte erneut prüfen.';
@@ -45,6 +46,19 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
     const row=lookup.get(v,site,slot);
     let job=row?.job&&JSON.parse(row.job);
     if(!signal?.state||(!job&&(!signal.ready||!enabled()||signal.upload||signal.state!=='STOPPED')))return;
+    // The installed bridge rejected these specific new revisions before
+    // insertion. Release only an untouched reservation on a proven empty slot.
+    if(v===12&&isRavenhillRepair(job?.source?.part)&&job.interior&&
+       row.message==='Zusatzkanonen bauen nur Cleanstone des eigenen Standortes.'&&
+       !job.loaded&&!job.started&&!job.startPending&&!job.placed&&!job.seen&&!job.tainted&&
+       signal.empty===true&&!signal.upload&&signal.state==='STOPPED'&&Date.now()-at<15000){
+      const {observed}=await request('erebor-inspect',{site:key,version:v});
+      if(current()&&enabled()&&emptyStopped(observed)){
+        db.prepare("UPDATE erebor_helpers SET name=NULL,job=NULL,message='Rabenberg an Hauptkanone zurückgegeben' WHERE version=? AND site=? AND slot=? AND job=? AND message=?")
+          .run(v,site,slot,row.job,row.message);
+      }
+      return;
+    }
     const successor=job?.surface&&interior?.landscape?.successor?.(v,site,slot,job);
     if(successor&&enabled()&&current()&&signal.ready&&signal.empty===true&&!signal.upload&&signal.state==='STOPPED'&&
        !signal.finish&&Date.now()-at<15000){

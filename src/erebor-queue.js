@@ -1,6 +1,6 @@
 import {sectionScope} from './erebor-section-scope.js';
 import {templePackage} from './erebor-temple.js';
-import {rollbackPackage,watchPackage} from './erebor-ravenhill.js';
+import {rollbackPackage,watchPackage,isRavenhillRepair} from './erebor-ravenhill.js';
 import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,ravenhillSurveyHold,terrainWork} from './erebor-interior.js';
 import {landscapeQueue,readySurface,releasedSurface,oldTreeInput} from './erebor-landscape-work.js';
 import {mountainTop} from './project-stone.js';
@@ -144,6 +144,7 @@ export function registerEreborQueue(app,campus){
   const checks=new Map();let worldChecks=0;
   for(const e of interiorFrontier(open,taken,projectWork||slot==='A',slot)){
    if(ravenhillSurveyHold(v,e.name)){explain('Rabenberg: Steig über dem Tal ungestützt',e.name);continue;}
+   if(slot!=='A'&&isRavenhillRepair(e.part)){explain('Rabenberg-Umbau über die Hauptkanone',e.name);continue;}
    if(e.part===watchPackage&&!ravenhillCleared(v)){explain('Wacht wartet auf den Rabenberg-Rückbau',e.name);continue;}
    if(retained&&(e.name!==retained.desired.blueprint||isRetired(v,e.name)||hallParents.includes(e.name)&&hasHallSplit(v)))continue;
    if(e.finishing&&(!projectWork||open.some(other=>other.group===e.group&&other.origin&&other.size&&

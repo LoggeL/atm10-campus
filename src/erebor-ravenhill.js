@@ -8,6 +8,7 @@ import {chunkBlockReader} from './terrain.js';
 import {ravenhillWatch} from './ravenhill-watch.js';
 
 export const rollbackPackage='E27_908',watchPackage='E27_909';
+export const isRavenhillRepair=id=>id===rollbackPackage||id===watchPackage;
 const fleet=JSON.parse(readFileSync(new URL('./erebor-fleet/stations.json',import.meta.url))).sites;
 const air=id=>['minecraft:air','minecraft:cave_air','minecraft:void_air'].includes(id);
 export const legacyRavenhillFile=f=>f.kind==='build'&&(
