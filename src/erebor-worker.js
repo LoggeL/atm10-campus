@@ -8,7 +8,13 @@ import {drawGoldHalls,finishingScene,finishId,finishRoom} from './erebor-gold-ha
 import {interiorWorldCheck} from './erebor-interior.js';
 import {gateRepair} from './erebor-gate-repair.js';
 import {templePackage,templeTiles} from './erebor-temple.js';
-try{if(d.package===templePackage){
+import {watchPackage,rollbackExport,watchExport} from './erebor-ravenhill.js';
+import {showRavenhillWatch} from './ravenhill-watch.js';
+try{if(d.rollbackSources){
+ parentPort.postMessage({ok:true,result:rollbackExport(d.project,d.rollbackSources,d.worldDir)});
+}else if(d.package===watchPackage){
+ parentPort.postMessage({ok:true,result:watchExport(d.project,d.worldDir)});
+}else if(d.package===templePackage){
  const result=architecturePackage({revision:5,palette:[{name:'minecraft:air',props:{}}]},templeTiles(d.project),d.worldDir,d.project,true);
  if(result.report.unknownCells||!result.report.files.length)throw Error('Keine offenen bekannten Tempelzellen oder Weltaufnahme unvollständig.');
  parentPort.postMessage({ok:true,result});
@@ -20,6 +26,7 @@ try{if(d.package===templePackage){
  parentPort.postMessage({ok:true,result:hallExport(d.hallSources,d.worldDir)});
 }else{const plan=d.project.plan,withFinish=Boolean(plan.interiorExpansion&&finishRoom(d.preview));
  const design=buildEreborDesign(plan,withFinish?drawGoldHalls:undefined);
+ if(d.preview&&d.correctedRavenhill)showRavenhillWatch(design,plan);
  const extra=plan.interiorExpansion&&(!d.preview&&!d.package||finishId(d.package))?finishingScene(plan,design):null;
  const scene=d.package&&extra?extra:compileErebor(plan,design);let result;
  if(d.preview)result=ereborMesh(scene,d.project.plan,d.preview,d.cut,d.navigation);

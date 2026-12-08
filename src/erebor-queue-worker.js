@@ -6,12 +6,30 @@ import {nearestStoneCannon,stoneFileName} from '../public/assets/stone-placement
 import {compileErebor} from './erebor-tiles.js';
 import {architecturePackage} from './erebor-export.js';
 import {storedZipEntry} from './zip.js';
+import {legacyStateReader,matchesLegacy,rollbackPackage,watchPackage} from './erebor-ravenhill.js';
+import {ravenhillWatch} from './ravenhill-watch.js';
 import {stoneTargetsFilled} from './erebor-stone-targets.js';
 
 const {project,world}=workerData;
 let bySite;
 let scene;
+let legacy,watch;
 function next({site,cursor,phase,architecture,verifyStone,interiorCheck}) {
+ if(interiorCheck?.ravenhill===rollbackPackage){
+  scene??=compileErebor(project.plan);legacy??=legacyStateReader(scene);
+  interiorCheck.ravenhillCheck=(x,y,z,state)=>{
+   const expected=legacy(x,y,z);
+   return interiorCheck.kind==='clear'&&!!expected&&(['minecraft:air','minecraft:cave_air','minecraft:void_air'].includes(state.Name)||matchesLegacy(expected,state));
+  };
+ }
+ if(interiorCheck?.ravenhill===watchPackage){
+  watch??=ravenhillWatch(project.plan);
+  interiorCheck.ravenhillCheck=(x,y,z,state,pt,at)=>{
+   const expected=watch.cells.get([x,y,z].join(',')),support=watch.footings.get([x,z].join(','));
+   return interiorCheck.kind==='build'&&expected?.name===pt.name&&(support===undefined||at(x,support,z).Name==='minecraft:stone')&&
+    (['minecraft:air','minecraft:cave_air','minecraft:void_air','minecraft:snow'].includes(state.Name)||matchesLegacy(expected,state));
+  };
+ }
  if(interiorCheck)return interiorWorldCheck(world,interiorCheck);
  if(verifyStone)return stoneTargetsFilled(world,verifyStone);
  if(phase==='stone'){

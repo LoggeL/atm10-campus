@@ -32,7 +32,7 @@ export function interiorFrontier(open,taken,allArchitecture=false,slot='A'){
   levels.get(y).push(entry);
  }
  for(const levels of columns.values()){
-  const lowest=Math.min(...levels.keys());
+  const lowest=Math.min(...[...levels].filter(([,entries])=>entries.some(e=>!ravenhillSurveyHold(e.sourceVersion,e.name))).map(([y])=>y));
   for(const [y,entries] of levels){
    const split=entries.filter(e=>e.parent&&e.slot&&e.stage==='clear');
    if(split.length){
@@ -43,12 +43,13 @@ export function interiorFrontier(open,taken,allArchitecture=false,slot='A'){
     continue;
    }
    if(entries.some(e=>taken.has(e.name)))continue;
-   const base=entries.filter(e=>!e.finishing),phase=base.length?base:entries;
-   const first=phase.find(e=>e.part===templePackage&&e.stage==='clear')??phase.find(e=>e.stage==='clear')??(y===lowest&&phase.find(e=>e.stage==='build'));
+   const released=entries.filter(e=>!ravenhillSurveyHold(e.sourceVersion,e.name));
+   const base=released.filter(e=>!e.finishing),phase=base.length?base:released;
+   const first=phase.find(e=>e.part==='E27_908'&&e.stage==='clear')??phase.find(e=>e.part===templePackage&&e.stage==='clear')??phase.find(e=>e.stage==='clear')??(y===lowest&&phase.find(e=>e.stage==='build'));
    if(first)candidates.push(first);
   }
  }
- return candidates.sort((a,b)=>Number(!!b.slot)-Number(!!a.slot)||a.origin[1]-b.origin[1]);
+ return candidates.sort((a,b)=>Number(!!b.slot)-Number(!!a.slot)||Number(b.part==='E27_908')-Number(a.part==='E27_908')||a.origin[1]-b.origin[1]);
 }
 export function interiorColumns(origin,size,base){
  const out=[];
@@ -83,7 +84,7 @@ export function terrainWork(version,site,e){
  const [x,y,z]=e.origin,phase=e.stage==='clear'?'AUSHUB':'BAU';
  return e.name===`EREBOR_${e.group}_${phase}_${site}_X${x}_Y${y}_Z${z}_R5`?e.group:null;
 }
-export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false}){
+export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false,ravenhillCheck=null}){
  const rejected=reason=>details?reason:false;
  const plan=parseStructure(bytes,completed);
  if(plan.entities||plan.blockEntities||!['build','clear','surface'].includes(kind))return false;
@@ -114,6 +115,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
   const x=pt.x+anchor[0],y=pt.y+anchor[1],z=pt.z+anchor[2],cx=x>>4,cz=z>>4,key=cx+','+cz;
   if(minimumSave&&stamps.get(key)<minimumSave)return false;
   const at=readers.get(key),state=at(x,y,z),name=state.Name;
+  if(ravenhillCheck&&!ravenhillCheck(x,y,z,state,pt,at))return rejected('Rabenberg-Ziel oder Felsauflager geändert bei '+[x,y,z].join(' / '));
   if(templeCleanup){
    const expected=templeCells.get([x,y,z].join(','));
    if(kind!=='clear'||!expected||!air(name)&&name!==expected)return rejected('Tempelzelle geändert: '+[x,y,z].join(' / '));
@@ -142,7 +144,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(sapling&&!grown&&!saplingSoil(planned.get(index(pt)-sx*sz)??at(x,y-1,z).Name))return rejected('Pflanzboden fehlt bei '+[x,y,z].join(' / '));
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
-    !templeCleanup&&!(publishedMountainWork&&isEreborGround(name))&&
+    !ravenhillCheck&&!templeCleanup&&!(publishedMountainWork&&isEreborGround(name))&&
     !(gateSnow&&name==='minecraft:snow')&&
     !(terrainWorkGroup==='E23'&&kind==='clear'&&name.endsWith('_ore')&&isPublishedTerrain(name))&&
     !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&isPublishedTerrain(name)&&

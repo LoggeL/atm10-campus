@@ -13,6 +13,7 @@ import {dispatchRepair,replacementParents,neighborPack} from './erebor-dispatch-
 import {sendCachedJson} from './http-cache.js';
 import {gateRepairId,gateSources} from './erebor-gate-repair.js';
 import {decorationPack} from './erebor-temple.js';
+import {rollbackPackage,watchPackage,legacyRavenhillFile} from './erebor-ravenhill.js';
 
 export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){const db=campus.db,previews=new Map(),manifests=new Map();let busy=false;
  db.exec(`CREATE TABLE IF NOT EXISTS project_architecture_packages(project_id TEXT NOT NULL REFERENCES build_projects(id),base_version INTEGER NOT NULL,revision INTEGER NOT NULL,package_id TEXT NOT NULL,sha256 TEXT NOT NULL,zip BLOB NOT NULL,report_json TEXT NOT NULL,saved_at TEXT NOT NULL,user_id INTEGER REFERENCES users(id),PRIMARY KEY(project_id,base_version,revision,package_id))`);
@@ -27,7 +28,7 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
   return reply.type('application/zip').header('Cache-Control','private, no-store').header('Content-Disposition','attachment; filename="erebor-baufeld-dekoration.zip"').send(decorationPack());
  });
  app.get('/api/projects/:id/architecture/manifest',async(req,reply)=>{const p=project(req);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,...await manifest(p)});});
- app.get('/api/projects/:id/architecture/preview',async(req,reply)=>{const p=project(req);if(!ereborViewTarget(p.plan,req.query.zone))throw new HttpError(400,'Gültiger Bauteil erforderlich');return reply.header('Cache-Control','private, no-store').send({baseVersion:p.version,...await run({project:p,preview:req.query.zone,cut:req.query.cut==='1',navigation:req.query.navigation==='1'})});});
+ app.get('/api/projects/:id/architecture/preview',async(req,reply)=>{const p=project(req);if(!ereborViewTarget(p.plan,req.query.zone))throw new HttpError(400,'Gültiger Bauteil erforderlich');return reply.header('Cache-Control','private, no-store').send({baseVersion:p.version,...await run({project:p,preview:req.query.zone,correctedRavenhill:!!row(p,watchPackage),cut:req.query.cut==='1',navigation:req.query.navigation==='1'})});});
  app.get('/api/projects/:id/architecture',async(req,reply)=>{const p=project(req),rows=db.prepare('SELECT report_json,saved_at,sha256 FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? ORDER BY package_id').all(p.id,p.version,DESIGN_REVISION);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,revision:DESIGN_REVISION,packages:rows.map(summary)});});
  app.post('/api/projects/:id/architecture/prepare',async req=>{const actor=requireActor(req,'write'),p=project(req),b=req.body;if(!b||b.baseVersion!==p.version)throw new HttpError(409,'Aktuelle baseVersion verwenden.');if(typeof b.dryRun!=='boolean'||!/^([ES]\d{1,2}[AB]?)_\d{3}$/.test(b.package||''))throw new HttpError(400,'dryRun und gültige Paketkennung erforderlich.');const exists=row(p,b.package);
   const split=b.package===hallPackage;
@@ -35,6 +36,19 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
   const guard=()=>{if(split||parents.length){if(split||!b.dryRun)requireActor(req,'admin');if(p.version!==12||DESIGN_REVISION!==5)throw new HttpError(409,'Standort oder Entwurf geändert.');}};
   guard();
   const prepare=async()=>{
+   if(b.package===rollbackPackage){
+    const sources=[];
+    for(const id of ['E27_001','E27_002','E27_003','E03_001']){
+     const pkg=row(p,id);
+     if(!pkg)throw new HttpError(409,'Veröffentlichte R5-Quelle fehlt: '+id);
+     for(const f of JSON.parse(pkg.report_json).files.filter(legacyRavenhillFile)){
+      sources.push({f,bytes:storedZipEntry(pkg.zip,f.fileName)});
+     }
+    }
+    if(sources.length!==67)throw new HttpError(409,'Bestand der 67 R5-Bauabschnitte hat sich geändert.');
+    return run({project:p,rollbackSources:sources,worldDir:campus.config.worldSources.live});
+   }
+   if(b.package===watchPackage&&!row(p,rollbackPackage))throw new HttpError(409,'Zuerst den Rückbau am Rabenberg veröffentlichen.');
    if(b.package===gateRepairId){
     const completed=db.prepare('SELECT 1 FROM erebor_finished_plans WHERE version=? AND site=? AND name=?');
     const sources=gateSources.map(([part,id,sha])=>{
