@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacyStateReader,matchesLegacy} from '../src/erebor-ravenhill.js';
 import {interiorFrontier} from '../src/erebor-interior.js';
+import {parallelFleet} from '../src/erebor-parallel.js';
+import {DatabaseSync} from 'node:sqlite';
 
 test('rollback preserves the gate and validates the original stair orientation',()=>{
  const stair={name:'minecraft:stone_brick_stairs',props:{facing:'west',half:'bottom'}};
@@ -19,4 +21,26 @@ test('a held legacy plan cannot block the corrected blueprint on a higher level'
  const cut=file('EREBOR_E27_REST_AUSHUB_K14_X416_Y64_Z-10272_R9',64,'clear','E27_908');
  assert.deepEqual(interiorFrontier([old,build],new Set(),true),[build]);
  assert.deepEqual(interiorFrontier([old,cut,build],new Set(),true),[cut]);
+});
+test('a rejected Ravenhill helper reservation returns to the main queue only after the actual slot is empty',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const job={interior:true,source:{part:'E27_908'},desired:{blueprint:'EREBOR_E27_REST_AUSHUB_K14_X384_Y64_Z-10208_R9'}};
+ const observed={state:'STOPPED',amountPlaced:0,amountToPlace:0,flyingBlocks:0,inputEmpty:true,
+  printer:{DeferredBlocks:[],EntityProgress:-1,PrintStage:'BLOCKS'}};
+ let inspections=0;
+ const fleet=parallelFleet(db,{}, {},async(action,{site})=>{
+  assert.equal(action,'erebor-inspect');assert.equal(site,'K14B');inspections++;
+  return {observed:{...observed,at:Date.now()/1000}};
+ });
+ try{
+  db.prepare('INSERT INTO erebor_helpers VALUES(12,?,?,?,?,7,?)').run('K14','B',job.desired.blueprint,
+   JSON.stringify(job),'Zusatzkanonen bauen nur Cleanstone des eigenen Standortes.');
+  const refill=()=>fleet.refill({current_version:12},'K14','B',{at:Date.now(),stations:{K14B:{state:'STOPPED',empty:true}}},
+   ()=>true,{},()=>true);
+  observed.item='create:schematic';
+  await refill();assert.ok(fleet.reserved(12,'K14').has(job.desired.blueprint));
+  delete observed.item;
+  await refill();assert.equal(fleet.reserved(12,'K14').size,0);
+  assert.equal(fleet.list(12)[0].completed,7);assert.equal(inspections,2);
+ }finally{db.close();}
 });
