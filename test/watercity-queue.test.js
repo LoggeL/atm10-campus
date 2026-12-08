@@ -21,7 +21,11 @@ test('all nine slots get distinct jobs, recover after restart, and hand off clea
  db.prepare("INSERT INTO project_architecture_packages VALUES('erebor',12,5,'E25_001',?,?,?)").run(JSON.stringify({files}),zipStore(entries),'v1');
  const app={get(){},post(path,cb){routes[path.split('/').pop()]=cb;}};
  const campus={db,config:{worldSources:{live:'.'}}};
- registerWaterQueue(app,campus,async(_w,check)=>!check.completed);
+ let gate;
+ registerWaterQueue(app,campus,async(_w,check)=>{
+   if(gate)await gate;
+   return !check.completed;
+ });
  const post=(slot,route,b)=>routes[route]({actor:{via:'token',scope:'write',user:{role:'admin'}},params:{slot},
    body:{baseVersion:12,computer:({P01:92,P02:94,P03:93})[slot.slice(0,3)],...b}});
  const get=async(slot)=>{
@@ -29,7 +33,15 @@ test('all nine slots get distinct jobs, recover after restart, and hand off clea
    return post(slot,'plan',{dryRun:false,expect:before.job.desired.blueprint});
  };
  const rows=[];
- for(const s of ['P01','P02','P03'])for(const l of 'ABC')rows.push(await get(s+l));
+ rows.push(await get('P01A'));
+ let release;
+ gate=new Promise(resolve=>{release=resolve;});
+ const scanning=post('P02A','plan',{dryRun:true});
+ try{
+   assert.equal((await get('P01A')).id,rows[0].id);
+   await assert.rejects(post('P03A','plan',{dryRun:true}),/Andere Wasserstadt-Vergabe/);
+ }finally{release();gate=null;await scanning;}
+ for(const s of ['P01','P02','P03'])for(const l of 'ABC')if(s+l!=='P01A')rows.push(await get(s+l));
  assert.equal(new Set(rows.map(r=>r.job.desired.blueprint)).size,9);
  assert.equal((await get('P01A')).id,rows[0].id);
  const job=rows[0], msg={id:job.id,sha:job.job.desired.sha256,placed:12};

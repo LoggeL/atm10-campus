@@ -43,7 +43,7 @@ def api(token,slot,route,**fields):
 
 def setup_pc(console,root,site):
     cid,pc,chest,bridge,places=SITES[site]
-    row=dict(computer=pc,chest=chest,bridge=bridge,cannon=places[0],computerBlock="computercraft:computer_advanced",inventoryBlock="sophisticatedstorage:netherite_chest")
+    row=dict(site=site,computer=pc,chest=chest,bridge=bridge,cannon=places[0],computerBlock="computercraft:computer_advanced",inventoryBlock="sophisticatedstorage:netherite_chest")
     if console.computer(row)!=cid: raise ValueError(site+" Computer-ID oder Hardware abweichend.")
     disk=root/str(cid)
     if disk.is_symlink() or not disk.is_dir(): raise ValueError("Computerdisk fehlt: "+site)

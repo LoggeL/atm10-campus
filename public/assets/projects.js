@@ -1,6 +1,6 @@
 import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261207-atm10-v1';
 import { api, copyText } from './campus-client.js?v=20261207-atm10-v1';
-import { withWorldCoordinates } from './project-coordinates.js?v=20261207-atm10-v1';
+import { withWorldCoordinates } from './project-coordinates.js?v=20261208-tor';
 import { installStoneControls, buildingModsHtml } from './project-stone-ui.js?v=20261207-atm10-v1';
 import { renderExistingProject } from './project-existing.js?v=20261207-atm10-v1';
 import { coordinateFields } from './placement.js?v=20261207-atm10-v1';

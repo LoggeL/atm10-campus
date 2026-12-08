@@ -29,6 +29,10 @@ test('site survey keeps unknown chunks distinct from air and reads saved terrain
   const app=await buildServer({dataDir:join(dir,'db'),worldSources:{live:world},snapshotIntervalMin:0,maxUploadBytes:1024*1024,publicUrl:'http://test',bootstrapInvite:'terrain-test-bootstrap',cookieSecure:false});
   try {
     const q={from:[-16,-16],to:[0,0],step:16,probeY:87}, data=surveyTerrain(world,q);
+    const columns=surveyTerrain(world,terrainQuery({from:'-16,-16',to:'0,0',step:1,y:79,toY:80}));
+    assert.deepEqual(columns.samples[0][8].map(i=>columns.palette[i]),['minecraft:grass_block','minecraft:oak_leaves']);
+    assert.equal(columns.samples.find(([x,z])=>x===0&&z===0)[7],false);
+    assert.throws(()=>terrainQuery({from:'0,0',to:'127,127',step:1,y:0,toY:32}));
     assert.equal(data.coverage.samplesMissing,3);assert.equal(data.coverage.chunksLoaded,1);
     const s=data.samples.find(s=>s[7]);assert.deepEqual(s.slice(0,4),[-16,-16,95,79]);assert.equal(data.palette[s[5]],'minecraft:grass_block');assert.equal(data.palette[s[6]],'minecraft:oak_leaves');
     assert.equal(data.blockEntities.length,1);assert.equal(data.samples.filter(s=>!s[7]).every(s=>s[2]===null),true);

@@ -17,11 +17,17 @@ export function terrainQuery(query) {
   const a = pair(query.from), b = pair(query.to);
   const from = a.map((v, i) => Math.min(v, b[i])), to = a.map((v, i) => Math.max(v, b[i]));
   const step = Number(query.step ?? 16), probeY = Number(query.y ?? 87);
-  if (!Number.isInteger(step) || step < 4 || step > 64) throw Error('step muss 4–64 sein.');
+  const top = query.toY === undefined ? undefined : Number(query.toY);
+  const minStep = top === undefined ? 4 : 1;
+  if (!Number.isInteger(step) || step < minStep || step > 64) throw Error(`step muss ${minStep}–64 sein.`);
   if (!Number.isInteger(probeY) || probeY < -64 || probeY > 319) throw Error('y muss −64–319 sein.');
   const size = to.map((v, i) => v - from[i] + 1);
   const samples = size.reduce((n, s) => n * (Math.floor((s - 1) / step) + 1), 1);
   if (size.some(s => s > 1536) || samples > 40000) throw Error('Maximal 1536 × 1536 Blöcke und 40.000 Stichproben.');
+  if (top !== undefined) {
+    if (!Number.isInteger(top) || top < probeY || top > 319 || samples * (top - probeY + 1) > 150000) throw Error('Ungültiger Höhenbereich oder mehr als 150.000 Blockproben.');
+    return { from, to, step, probeY, toY: top };
+  }
   return { from, to, step, probeY };
 }
 
@@ -84,7 +90,13 @@ export function surveyTerrain(worldDir, options) {
             if (topY === null) { topY = y; top = n; }
             if (!skipGround(n)) { groundY = y; ground = n; break; }
           }
-          samples.push([x, z, topY, groundY, id(top), id(ground), id(at(x, probeY, z)), true]);
+          const sample = [x, z, topY, groundY, id(top), id(ground), id(at(x, probeY, z)), true];
+          if (options.toY !== undefined) {
+            const column = [];
+            for(let y=probeY;y<=options.toY;y++) column.push(id(at(x,y,z)));
+            sample.push(column);
+          }
+          samples.push(sample);
         } catch { samplesMissing++; samples.push([x, z, null, null, null, null, null, false]); }
       }
       for (const be of chunk.block_entities || []) if (be.x >= from[0] && be.x <= to[0] && be.z >= from[1] && be.z <= to[1]) {
@@ -105,6 +117,7 @@ export function surveyTerrain(worldDir, options) {
   }
   return { source: 'live-saved-region-files', capturedAt: new Date().toISOString(), bounds: { from, to }, step, probeY,
     legend: 'samples: [x,z,topY,groundY,topPalette,groundPalette,probePalette,known]. Ground ignores common foliage, NOT water or structures. Unknown chunks are not air.',
+    ...(options.toY === undefined ? {} : {toY: options.toY, columnEncoding: 'samples[8] for known columns: palette indices from probeY through toY inclusive'}),
     palette, samples, blockEntities, structures, regions, errors,
     coverage: { chunksLoaded, chunksMissing, samples: samples.length, samplesMissing, truncatedEntities }, durationMs: Date.now() - started,
     limitations: 'Sampled saved Overworld terrain, not an atomic live snapshot. Plants can affect ground heights. Unsampled obstacles and caves are not checked; block entities may be naturally generated.' };

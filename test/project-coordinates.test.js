@@ -1,6 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {withWorldCoordinates} from '../public/assets/project-coordinates.js';
+test('gate and river descriptions follow the relocated project origin',()=>{
+ const zone=(id,feature)=>({id,bounds:[[-120,-8,-24],[120,128,0]],features:[feature]});
+ const p={worldOrigin:[384,88,-10000],rotationDegrees:90,zones:[zone('E02','240 breite, 128 hohe Ostfassade: Welt X−988…−965'),zone('E23','Verlauf: Quellausgang (−964,80,450)')]};
+ const [gate,river]=withWorldCoordinates(p).zones;
+ assert.match(gate.features[0],/X 360 bis 383 und von Z -10120 bis -9881/);
+ assert.match(river.features[0],/384 \/ 80 \/ -10016/);
+ assert.match(river.features[0],/524 \/ 80 \/ -10000/);
+});
 test('expanded and new Erebor rooms display without cached worldBounds',()=>{
  const p={worldOrigin:[-964,88,466],rotationDegrees:90,zones:[{id:'E05',bounds:[[-75,-8,-294],[75,80,-24]],floors:[0,32],worldBounds:[[0,0,0],[1,1,1]]},{id:'E30',bounds:[[-664,-4,-400],[-536,48,-256]],floors:[0,24]}]};
  const normalized=withWorldCoordinates(p);

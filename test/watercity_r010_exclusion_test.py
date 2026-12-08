@@ -50,6 +50,10 @@ except ValueError as e:assert 'excluded' in str(e)
 else:raise AssertionError('packaged guard bypass')
 """
   for name in ['wasserstadt-dauerbetrieb.pyz','wasserstadt-p02-v1.pyz']:
-   r=subprocess.run([sys.executable,'-I','-c',code,str(repo/'public/assets'/name)],capture_output=True,text=True)
+   probe=code
+   if name=='wasserstadt-dauerbetrieb.pyz':
+    # The clear-plan path imports this module lazily, after the initial reservation.
+    probe += '\nfrom campus_erebor import validate_clear\n'
+   r=subprocess.run([sys.executable,'-I','-c',probe,str(repo/'public/assets'/name)],capture_output=True,text=True)
    self.assertEqual(r.returncode,0,r.stderr)
 if __name__=='__main__':unittest.main()

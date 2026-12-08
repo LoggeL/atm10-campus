@@ -1,6 +1,7 @@
 // Erebor architecture, revision 5. Integer, half-open cuboids; local +Z faces east.
 // Empty cells are excavation intent, NEVER implicitly part of a placement file.
 import {gunzipSync} from 'node:zlib';
+import {riverRoute} from '../public/assets/project-coordinates.js';
 import {appendExpandedInterior,appendExpandedOps,addExpansion,interiorBasis} from './erebor-expansion.js';
 
 import {balanceRooms,centeredStarts,hallColumns,tuffStripes} from './erebor-symmetry.js';
@@ -136,7 +137,7 @@ function outside(d,p){
 
 function landscape(d){
  // The river is an explicit lined channel, not its enormous rectangular reservation.
- d.group='E23';const route=[[16,-8,0],[0,-8,140],[-214,-18,184],[-384,-25,314],[-534,-25,464]];for(let k=1;k<route.length;k++){const a=route[k-1],b=route[k],n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[2]-a[2]));for(let i=0;i<=n;i++){const t=i/n,x=Math.round(a[0]+(b[0]-a[0])*t),z=Math.round(a[2]+(b[2]-a[2])*t),y=Math.round(a[1]+(b[1]-a[1])*t);d.box(x-9,y-7,z-9,x+9,y-4,z+9,'minecraft:stone');d.clear(x-7,y-4,z-7,x+7,y+3,z+7);d.box(x-9,y-4,z-9,x-7,y+1,z+9,M.pillar);d.box(x+7,y-4,z-9,x+9,y+1,z+9,M.pillar);}}
+ d.group='E23';const route=riverRoute;for(let k=1;k<route.length;k++){const a=route[k-1],b=route[k],n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[2]-a[2]));for(let i=0;i<=n;i++){const t=i/n,x=Math.round(a[0]+(b[0]-a[0])*t),z=Math.round(a[2]+(b[2]-a[2])*t),y=Math.round(a[1]+(b[1]-a[1])*t);d.box(x-9,y-7,z-9,x+9,y-4,z+9,'minecraft:stone');d.clear(x-7,y-4,z-7,x+7,y+3,z+7);d.box(x-9,y-4,z-9,x-7,y+1,z+9,M.pillar);d.box(x+7,y-4,z-9,x+9,y+1,z+9,M.pillar);}}
  d.group='E24';// Irregular ellipse, defined shoreline at Y63, 8–20 blocks deep. No water placed.
  for(let z=84;z<1104;z+=4)for(let x=-1154;x<-334;x+=4){if(Number.isSafeInteger(d.plan.site?.lakeEastShoreX)&&d.plan.worldOrigin[0]+z+4>d.plan.site.lakeEastShoreX)continue;const dx=(x+744)/410,dz=(z-594)/510,r=Math.hypot(dx,dz),angle=Math.atan2(dz,dx),edge=1+.035*Math.sin(angle*5)+.025*Math.sin(angle*9);if(r>edge)continue;const depth=8+Math.floor(12*Math.max(0,1-r/edge)),y=-25-depth;d.box(x,y-2,z,x+4,y,z+4,r>edge-.08?'minecraft:gravel':'minecraft:stone');d.clear(x,y,z,x+4,-25,z+4);if(r>edge-.03){d.box(x,-26,z,x+4,-24,z+4,'minecraft:gravel');if((x+z)%20===0)d.box(x,-24,z,x+1,-21,z+1,'minecraft:sugar_cane');}}
 }

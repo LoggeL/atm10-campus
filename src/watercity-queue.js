@@ -86,20 +86,22 @@ export function registerWaterQueue(app,campus,check=terrain){
     requireActor(req,'write');
     const b=req.body??{},slot=req.params.slot; valid(slot,b);
     if(typeof b.dryRun!=='boolean')throw new HttpError(400,'dryRun angeben.');
+    const idx=index(),existing=ownership(slot);
+    if(existing){
+      const f=idx.byName.get(existing.name);
+      if(!f||!inRange(f.origin,f.size,positions[slot]))fail('Aktiver Plan ist für diese Kanone nicht mehr gültig.');
+      if(!b.dryRun){
+        if(b.expect!==f.id)fail('Vorprüfung wiederholen.');
+        db.prepare('INSERT OR IGNORE INTO watercity_dispatch(id,slot) VALUES(?,?)').run(existing.id,slot);
+        campus.hub?.bump('erebor.watercity');
+      }
+      return materialize(existing,f);
+    }
+    // The lock serializes new assignments. Already reserved printers and
+    // their material feeders can revalidate their own jobs during a world scan.
     if(busy)throw new HttpError(429,'Andere Wasserstadt-Vergabe läuft.');
     busy=true;
     try{
-      const idx=index(),existing=ownership(slot);
-      if(existing){
-        const f=idx.byName.get(existing.name);
-        if(!f||!inRange(f.origin,f.size,positions[slot]))fail('Aktiver Plan ist für diese Kanone nicht mehr gültig.');
-        if(!b.dryRun){
-          if(b.expect!==f.id)fail('Vorprüfung wiederholen.');
-          db.prepare('INSERT OR IGNORE INTO watercity_dispatch(id,slot) VALUES(?,?)').run(existing.id,slot);
-          campus.hub?.bump('erebor.watercity');
-        }
-        return materialize(existing,f);
-      }
       const used=usage(), options=[];
       if(b.input){
         const f=[...idx.byName.values()].find(f=>ereborUploadName(f.fileName,f.sha256)===b.input.file);
