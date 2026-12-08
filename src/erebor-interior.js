@@ -3,12 +3,20 @@ import {Region} from './region.js';
 import {chunkBlockReader} from './terrain.js';
 import {parseStructure} from './nbt.js';
 import {saplingSoil} from './erebor-saplings.js';
-import {isPublishedTerrain} from './erebor-export.js';
+import {isPublishedTerrain,isEreborGround} from './erebor-export.js';
+import {templePackage,templeCells} from './erebor-temple.js';
 
 // Snow left on the two published gate-foot excavation tiles (E02_905).
 const gateSnowClearance=new Set(['384,93,-10076','385,90,-10102','386,90,-10102','387,90,-10102','398,95,-10089']);
 
 export const interiorGroup=id=>/^(?:E(?:0[5-9]|1[0-46-9]|21[AB]|3[0-9])|S[1-4])$/.test(id);
+// The published R5 Ravenhill route floats over the frozen valley. Keep its
+// two original mixed gate-foot tiles on hold too; later surveyed repairs
+// carry their own revisions and can be evaluated independently.
+export function ravenhillSurveyHold(version,name){
+ return version===12&&(/^EREBOR_E27_.*_R5$/.test(name)||
+  /^EREBOR_E03_(?:REST_|AUSBAU_)?(?:AUSHUB|BAU)_\w+_X384_Y64_Z-(?:10080|10112)_R5$/.test(name));
+}
 // Each architecture file occupies one aligned 32³ tile. Excavations on other
 // levels can proceed independently. Build the structure from its lowest open
 // level, after every excavation in that tile has finished.
@@ -36,7 +44,7 @@ export function interiorFrontier(open,taken,allArchitecture=false,slot='A'){
    }
    if(entries.some(e=>taken.has(e.name)))continue;
    const base=entries.filter(e=>!e.finishing),phase=base.length?base:entries;
-   const first=phase.find(e=>e.stage==='clear')??(y===lowest&&phase.find(e=>e.stage==='build'));
+   const first=phase.find(e=>e.part===templePackage&&e.stage==='clear')??phase.find(e=>e.stage==='clear')??(y===lowest&&phase.find(e=>e.stage==='build'));
    if(first)candidates.push(first);
   }
  }
@@ -75,7 +83,7 @@ export function terrainWork(version,site,e){
  const [x,y,z]=e.origin,phase=e.stage==='clear'?'AUSHUB':'BAU';
  return e.name===`EREBOR_${e.group}_${phase}_${site}_X${x}_Y${y}_Z${z}_R5`?e.group:null;
 }
-export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null}){
+export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false}){
  const rejected=reason=>details?reason:false;
  const plan=parseStructure(bytes,completed);
  if(plan.entities||plan.blockEntities||!['build','clear','surface'].includes(kind))return false;
@@ -106,6 +114,10 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
   const x=pt.x+anchor[0],y=pt.y+anchor[1],z=pt.z+anchor[2],cx=x>>4,cz=z>>4,key=cx+','+cz;
   if(minimumSave&&stamps.get(key)<minimumSave)return false;
   const at=readers.get(key),state=at(x,y,z),name=state.Name;
+  if(templeCleanup){
+   const expected=templeCells.get([x,y,z].join(','));
+   if(kind!=='clear'||!expected||!air(name)&&name!==expected)return rejected('Tempelzelle geändert: '+[x,y,z].join(' / '));
+  }
   const protectedEntity=tech.find(b=>{
    // These decorations are exempted by architecture export. Keep their actual
    // cell and support, and keep the full buffer around storage, hives and machines.
@@ -130,6 +142,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(sapling&&!grown&&!saplingSoil(planned.get(index(pt)-sx*sz)??at(x,y-1,z).Name))return rejected('Pflanzboden fehlt bei '+[x,y,z].join(' / '));
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
+    !templeCleanup&&!(publishedMountainWork&&isEreborGround(name))&&
     !(gateSnow&&name==='minecraft:snow')&&
     !(terrainWorkGroup==='E23'&&kind==='clear'&&name.endsWith('_ore')&&isPublishedTerrain(name))&&
     !(terrainWorkGroup==='E20'&&kind==='build'&&outdoor&&isPublishedTerrain(name)&&

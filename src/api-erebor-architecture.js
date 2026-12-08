@@ -12,6 +12,7 @@ import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {dispatchRepair,replacementParents,neighborPack} from './erebor-dispatch-repair.js';
 import {sendCachedJson} from './http-cache.js';
 import {gateRepairId,gateSources} from './erebor-gate-repair.js';
+import {decorationPack} from './erebor-temple.js';
 
 export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){const db=campus.db,previews=new Map(),manifests=new Map();let busy=false;
  db.exec(`CREATE TABLE IF NOT EXISTS project_architecture_packages(project_id TEXT NOT NULL REFERENCES build_projects(id),base_version INTEGER NOT NULL,revision INTEGER NOT NULL,package_id TEXT NOT NULL,sha256 TEXT NOT NULL,zip BLOB NOT NULL,report_json TEXT NOT NULL,saved_at TEXT NOT NULL,user_id INTEGER REFERENCES users(id),PRIMARY KEY(project_id,base_version,revision,package_id))`);
@@ -20,6 +21,11 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
  const manifest=async p=>{const key=p.id+':'+p.version;if(!manifests.has(key)){const m=await run({project:p});manifests.clear();manifests.set(key,m);}return manifests.get(key);};
  const row=(p,id,revision=DESIGN_REVISION,version=p.version)=>db.prepare('SELECT * FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? AND package_id=?').get(p.id,version,revision,id);
  const summary=r=>({...JSON.parse(r.report_json),savedAt:r.saved_at,sha256:r.sha256});
+ app.get('/api/projects/:id/architecture/baufeld-dekoration.zip',async(req,reply)=>{
+  const p=project(req);
+  if(p.version!==12||String(p.plan.worldOrigin)!=='384,88,-10000')throw new HttpError(409,'Standort Erebor geändert.');
+  return reply.type('application/zip').header('Cache-Control','private, no-store').header('Content-Disposition','attachment; filename="erebor-baufeld-dekoration.zip"').send(decorationPack());
+ });
  app.get('/api/projects/:id/architecture/manifest',async(req,reply)=>{const p=project(req);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,...await manifest(p)});});
  app.get('/api/projects/:id/architecture/preview',async(req,reply)=>{const p=project(req);if(!ereborViewTarget(p.plan,req.query.zone))throw new HttpError(400,'Gültiger Bauteil erforderlich');return reply.header('Cache-Control','private, no-store').send({baseVersion:p.version,...await run({project:p,preview:req.query.zone,cut:req.query.cut==='1',navigation:req.query.navigation==='1'})});});
  app.get('/api/projects/:id/architecture',async(req,reply)=>{const p=project(req),rows=db.prepare('SELECT report_json,saved_at,sha256 FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? ORDER BY package_id').all(p.id,p.version,DESIGN_REVISION);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,revision:DESIGN_REVISION,packages:rows.map(summary)});});
@@ -48,7 +54,7 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
     const result=dispatchRepair(b.package,sources,position);
     if(neighborPack(b.package)){
      const checks=candidates.map(candidate=>{const {f,bytes}=sources.find(s=>s.f.id===candidate.name);
-      return {name:f.id,bytes,anchor:f.origin,kind:f.kind,outdoor:candidate.outdoor,details:true};
+      return {name:f.id,bytes,anchor:f.origin,kind:f.kind,outdoor:candidate.outdoor,publishedMountainWork:p.version===12&&DESIGN_REVISION===5,details:true};
      });
      if(!checks.length)throw new HttpError(409,'Die Bergspalte wartet auf eine frühere Bauphase oder Geländefreigabe.');
      const verified=await run({worldDir:campus.config.worldSources.live,transferChecks:checks});

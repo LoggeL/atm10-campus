@@ -1,5 +1,6 @@
 import {sectionScope} from './erebor-section-scope.js';
-import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,terrainWork} from './erebor-interior.js';
+import {templePackage} from './erebor-temple.js';
+import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,ravenhillSurveyHold,terrainWork} from './erebor-interior.js';
 import {landscapeQueue,readySurface,releasedSurface,oldTreeInput} from './erebor-landscape-work.js';
 import {mountainTop} from './project-stone.js';
 import {groupOf,slotsFor} from './erebor-groups.js';
@@ -83,6 +84,8 @@ export function configureEreborQueue(db,b,actor=null){
 export function registerEreborQueue(app,campus){
  const {db,config}=campus,transport=config.cannonBridgeRequest||bridgeClient(config);
  async function request(action,args){
+  if((action==='erebor-prepare'||action==='erebor-start')&&ravenhillSurveyHold(args.version,args.desired?.blueprint))
+   throw Error('Rabenberg R5 zurückgestellt: Der Steig ist über dem Tal ungestützt.');
   const result=await transport(action,args);
   if(action!=='erebor-prepare'||!result?.urnWarming||result.applied!==false||
      !args.desired?.blueprint?.includes('_URN_'))return result;
@@ -130,6 +133,7 @@ export function registerEreborQueue(app,campus){
   }
   const checks=new Map();let worldChecks=0;
   for(const e of interiorFrontier(open,taken,projectWork||slot==='A',slot)){
+   if(ravenhillSurveyHold(v,e.name)){explain('Rabenberg: Steig über dem Tal ungestützt',e.name);continue;}
    if(retained&&(e.name!==retained.desired.blueprint||isRetired(v,e.name)||hallParents.includes(e.name)&&hasHallSplit(v)))continue;
    if(e.finishing&&(!projectWork||open.some(other=>other.group===e.group&&other.origin&&other.size&&
     e.origin[0]<other.origin[0]+other.size[0]&&e.origin[0]+e.size[0]>other.origin[0]&&
@@ -155,7 +159,7 @@ export function registerEreborQueue(app,campus){
    if(retained&&(!same(pkg.job.desired,retained.desired)||!same(pkg.job.size,retained.size)||pkg.job.phase!==retained.phase||
       pkg.job.blocks!==retained.blocks||!same(pkg.job.materials,retained.materials)))return null;
    const check=await generate(p,{interiorCheck:{bytes:pkg.bytes,anchor:e.origin,kind:e.stage,outdoor:outdoors,
-    gateTerrain:gateTerrainEligible(v,e),terrainWorkGroup:terrainWork(v,site,e),details:true}});
+    templeCleanup:v===12&&e.part===templePackage,publishedMountainWork:v===12&&e.revision===5,gateTerrain:gateTerrainEligible(v,e),terrainWorkGroup:terrainWork(v,site,e),details:true}});
    if(check!==true){
     const reason=typeof check==='string'?check:'NBT- oder Weltprüfung nicht bestanden';
     deferredInterior.set(e.name,{until:Date.now()+600000,reason});explain('Weltprüfung',e.name,reason);continue;
@@ -222,7 +226,7 @@ export function registerEreborQueue(app,campus){
   const stoneOnly=busy.size||massif.enabled(p.current_version);
   const occupied=massif.occupied(p.current_version);
   const blocked=blockedStone(p);
-  return open.filter(e=>!e.slot&&!blocked(e)&&!taken.has(geometry(e.name))&&!occupied.has(e.origin?.join(','))&&(!stoneOnly||e.stage==='stone'));
+  return open.filter(e=>!e.slot&&!ravenhillSurveyHold(p.current_version,e.name)&&!blocked(e)&&!taken.has(geometry(e.name))&&!occupied.has(e.origin?.join(','))&&(!stoneOnly||e.stage==='stone'));
  }
  const cfg=()=>db.prepare('SELECT * FROM erebor_queue_config WHERE id=1').get();
  const project=()=>db.prepare("SELECT current_version,plan_json FROM build_projects WHERE id='erebor'").get();

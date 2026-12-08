@@ -2,7 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Region} from '../src/region.js';
 import {tileNBT} from '../src/erebor-tiles.js';
-import {interiorColumns,inRange,interiorFrontier,interiorGroup,interiorWorldCheck,terrainWork} from '../src/erebor-interior.js';
+import {interiorColumns,inRange,interiorFrontier,interiorGroup,interiorWorldCheck,ravenhillSurveyHold,terrainWork} from '../src/erebor-interior.js';
+import {templeCells,templeTiles,decorationPack} from '../src/erebor-temple.js';
+import {storedZipEntry} from '../src/zip.js';
+test('temple cleanup accepts only the surveyed material at the surveyed coordinate',t=>{
+ const [key,expected]=templeCells.entries().next().value;
+ const pos=key.split(',').map(Number),origin=pos.map(n=>Math.floor(n/32)*32);
+ const [x,y,z]=pos.map((n,i)=>n-origin[i]),cells=new Int16Array(32**3).fill(-1);cells[(y*32+z)*32+x]=0;
+ let block=expected;
+ t.mock.method(Region,'open',()=>({chunk:(cx,cz)=>({xPos:cx,zPos:cz,Status:'full',sections:[{Y:Math.floor(pos[1]/16),block_states:{palette:[{Name:block}]}}]})}));
+ const cfg={kind:'clear',anchor:origin,bytes:tileNBT([{name:'minecraft:air'}],cells,'clear').bytes,templeCleanup:true,publishedMountainWork:true};
+ assert.equal(interiorWorldCheck('.',cfg),true);
+ assert.equal(interiorWorldCheck('.',{...cfg,completed:true}),false);
+ block='minecraft:stone';assert.equal(interiorWorldCheck('.',cfg),false);
+ block='minecraft:air';assert.equal(interiorWorldCheck('.',{...cfg,completed:true}),true);
+ const p={version:12,plan:{worldOrigin:[384,88,-10000],rotationDegrees:90,cannonLayout:{stations:[{id:'K37',position:[490,-32,-10040]}]},mountainFill:{protectedBoxes:[]}}};
+ const pack=templeTiles(p);assert.equal(pack.tiles.length,6);
+ assert.ok(pack.tiles.every(tile=>inRange(tile.origin,tile.size,tile.cannonPosition)));
+ assert.ok(pack.matchExisting(...pos,expected));assert.equal(pack.matchExisting(...pos,'minecraft:stone'),false);
+ const commands=storedZipEntry(decorationPack(),'data/campus/function/erebor_baufeld.mcfunction').toString().trim().split('\n');
+ assert.equal(commands.length,6);assert.ok(commands.every(c=>c.includes(' if loaded ')&&c.includes(' if block ')&&c.includes(' unless data block ')));
+});
+test('the unsupported Ravenhill revision and its two original gate-foot tiles are held',()=>{
+ assert.ok(ravenhillSurveyHold(12,'EREBOR_E27_BAU_K37_X416_Y96_Z-10208_R5'));
+ assert.ok(ravenhillSurveyHold(12,'EREBOR_E03_AUSHUB_K19_X384_Y64_Z-10112_R5'));
+ assert.equal(ravenhillSurveyHold(12,'EREBOR_E03_AUSHUB_K19_X384_Y96_Z-10112_R5'),false);
+ assert.equal(ravenhillSurveyHold(12,'EREBOR_E03_AUSHUB_K19_X384_Y64_Z-10112_R6'),false);
+ assert.equal(ravenhillSurveyHold(13,'EREBOR_E27_BAU_K37_X416_Y96_Z-10208_R5'),false);
+});
 test('independent excavation levels can run together while construction waits for lower or occupied tiles',()=>{
  const file=(name,stage,y,x=0)=>({name,stage,origin:[x,y,0],size:[32,32,32],group:'E31'});
  const low=file('low','clear',32),lowBuild=file('floor','build',32);
@@ -70,6 +97,12 @@ test('published tunnel cuts and terrace foundations allow only the matching terr
  assert.equal(interiorWorldCheck('.',{...cut,completed:true}),false);
  assert.equal(interiorWorldCheck('.',{...cut,terrainWorkGroup:null}),false);
  state={Name:'minecraft:water'};assert.equal(interiorWorldCheck('.',cut),false);
+ const approved={...cut,terrainWorkGroup:null,publishedMountainWork:true};
+ assert.equal(interiorWorldCheck('.',approved),true);
+ assert.equal(interiorWorldCheck('.',{...approved,completed:true}),false);
+ protectedBlocks=[{x:1,y:0,z:0,id:'ae2:controller'}];assert.equal(interiorWorldCheck('.',approved),false);
+ protectedBlocks=[];state={Name:'minecraft:stone_bricks'};assert.equal(interiorWorldCheck('.',approved),false);
+ state={Name:'minecraft:water'};
  cells[0]=1;
  const build=name=>tileNBT([{}, {name}],cells,'surface').bytes;
  const base={anchor:[0,0,0],kind:'build',outdoor:true,terrainWorkGroup:'E20',bytes:build('minecraft:stone_bricks')};

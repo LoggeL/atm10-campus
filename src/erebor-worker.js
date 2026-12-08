@@ -7,7 +7,12 @@ import {hallExport} from './erebor-hall-split.js';
 import {drawGoldHalls,finishingScene,finishId,finishRoom} from './erebor-gold-halls.js';
 import {interiorWorldCheck} from './erebor-interior.js';
 import {gateRepair} from './erebor-gate-repair.js';
-try{if(d.gateSources){
+import {templePackage,templeTiles} from './erebor-temple.js';
+try{if(d.package===templePackage){
+ const result=architecturePackage({revision:5,palette:[{name:'minecraft:air',props:{}}]},templeTiles(d.project),d.worldDir,d.project,true);
+ if(result.report.unknownCells||!result.report.files.length)throw Error('Keine offenen bekannten Tempelzellen oder Weltaufnahme unvollständig.');
+ parentPort.postMessage({ok:true,result});
+}else if(d.gateSources){
  parentPort.postMessage({ok:true,result:gateRepair(d.project,d.gateSources,d.worldDir)});
 }else if(d.transferChecks){
  parentPort.postMessage({ok:true,result:d.transferChecks.map(check=>({name:check.name,result:interiorWorldCheck(d.worldDir,{...check,bytes:Buffer.from(check.bytes)})}))});
