@@ -48,3 +48,7 @@ bind(document.querySelector('#neighbors'), document.querySelector('#neighbors-re
   ['K29 → K34', 'E30_904'],
   ['K37 → K26', 'E20_904'],
 ]);
+
+bind(document.querySelector('#gate'), document.querySelector('#gate-result'), [
+  ['Nordflanke des Tors · K14 → K19', 'E02_906'],
+]);

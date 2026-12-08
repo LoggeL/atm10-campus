@@ -3,6 +3,7 @@ import {parseStructure} from './nbt.js';
 import {tileNBT} from './erebor-tiles.js';
 import {zipStore} from './zip.js';
 import {inRange} from './erebor-interior.js';
+import {gateInRange} from './erebor-gate-range.js';
 import neighborPacks from './erebor-neighbor-plans.json' with {type:'json'};
 
 // These corrections refer to the published R5 plans at the version 12 site.
@@ -77,7 +78,7 @@ function transferColumn(id,sources,destination){
     const ref=spec.files[i];
     if(f.id!==ref.name||f.fileName!==f.id+'.nbt'||f.cannon!==spec.from||f.group!==id.split('_')[0]||
       !['build','clear'].includes(f.kind)||f.sha256!==ref.sha256||digest(bytes)!==ref.sha256||f.unknownCells!==0||
-      f.clearOmitted!==0||String(f.size)!=='32,32,32'||!inRange(f.origin,f.size,destination))throw Error('Quellplan, Schutzdaten oder Reichweite geändert: '+f.id);
+      f.clearOmitted!==0||String(f.size)!=='32,32,32'||!gateInRange(f,destination,()=>bytes))throw Error('Quellplan, Schutzdaten oder Reichweite geändert: '+f.id);
     const plan=parseStructure(bytes);
     if(plan.entities||plan.blockEntities||String(plan.size)!=='32,32,32'||
       (f.kind==='clear'?plan.placed.length||plan.clear.length!==3*f.blocks:plan.clear.length||plan.placed.length!==f.blocks))throw Error('NBT-Inhalt passt nicht zum Bergplan.');

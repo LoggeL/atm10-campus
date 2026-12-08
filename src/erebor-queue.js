@@ -1,5 +1,5 @@
 import {sectionScope} from './erebor-section-scope.js';
-import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,inRange,insideMassif,terrainWork} from './erebor-interior.js';
+import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,terrainWork} from './erebor-interior.js';
 import {landscapeQueue,readySurface,releasedSurface,oldTreeInput} from './erebor-landscape-work.js';
 import {mountainTop} from './project-stone.js';
 import {groupOf,slotsFor} from './erebor-groups.js';
@@ -27,6 +27,7 @@ import {requireActor,HttpError} from './auth.js';
 import {logActivity,tx} from './db.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {replacementFor,replacementParents,gateTerrainEligible,neighborPack} from './erebor-dispatch-repair.js';
+import {gateInRange} from './erebor-gate-range.js';
 import {sendCachedJson} from './http-cache.js';
 
 const layout=JSON.parse(readFileSync(new URL('./erebor-fleet/stations.json',import.meta.url)));
@@ -135,7 +136,7 @@ export function registerEreborQueue(app,campus){
     e.origin[2]<other.origin[2]+other.size[2]&&e.origin[2]+e.size[2]>other.origin[2]&&
     (!other.finishing||e.stage==='build'&&other.stage==='clear')))){explain('Ausbau wartet auf frühere Bauphase',e.name);continue;}
    if(e.unknownCells!==0||e.clearOmitted!==0){explain('Weltstand unvollständig',e.name);continue;}
-   if(!inRange(e.origin,e.size,position)){explain('Außer Reichweite',e.name);continue;}
+   if(!gateInRange(e,position,()=>published(p,site,e).bytes)){explain('Außer Reichweite',e.name);continue;}
    const defer=deferredInterior.get(e.name);
    if(defer?.until>Date.now()){explain('Weltprüfung',e.name,defer.reason);continue;}
    const outdoors=!insideMassif(plan,e.origin,e.size);
@@ -246,7 +247,7 @@ export function registerEreborQueue(app,campus){
    const signal=report.stations?.[slot==='A'?target:target+slot];
    const occupied=slot==='A'?read(target).job:helpers.jobAt(v,target,slot);
    return !occupied&&signal?.empty===true&&signal.state==='STOPPED'&&['idle','finished'].includes(signal.status)&&
-    entries.every(e=>inRange(e.origin,e.size,dest[slot==='A'?'main':slot]));
+    entries.every(e=>gateInRange(e,dest[slot==='A'?'main':slot],()=>published(p,site,e).bytes));
   });
   if(!free)throw new HttpError(409,'Keine freie Zielkanone in Reichweite der Bergspalte.');
   if(open.some(e=>e.origin?.[0]===x&&e.origin[2]===z&&['build','clear'].includes(e.stage)&&!names.includes(e.name)))throw new HttpError(409,'Weitere offene Bauphase in der Quellspalte.');

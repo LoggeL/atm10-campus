@@ -1,4 +1,14 @@
 {
+  "E02_906": {
+    "from": "K14",
+    "to": "K19",
+    "slot": "D",
+    "files": [
+      {"name":"EREBOR_E02_AUSHUB_K14_X384_Y160_Z-10144_R5","sha256":"644ebf94d2a073c324f9efebbb6747680fdd55fb00ead0c5575b96721f93d607","finishing":false},
+      {"name":"EREBOR_E02_BAU_K14_X384_Y160_Z-10144_R5","sha256":"f73e55f6e7461d05887dd60dc60353f88df29498367ab83f81193241d03e2494","finishing":false},
+      {"name":"EREBOR_E02_BAU_K14_X384_Y192_Z-10144_R5","sha256":"58f62b43779c4c45caf5922bca2ede81780ce1f6f682ad7ab381cb630db7b3c5","finishing":false}
+    ]
+  },
   "E31_904": {
     "from": "K04",
     "to": "K08",
