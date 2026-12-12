@@ -121,10 +121,15 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(kind!=='clear'||!expected||!air(name)&&name!==expected)return rejected('Tempelzelle geändert: '+[x,y,z].join(' / '));
   }
   const protectedEntity=tech.find(b=>{
-   // These decorations are exempted by architecture export. Keep their actual
-   // cell and support, and keep the full buffer around storage, hives and machines.
-   if(b.id==='naturesaura:aura_bloom'||b.id==='evilcraft:blood_stain'||b.id==='productivetrees:pollinated_leaves')
-    return b.x===x&&b.z===z&&(b.y===y||b.y===y+1);
+   // Export omits the decoration itself. Only a published mountain cut or
+   // foundation may remove its natural support, never the block entity.
+   if(b.id==='naturesaura:aura_bloom'||b.id==='evilcraft:blood_stain'||b.id==='productivetrees:pollinated_leaves'){
+    if(b.x!==x||b.z!==z||b.y!==y&&b.y!==y+1)return false;
+    if(b.y===y+1&&publishedMountainWork&&!completed&&!watercity&&!templeCleanup&&!ravenhillCheck&&
+       (kind==='clear'||kind==='build')&&(name==='minecraft:stone'||name==='minecraft:grass_block')&&
+       (b.id==='naturesaura:aura_bloom'||b.id==='evilcraft:blood_stain')&&at(x,b.y,z).Name===b.id)return false;
+    return true;
+   }
    return Math.abs(b.x-x)<=4&&Math.abs(b.y-y)<=4&&Math.abs(b.z-z)<=4;
   });
   if(protectedEntity)return rejected('Geschützte Block-Entity bei Ziel '+[x,y,z].join(' / ')+(protectedEntity.id?' · '+protectedEntity.id:''));

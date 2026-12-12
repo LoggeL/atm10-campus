@@ -63,6 +63,30 @@ test('interior world proof rejects unknown terrain and protects a machine just a
  be=[];block='ae2:controller';assert.equal(interiorWorldCheck('.',args),false);
  absent=true;assert.equal(interiorWorldCheck('.',args),false);
 });
+test('published mountain plans may work the stone below verified blooms and blood, not their cells or nearby machinery',t=>{
+ let be=[],block,top;
+ const section=(Y,Name)=>({Y,block_states:{palette:[{Name}]}});
+ t.mock.method(Region,'open',()=>({chunk:(x,z)=>({xPos:x,zPos:z,Status:'full',
+  sections:[section(0,block),section(1,top)],block_entities:x===0&&z===0?be:[]})}));
+ const cells=new Int16Array(32**3).fill(-1);cells[15*1024]=0;
+ const cut=tileNBT([{name:'minecraft:air'}],cells,'clear').bytes;
+ cells[15*1024]=1;
+ const build=tileNBT([{}, {name:'minecraft:stone_bricks'}],cells,'build').bytes;
+ for(const [id,kind,bytes] of [['naturesaura:aura_bloom','clear',cut],['evilcraft:blood_stain','build',build]]){
+  const cfg={kind,bytes,anchor:[0,0,0],publishedMountainWork:true};
+  block=kind==='clear'?'minecraft:stone':'minecraft:grass_block';
+  top=id;be=[{x:0,y:16,z:0,id}];
+  assert.equal(interiorWorldCheck('.',cfg),true);
+  assert.equal(interiorWorldCheck('.',{...cfg,publishedMountainWork:false}),false);
+  assert.equal(interiorWorldCheck('.',{...cfg,watercity:true}),false);
+  assert.equal(interiorWorldCheck('.',{...cfg,completed:true}),false);
+  top='minecraft:air';assert.equal(interiorWorldCheck('.',cfg),false);
+  top=id;be[0].y=15;assert.equal(interiorWorldCheck('.',cfg),false);
+  be[0].y=16;be.push({x:4,y:15,z:0,id:'ae2:controller'});
+  assert.equal(interiorWorldCheck('.',cfg),false);
+  be.pop();block='minecraft:barrel';assert.equal(interiorWorldCheck('.',cfg),false);
+ }
+});
 test('surface admits supported air, preserves existing stone and confirms only the exact finished block',t=>{
  let block='minecraft:air';
  t.mock.method(Region,'open',()=>({chunk:(x,z)=>({xPos:x,zPos:z,Status:'minecraft:full',sections:[{Y:-1,block_states:{palette:[{Name:'minecraft:stone'}]}},{Y:0,block_states:{palette:[{Name:block}]}}]})}));
