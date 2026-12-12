@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {legacyStateReader,matchesLegacy} from '../src/erebor-ravenhill.js';
 import {interiorFrontier} from '../src/erebor-interior.js';
 import {parallelFleet} from '../src/erebor-parallel.js';
+import {templeMainOnly,templePackage} from '../src/erebor-temple.js';
 import {DatabaseSync} from 'node:sqlite';
 
 test('rollback preserves the gate and validates the original stair orientation',()=>{
@@ -42,5 +43,31 @@ test('a rejected Ravenhill helper reservation returns to the main queue only aft
   delete observed.item;
   await refill();assert.equal(fleet.reserved(12,'K14').size,0);
   assert.equal(fleet.list(12)[0].completed,7);assert.equal(inspections,2);
+ }finally{db.close();}
+});
+test('K37 releases only rejected, untouched temple cuts and never reports them as built',async()=>{
+ const db=new DatabaseSync(':memory:');
+ const name='EREBOR_E23_REST_AUSHUB_K37_X416_Y64_Z-10048_R8';
+ assert.ok(templeMainOnly(12,'K37',templePackage,name));
+ assert.ok(!templeMainOnly(12,'K37',templePackage,name.replace('R8','R5')));
+ assert.ok(!templeMainOnly(12,'K19',templePackage,name));
+ const job={interior:true,phase:'clear',source:{part:templePackage},desired:{blueprint:name}};
+ const observed={state:'STOPPED',amountPlaced:0,amountToPlace:0,flyingBlocks:0,inputEmpty:true,
+  printer:{DeferredBlocks:[],EntityProgress:-1,PrintStage:'BLOCKS'}};
+ const fleet=parallelFleet(db,{}, {},async(action,{site})=>{
+  assert.equal(action,'erebor-inspect');assert.equal(site,'K37C');
+  return {observed:{...observed,at:Date.now()/1000}};
+ });
+ try{
+  db.prepare('INSERT INTO erebor_helpers VALUES(12,?,?,?,?,138,?)').run('K37','C',name,
+   JSON.stringify(job),'Zusatzkanonen bauen nur Cleanstone des eigenen Standortes.');
+  const inspect=()=>fleet.refill({current_version:12},'K37','C',{at:Date.now(),stations:{
+    K37C:{state:'STOPPED',status:'finished',empty:true,ready:true,upload:'',finish:{file:'previous.nbt'}}
+   }},()=>true,{},()=>true);
+  observed.item='create:schematic';
+  await inspect();assert.ok(fleet.reserved(12,'K37').has(name));
+  delete observed.item;
+  await inspect();assert.equal(fleet.reserved(12,'K37').size,0);
+  assert.equal(fleet.list(12)[0].completed,138);
  }finally{db.close();}
 });

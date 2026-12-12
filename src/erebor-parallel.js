@@ -9,6 +9,7 @@ import {tx} from './db.js';
 import {witnessedUrn} from './erebor-manual-urn.js';
 import {readySurface,oldTreeInput} from './erebor-landscape-work.js';
 import {isRavenhillRepair} from './erebor-ravenhill.js';
+import {templeMainOnly} from './erebor-temple.js';
 
 export const parallelLayout=JSON.parse(readFileSync(new URL('./erebor-fleet/parallel.json',import.meta.url)));
 const ambiguousInspect='Minecraft hat keine eindeutige Antwort für diese Kanonenposition geliefert. Bitte erneut prüfen.';
@@ -48,14 +49,16 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
     if(!signal?.state||(!job&&(!signal.ready||!enabled()||signal.upload||signal.state!=='STOPPED')))return;
     // The installed bridge rejected these specific new revisions before
     // insertion. Release only an untouched reservation on a proven empty slot.
-    if(v===12&&isRavenhillRepair(job?.source?.part)&&job.interior&&
+    const temple=templeMainOnly(v,site,job?.source?.part,row?.name)&&job?.phase==='clear'&&
+      job.desired?.blueprint===row.name&&signal.ready===true;
+    if(v===12&&(isRavenhillRepair(job?.source?.part)||temple)&&job.interior&&
        row.message==='Zusatzkanonen bauen nur Cleanstone des eigenen Standortes.'&&
        !job.loaded&&!job.started&&!job.startPending&&!job.placed&&!job.seen&&!job.tainted&&
        signal.empty===true&&!signal.upload&&signal.state==='STOPPED'&&Date.now()-at<15000){
       const {observed}=await request('erebor-inspect',{site:key,version:v});
-      if(current()&&enabled()&&emptyStopped(observed)){
-        db.prepare("UPDATE erebor_helpers SET name=NULL,job=NULL,message='Rabenberg an Hauptkanone zurückgegeben' WHERE version=? AND site=? AND slot=? AND job=? AND message=?")
-          .run(v,site,slot,row.job,row.message);
+      if(current()&&enabled()&&emptyStopped(observed)&&Date.now()-at<15000){
+        db.prepare("UPDATE erebor_helpers SET name=NULL,job=NULL,message=? WHERE version=? AND site=? AND slot=? AND job=? AND message=? AND name=?")
+          .run(temple?'Tempelreste an K37A zurückgegeben':'Rabenberg an Hauptkanone zurückgegeben',v,site,slot,row.job,row.message,row.name);
       }
       return;
     }

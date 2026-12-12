@@ -5,6 +5,11 @@ import {zipStore} from './zip.js';
 // rotated 48×23×48 abandoned_temple template. No vanilla masonry is included.
 const rows=JSON.parse(readFileSync(new URL('./erebor-fleet/baufeld-0812.json',import.meta.url)));
 export const templePackage='E23_907';
+// The deployed helper controller does not accept the surveyed R8 temple cuts.
+export function templeMainOnly(version,site,part,name){
+ return version===12&&site==='K37'&&part===templePackage&&
+  /^EREBOR_E23_REST_AUSHUB_K37_X(?:416|448)_(?:Y64_Z-10080|Y(?:64|96)_Z-10048)_R8$/.test(name);
+}
 export const templeCells=new Map();
 const plants=[];
 for(const [id,runs] of Object.entries(rows)){
