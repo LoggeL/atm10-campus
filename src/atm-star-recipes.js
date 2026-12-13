@@ -116,7 +116,7 @@ export const atmStarParts = [
     use('evilcraft:dark_tank', 'Dark Tank (16.000 mB Refined T4 Fluid)', 1, { components: blood('justdirethings:refined_t4_fluid_source', 16000) }),
   ]),
   part('allthetweaks:pulsating_black_hole', 'Pulsating Black Hole', 1, [
-    use('oritech:nuke', 'Nuke'),
+    use('oritech:nuke', 'Manhattan Module'),
     use('ae2:quantum_ring', 'Quantum Ring'),
     use('pneumaticcraft:micromissiles', 'Micromissiles'),
     use('justdirethings:paradoxmachine', 'Paradox Machine'),
