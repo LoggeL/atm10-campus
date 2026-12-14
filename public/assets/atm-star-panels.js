@@ -1,7 +1,7 @@
 // Pure HTML renderers for shared ATM Star widgets and top telemetry zones (Hero, Action Deck, Diamond Blocks).
-import { esc, fmt, fmtPercent } from './format.js?v=20261214-hive-1';
-import { renderBadge, renderProgress } from './ui.js?v=20261214-hive-1';
-import { formatDurationHours } from './atm-star-state.js?v=20261214-hive-1';
+import { esc, fmt, fmtPercent } from './format.js?v=20261214-hive-2';
+import { renderBadge, renderProgress } from './ui.js?v=20261214-hive-2';
+import { formatDurationHours } from './atm-star-state.js?v=20261214-hive-2';
 
 export function spritePosition(iconIndex, grid = { columns: 11, rows: 10 }) {
   const cols = grid?.columns ?? 11;

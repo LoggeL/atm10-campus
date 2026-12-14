@@ -1,6 +1,6 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
-import { copyText } from './campus-client.js?v=20261214-hive-1';
-import { coordinateFields, coordinateListText } from './placement.js?v=20261214-hive-1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-2';
+import { copyText } from './campus-client.js?v=20261214-hive-2';
+import { coordinateFields, coordinateListText } from './placement.js?v=20261214-hive-2';
 
 const states = {
   built: 'Gebaut',

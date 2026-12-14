@@ -1,6 +1,6 @@
-import { esc, fmt } from './format.js?v=20261214-hive-1';
-import { projectHero, projectNav, projectSection as section } from './project-shell.js?v=20261214-hive-1';
-import { areaZones, areaPackages } from './project-areas.js?v=20261214-hive-1';
+import { esc, fmt } from './format.js?v=20261214-hive-2';
+import { projectHero, projectNav, projectSection as section } from './project-shell.js?v=20261214-hive-2';
+import { areaZones, areaPackages } from './project-areas.js?v=20261214-hive-2';
 
 const viewer = (id) => `/viewer?project=erebor&room=${encodeURIComponent(id)}`;
 

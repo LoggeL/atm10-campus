@@ -1,6 +1,6 @@
-import { esc, fmt } from './format.js?v=20261214-hive-1';
-import { STONE_BATCH_SIZE } from './stone-placement.js?v=20261214-hive-1';
-import { showPreparedStone } from './prepared-stone-ui.js?v=20261214-hive-1';
+import { esc, fmt } from './format.js?v=20261214-hive-2';
+import { STONE_BATCH_SIZE } from './stone-placement.js?v=20261214-hive-2';
+import { showPreparedStone } from './prepared-stone-ui.js?v=20261214-hive-2';
 
 const $ = (s) => document.querySelector(s);
 

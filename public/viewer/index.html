@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#100f17">
 <title>Bauwelt in 3D · ATM10 Campus</title>
-<link rel="icon" href="/assets/hive.svg?v=20261214-hive-1">
-<link rel="stylesheet" href="/assets/campus-tokens.css?v=20261214-hive-1">
-<link rel="stylesheet" href="/assets/campus-ui.css?v=20261214-hive-1">
-<link rel="stylesheet" href="/assets/blueprint-preview.css?v=20261214-hive-1">
-<link rel="stylesheet" href="/viewer/viewer.css?v=20261214-hive-1">
+<link rel="icon" href="/assets/hive.svg?v=20261214-hive-2">
+<link rel="stylesheet" href="/assets/campus-tokens.css?v=20261214-hive-2">
+<link rel="stylesheet" href="/assets/campus-ui.css?v=20261214-hive-2">
+<link rel="stylesheet" href="/assets/blueprint-preview.css?v=20261214-hive-2">
+<link rel="stylesheet" href="/viewer/viewer.css?v=20261214-hive-2">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/build/three.module.min.js", "three/addons/": "/vendor/three/examples/jsm/" } }
 </script>
@@ -23,7 +23,7 @@
 <div id="loading" class="loading">
   <div class="loading-card c-panel c-panel--gold c-panel--bracket">
     <div class="brand">
-      <img src="/assets/hive.svg?v=20261214-hive-1" width="28" height="28" alt="">
+      <img src="/assets/hive.svg?v=20261214-hive-2" width="28" height="28" alt="">
       <span class="brand-copy"><strong class="brand-atm">ATM10</strong> <span>Campus</span></span>
     </div>
     <h1>3D-Ansicht laden</h1>
@@ -79,7 +79,7 @@
 </div>
 
 <aside id="panel" class="panel">
-  <div class="c-seg tabs" role="tablist" aria-label="Viewer-Bereiche">
+  <div class="c-seg tabs" role="group" aria-label="Viewer-Bereiche">
     <button type="button" data-tab="view" class="active" aria-pressed="true">Ansicht</button>
     <button type="button" data-tab="blueprints" aria-pressed="false">Baupläne <span id="bp-count" class="count"></span></button>
     <button type="button" data-tab="places" aria-pressed="false">Orte</button>
@@ -87,7 +87,7 @@
 
   <section data-pane="view" class="pane active">
     <p id="project-note" class="c-notice c-notice--info project-note hidden"></p>
-    <h3 class="pane-head">Ansichten</h3>
+    <h2 class="pane-head">Ansichten</h2>
     <div id="presets" class="presets"></div>
     <details id="layer-disclosure" class="c-accordion viewer-disclosure">
       <summary>Ebenen anpassen</summary>
@@ -190,6 +190,6 @@
 <div id="hud" class="hud"></div>
 
 </main>
-<script type="module" src="/viewer/main.js?v=20261214-hive-1"></script>
+<script type="module" src="/viewer/main.js?v=20261214-hive-2"></script>
 </body>
 </html>

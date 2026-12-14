@@ -24,7 +24,7 @@
 .star-sprite {
   position: absolute;
   inset: 3px;
-  background-image: url('/assets/atm-star-pack-icons.webp?v=20261214-hive-1');
+  background-image: url('/assets/atm-star-pack-icons.webp?v=20261214-hive-2');
   background-repeat: no-repeat;
   background-size: var(--star-atlas-size);
   image-rendering: pixelated;

@@ -31,7 +31,7 @@
 }
 .quest-cover::before,.quest-cover::after {content:"";position:absolute;inset:0;z-index:-1;}
 .quest-cover::before {
-  background: url("/assets/starry-bee.webp?v=20261214-hive-1") right 43% / 80% auto no-repeat;
+  background: url("/assets/starry-bee.webp?v=20261214-hive-2") right 43% / 80% auto no-repeat;
 }
 .quest-cover::after {
   background: linear-gradient(90deg,#181429 1%,#181429 20%,#181429e0 29%,#1c152d79 45%,transparent 62%),

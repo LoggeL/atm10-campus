@@ -60,7 +60,7 @@
   flex-wrap: wrap;
 }
 
-.dash-card-head h3,
+.dash-card-head h2,
 .dash-forecast-head h3 {
   margin: 0;
   font-size: var(--text-sm);

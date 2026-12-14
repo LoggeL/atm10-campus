@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-export const ASSET_VERSION = '20261214-hive-1';
+export const ASSET_VERSION = '20261214-hive-2';
 
 export const THEME_COLOR = '#100f17';
 

@@ -1,5 +1,5 @@
-import { copyText } from '../assets/campus-client.js?v=20261214-hive-1';
-import { toast } from '../assets/ui.js?v=20261214-hive-1';
+import { copyText } from '../assets/campus-client.js?v=20261214-hive-2';
+import { toast } from '../assets/ui.js?v=20261214-hive-2';
 
 const embedded = self !== top;
 const $ = s => document.querySelector(s);

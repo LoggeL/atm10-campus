@@ -1,4 +1,4 @@
-import { api } from './campus-client.js?v=20261214-hive-1';
+import { api } from './campus-client.js?v=20261214-hive-2';
 
 const head = document.querySelector('.campus-head');
 const menu = head?.querySelector('.campus-more');
@@ -45,5 +45,5 @@ revealSection();
 window.addEventListener('hashchange', () => requestAnimationFrame(revealSection));
 
 if (head?.classList.contains('has-building') && !document.body.classList.contains('viewer-page')) {
-  import('./world-panel.js?v=20261214-hive-1').then(({ installWorldPanel }) => installWorldPanel(head));
+  import('./world-panel.js?v=20261214-hive-2').then(({ installWorldPanel }) => installWorldPanel(head));
 }

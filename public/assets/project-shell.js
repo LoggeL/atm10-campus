@@ -1,4 +1,4 @@
-import { esc } from './format.js?v=20261214-hive-1';
+import { esc } from './format.js?v=20261214-hive-2';
 
 // All project/area homes use these components and projects.css. No data is assumed.
 export const projectSection = (id, title, body, card = false) =>

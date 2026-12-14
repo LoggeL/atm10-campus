@@ -1,4 +1,5 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
+import { chapterGroup, chapterTerms, normalize } from './quest-list.js?v=20261214-hive-2';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-2';
 
 const paths = {
   book: '<path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14"/>',
@@ -28,17 +29,6 @@ const paths = {
 };
 export const sym = name => `<svg class="q-symbol" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || ''}</svg>`;
 const questStatus = { ready: 'Bereit', waiting: 'Wartet', missing: 'Item fehlt', done: 'Erledigt' };
-const chapterGroup = {
-  'Main Questline': 'Hauptreihe',
-  'Tools and Gear': 'Ausrüstung',
-  Tech: 'Technik',
-  Exploration: 'Erkundung',
-  Storage: 'Lagerung',
-  Power: 'Energie',
-  Magic: 'Magie',
-  Logistics: 'Logistik',
-  Resources: 'Ressourcen',
-};
 const icons = { ready: 'unlock', waiting: 'lock', done: 'circle', missing: 'alert' };
 const chapterName = c => c.title.replace(/^Chapter (\d+):\s*/, '$1 · ');
 export function sprite(book, index, lazy = false) {
@@ -53,7 +43,7 @@ export function sprite(book, index, lazy = false) {
 }
 
 export function chapterList(book, state, term, counts) {
-  const clean = s => s.toLowerCase().replace(/_/g, ' ');
+  const query = normalize(term);
   const all = `<button type="button" class="chapter all-chapters" data-chapter="" aria-pressed="${!state.chapter}">
     ${sym('grid')}<span>Alle Kapitel</span><strong>${fmt(book.chapters.length)}</strong></button>`;
   let group,
@@ -61,7 +51,7 @@ export function chapterList(book, state, term, counts) {
   for (const [i, c] of book.chapters.entries()) {
     const title = chapterName(c);
     const label = chapterGroup[c.group] ?? c.group;
-    if (term && !clean([c.key, c.title, c.group, label].join(' ')).includes(clean(term))) continue;
+    if (query && !chapterTerms(c).includes(query)) continue;
     if (state.plan && !counts.get(i)) continue;
     if (group !== label) {
       group = label;
@@ -130,7 +120,7 @@ function taskView(book, t) {
   const info = t.filter ? 'Filter im Spiel prüfen' : t.matches?.length > 1 ? 'Mögliche Items und Tags' : 'Itemfilter';
   return `<li class="q-task${t.done ? ' complete' : ''}">
     <div class="task-line">${t.icon == null ? sym(t.done ? 'circle' : t.type === 'checkmark' ? 'book' : 'list') : sprite(book, t.icon)}
-    <div><strong>${targetLabel(t)}</strong>${t.optional ? '<small>Optional</small>' : ''}
+    <div><strong>${targetLabel(t)}</strong>${t.localName ? `<small>${esc(t.localName)}</small>` : ''}${t.optional ? '<small>Optional</small>' : ''}
     ${displayId ? `<button type="button" class="item-copy" data-copy="${esc(t.target)}" title="Item-ID kopieren">${esc(t.target)} ${sym('copy')}</button>` : ''}</div>
     <span class="q-counter">${t.done ? sym('circle') : fmt(current) + ' / ' + fmt(t.amount)}</span></div>
     ${t.progress && !t.done && t.amount > 1 ? `<progress value="${current}" max="${t.amount}"></progress>` : ''}

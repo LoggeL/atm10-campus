@@ -1,10 +1,10 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
-import { api, copyText } from './campus-client.js?v=20261214-hive-1';
-import { withWorldCoordinates } from './project-coordinates.js?v=20261214-hive-1';
-import { coordinateFields } from './placement.js?v=20261214-hive-1';
-import { projectHero, projectNav, projectSection as section } from './project-shell.js?v=20261214-hive-1';
-import { projectEntries, areaFromUrl, projectMapData, PROJECT_AREAS } from './project-areas.js?v=20261214-hive-1';
-import { areaLinks, projectMapBody } from './project-map-view.js?v=20261214-hive-1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-2';
+import { api, copyText } from './campus-client.js?v=20261214-hive-2';
+import { withWorldCoordinates } from './project-coordinates.js?v=20261214-hive-2';
+import { coordinateFields } from './placement.js?v=20261214-hive-2';
+import { projectHero, projectNav, projectSection as section } from './project-shell.js?v=20261214-hive-2';
+import { projectEntries, areaFromUrl, projectMapData, PROJECT_AREAS } from './project-areas.js?v=20261214-hive-2';
+import { areaLinks, projectMapBody } from './project-map-view.js?v=20261214-hive-2';
 
 const $ = (s) => document.querySelector(s);
 const list = (items) => `<ul>${(items || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -768,9 +768,10 @@ function projectIndexCard(p) {
   };
   const scene='/viewer?project='+encodeURIComponent(p.id)+(p.area?'&room='+p.area.zones[0]:name==='erebor'?'&room=E05':'');
   return `<article class="world-card">
-      <a class="world-visual" href="${esc(scene)}" aria-label="${esc(title)} in 3D ansehen">${illustration}
+      <a class="world-visual" href="${esc(scene)}">${illustration}
         <span class="world-card-kind">${esc(type)}</span>
         <span class="world-open">${cube} 3D ansehen</span>
+        <span class="c-sr-only"> für ${esc(title)}</span>
       </a>
       <div class="world-info">
         <h2><a href="${esc(href)}">${esc(title)}</a></h2>
@@ -811,7 +812,7 @@ async function load() {
       current = await api('/api/projects/' + encodeURIComponent(id));
       if (activeArea) {
         const [{ areaHome }, { mountWatercity }] = await Promise.all([
-          import('./project-area-view.js?v=20261214-hive-1'), import('./watercity.js?v=20261214-hive-1'),
+          import('./project-area-view.js?v=20261214-hive-2'), import('./watercity.js?v=20261214-hive-2'),
         ]);
         current = { ...current, plan: withWorldCoordinates(current.plan) };
         const [architecture, native] = await Promise.all([
@@ -838,12 +839,12 @@ async function load() {
         });
       } else if (current.plan.kind === 'blueprint_collection') {
         $('#modelLink')?.remove();
-        const [{ renderExistingProject },status]=await Promise.all([import('./project-existing.js?v=20261214-hive-1'),api('/api/status')]);
+        const [{ renderExistingProject },status]=await Promise.all([import('./project-existing.js?v=20261214-hive-2'),api('/api/status')]);
         renderExistingProject($('#content'), current, status);
         wireStickyNav();
       } else {
         [{installStoneControls, buildingModsHtml},{landscapeView}]=await Promise.all([
-          import('./project-stone-ui.js?v=20261214-hive-1'),import('./erebor-landscape.js?v=20261214-hive-1'),
+          import('./project-stone-ui.js?v=20261214-hive-2'),import('./erebor-landscape.js?v=20261214-hive-2'),
         ]);
         render();
       }

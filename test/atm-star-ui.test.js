@@ -105,6 +105,31 @@ async function mount(plan, { etag = '"v1"', onApiCall } = {}) {
   };
 }
 
+test('a live connection does not label missing, stale or failed stock data as current', async () => {
+  const ui = await mount(buildAtmStarPlan(null));
+  const pill = ui.get('syncPill');
+  const label = createElement();
+  pill.querySelector = (selector) => selector === '.c-sync-mode' ? label : null;
+  const live = { mode: 'sse', phase: 'idle' };
+  ui.liveOpts.onState(live);
+  assert.equal(label.textContent, 'Rezeptmodus');
+  assert.equal(pill.dataset.state, 'stale');
+  const plan = stockPlan();
+  plan.stock.at = new Date(Date.now() - 3_600_000).toISOString();
+  ui.setPlan(plan, '"old"');
+  await ui.liveOpts.fetchSnapshot('test');
+  ui.liveOpts.onState(live);
+  assert.equal(label.textContent, 'Letzter Stand');
+  plan.stock.at = new Date().toISOString();
+  ui.setPlan(plan, '"current"');
+  await ui.liveOpts.fetchSnapshot('test');
+  ui.liveOpts.onState(live);
+  assert.equal(label.textContent, 'Live');
+  assert.equal(pill.dataset.state, 'current');
+  ui.liveOpts.onState({ ...live, phase: 'error', error: true });
+  assert.equal(label.textContent, 'Fehler');
+});
+
 test('the Diamond Blocks panel renders all four requested figures, not hero diagnostics', async () => {
   const plan = stockPlan();
   plan.diamondTelemetry = {
@@ -219,8 +244,8 @@ test('page preserves Diamond Blocks panel, Fehlt-first columns, and unified ATM1
   assert.doesNotMatch(html, /Nether-Stern-Kompression/);
   assert.doesNotMatch(html, /app\.css/);
   assert.doesNotMatch(html, /revision=/);
-  assert.match(html, /atm-star\.css\?v=20261214-hive-1/);
-  assert.match(html, /atm-star\.js\?v=20261214-hive-1/);
+  assert.match(html, /atm-star\.css\?v=20261214-hive-2/);
+  assert.match(html, /atm-star\.js\?v=20261214-hive-2/);
   const cols = html.slice(html.indexOf('class="star-columns"'), html.indexOf('id="parts"'));
   assert.ok(cols.indexOf('Fehlt') < cols.indexOf('Bauteil'), 'Fehlt must remain the first column');
 });

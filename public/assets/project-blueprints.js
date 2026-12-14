@@ -1,6 +1,6 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
-import { coordinateFields, placementCard, coordinateListText } from './placement.js?v=20261214-hive-1';
-import { blueprintPreview } from './blueprint-preview.js?v=20261214-hive-1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-2';
+import { coordinateFields, placementCard, coordinateListText } from './placement.js?v=20261214-hive-2';
+import { blueprintPreview } from './blueprint-preview.js?v=20261214-hive-2';
 
 export function preparedBlueprints(project, packages) {
   return packages.flatMap(p =>

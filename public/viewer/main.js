@@ -1,16 +1,16 @@
-import { setViewBar, sceneAddress, changeView } from './views.js?v=20261214-hive-1';
+import { setViewBar, sceneAddress, changeView } from './views.js?v=20261214-hive-2';
 // Campus viewer: loads scene + data, feeds the mesher worker, drives UI, layers, picking and camera.
 import * as THREE from 'three';
-import { installViewerControls } from './controls.js?v=20261214-hive-1';
-import { VoxelRenderer } from './renderer.js?v=20261214-hive-1';
-import { Navigation } from './navigation.js?v=20261214-hive-1';
-import { buildAtlas } from './atlas.js?v=20261214-hive-1';
-import { LAYERS, PRESETS, MODES, categoryModes, categoryColors, statusLabel, statusColor } from './layers.js?v=20261214-hive-1';
-import { esc, fmt, fmtDateTime, fmtPercent, ago } from '../assets/format.js?v=20261214-hive-1';
-import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-1';
-import { toast, renderBadge, renderProgress, renderCoords, wireCopyButtons, updateSyncPill } from '../assets/ui.js?v=20261214-hive-1';
-import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-1';
-import { blueprintPreview, installPreviewFallbacks } from '../assets/blueprint-preview.js?v=20261214-hive-1';
+import { installViewerControls } from './controls.js?v=20261214-hive-2';
+import { VoxelRenderer } from './renderer.js?v=20261214-hive-2';
+import { Navigation } from './navigation.js?v=20261214-hive-2';
+import { buildAtlas } from './atlas.js?v=20261214-hive-2';
+import { LAYERS, PRESETS, MODES, categoryModes, categoryColors, statusLabel, statusColor } from './layers.js?v=20261214-hive-2';
+import { esc, fmt, fmtDateTime, fmtPercent, ago } from '../assets/format.js?v=20261214-hive-2';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-2';
+import { toast, renderBadge, renderProgress, renderCoords, wireCopyButtons, updateSyncPill } from '../assets/ui.js?v=20261214-hive-2';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-2';
+import { blueprintPreview, installPreviewFallbacks } from '../assets/blueprint-preview.js?v=20261214-hive-2';
 installPreviewFallbacks();
 wireCopyButtons(document);
 
@@ -117,10 +117,10 @@ async function main() {
 
   if (scene.planning) {
     if (scene.planning.id === 'erebor' && params.has('room')) {
-      const { startArchitectureViewer } = await import('./architecture-viewer.js?v=20261214-hive-1');
+      const { startArchitectureViewer } = await import('./architecture-viewer.js?v=20261214-hive-2');
       return startArchitectureViewer({ view, nav, scene, hash, loading, showUpdateBanner, room: params.get('room') });
     }
-    const { startProjectViewer } = await import('./project-viewer.js?v=20261214-hive-1');
+    const { startProjectViewer } = await import('./project-viewer.js?v=20261214-hive-2');
     return startProjectViewer({ view, nav, scene, hash, loading, showUpdateBanner });
   }
 
@@ -170,7 +170,7 @@ async function main() {
   state.visible = new Set(want !== null ? want.split(',').filter(id => state.bps.has(id)) : state.bps.keys());
 
   loading('Erzeuge Geometrie …', 35);
-  worker = new Worker('/viewer/mesher.worker.js?v=20261214-hive-1');
+  worker = new Worker('/viewer/mesher.worker.js?v=20261214-hive-2');
   worker.onmessage = onWorker;
   worker.onerror = e => fail(new Error(e.message || 'Worker-Fehler'));
   const transfer = [];

@@ -5,10 +5,10 @@ import { gzipSync } from 'node:zlib';
 import { parseSnbt } from './snbt.mjs';
 import { resources, makeAtlas } from './resources.mjs';
 
-const [directory, instance, minecraft, output, version] = process.argv.slice(2);
+const [directory, instance, minecraft, output, version, assetIndex] = process.argv.slice(2);
 if (!version)
   throw Error(
-    'Usage: node build.mjs <server config/ftbquests/quests> <client minecraft> <minecraft-client.jar> <output> <pack version>'
+    'Usage: node build.mjs <server config/ftbquests/quests> <client minecraft> <minecraft-client.jar> <output> <pack version> [Minecraft asset index JSON]'
   );
 const read = f => parseSnbt(readFileSync(join(directory, f), 'utf8'), f);
 const groups = ['', ...read('chapter_groups.snbt').chapter_groups.map(g => g.id)];
@@ -79,7 +79,7 @@ const wanted = [
   ...Object.values(defaults),
   ...all.flatMap(q => [q.icon?.id, ...q.tasks.flatMap(t => [t.icon?.id, target(t)])]),
 ].filter(Boolean);
-const res = resources(instance, minecraft, wanted);
+const res = resources(instance, minecraft, wanted, assetIndex);
 console.log('Resolved mod files, packing inventory icons…');
 const chapterIcons = [];
 for (const c of source) {
@@ -126,6 +126,7 @@ function task(t) {
     components['irons_spellbooks:spell_container']?.data?.[0]?.id;
   const variantName = typeof variant === 'string' ? fallback(variant) : '';
   const itemName = label(subject);
+  const german = subject && !filter(t) && !variantName ? plain(res.lookup(subject, 'de')) : '';
   const fullName =
     variantName && !itemName.toLowerCase().includes(variantName.toLowerCase())
       ? variantName + ' ' + itemName
@@ -141,6 +142,7 @@ function task(t) {
       (!title && matches.length > 1 && filter(t).startsWith('or(') && !filter(t).includes('and(')) || undefined,
     customInstruction: /^(visit|kill|locate|go to|find|defeat|enter|obtain|look at)\b/i.test(title) || undefined,
     target: subject,
+    localName: german && german !== (title || itemName) ? german : undefined,
     amount: t.count ?? t.value ?? 1,
     icon: icon(t.icon?.id, subject, defaults[t.type]),
     optional: t.optional_task || undefined,
@@ -163,6 +165,7 @@ function quest(q, chapter) {
   const tasks = q.tasks.map(task);
   const title = name('quest', q.id) || tasks[0].title;
   const search = new Set();
+  const alias = tasks.length === 1 && tasks[0].title === title ? tasks[0].localName : undefined;
   for (const t of tasks) {
     search.add(t.title);
     if (t.filter) for (const [component] of t.filter.matchAll(/[a-z_]\w*:[a-z_][\w./-]+/gi)) search.add(component);
@@ -174,10 +177,12 @@ function quest(q, chapter) {
     }
   }
   search.delete(title);
+  search.delete(alias);
   search.delete('');
   return {
     id: q.id,
     title,
+    alias,
     icon: icon(q.icon?.id) ?? tasks.find(t => t.icon != null)?.icon,
     subtitle: name('quest', q.id, 'quest_subtitle') || undefined,
     description:
@@ -219,8 +224,9 @@ console.log({
   tasks: ids.size - all.length,
   icons: icons.size,
   revision,
-  atlasBytes: sheets[0].length,
+  atlasBytes: sheets.reduce((sum, page) => sum + page.length, 0),
   packBytes: archive.length,
   untitled: chapters.flatMap(c => c.quests).filter(q => !q.title).length,
-  missingChapterIcons: source.filter(c => !icons.has(c.icon.id)).map(c => c.filename),
+  chapterFallbacks: source.filter(c => !icons.has(c.icon.id)).map(c => c.filename),
+  missingChapterIcons: chapters.filter(c => c.icon == null).map(c => c.key),
 });

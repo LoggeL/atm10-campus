@@ -1,4 +1,4 @@
-import { esc, fmt } from './format.js?v=20261214-hive-1';
+import { esc, fmt } from './format.js?v=20261214-hive-2';
 
 export const states = {
   placing: 'Baut',

@@ -4,11 +4,13 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, unlinkSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { readGerman } from '../tools/questbook/locale.mjs';
 import { buildServer } from '../src/server.js';
 import { createSession, createApiToken } from '../src/auth.js';
 import { teamFile, readProgress, prepareBook, questSnapshot } from '../src/questbook.js';
 import { questSource } from '../src/api-quests.js';
-import { indexBook, filterQuests, getFilters, bookUrl } from '../public/assets/quest-list.js';
+import { indexBook, filterQuests, focusFilters, getFilters, bookUrl } from '../public/assets/quest-list.js';
 import { inspector, chapterList, questRow } from '../public/assets/quest-view.js';
 
 const team = '00000000-0000-0000-0000-000000000001';
@@ -141,6 +143,77 @@ test('a suggested path leads to an accessible prerequisite, stops on immediate p
   assert.deepEqual(detail(id(3)).startPath, []);
   assert.deepEqual(detail(id(15)).startPath, []);
   assert.deepEqual(detail(id(4)).startPath, []);
+});
+
+test('the offline importer verifies the language file referenced by the Minecraft launcher', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'campus-language-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const names = { 'item.test.blue': 'Blaue Farbe' };
+  const bytes = JSON.stringify(names);
+  const hash = createHash('sha1').update(bytes).digest('hex');
+  const index = join(dir, 'indexes', 'test.json'),
+    file = join(dir, 'objects', hash.slice(0, 2), hash);
+  mkdirSync(join(dir, 'indexes'));
+  mkdirSync(join(dir, 'objects', hash.slice(0, 2)), { recursive: true });
+  writeFileSync(index, JSON.stringify({ objects: { 'minecraft/lang/de_de.json': { hash } } }));
+  writeFileSync(file, bytes);
+  assert.deepEqual(readGerman(index), names);
+  assert.deepEqual(readGerman(), {});
+  writeFileSync(file, '{}');
+  assert.throws(() => readGerman(index), /checksum/);
+});
+
+test('German matches rank an exact localized name ahead of partial names while keeping the original quest title', () => {
+  const seed = pack(),
+    chapter = seed.chapters[0];
+  chapter.title = 'Productive Bees';
+  Object.assign(chapter.quests[0], { title: 'Sky Gem', alias: 'Himmelsstein' });
+  Object.assign(chapter.quests[1], { title: 'Gem Pick', alias: 'Himmelssteinspitzhacke' });
+  const book = indexBook(questSnapshot(prepareBook(seed), readProgress(progress(), team), 1234).summary);
+  const rows = q => filterQuests(book, getFilters('?status=all&q=' + encodeURIComponent(q)), new Map()).rows;
+  assert.deepEqual(
+    rows('Himmelsstein').map(q => q.title),
+    ['Sky Gem', 'Gem Pick']
+  );
+  assert.equal(rows('Bienen').length, chapter.quests.filter(q => !q.hidden).length);
+  assert.equal(rows('Technik').length, rows('Bienen').length);
+  assert.match(chapterList(book, getFilters(''), 'Biene', new Map()), /Productive Bees/);
+});
+
+test('links across chapters and status changes reveal the actual quest and retain compatible filters', () => {
+  const book = indexBook(sample().summary);
+  const link = s => focusFilters(book, getFilters(s));
+  const target = link('?chapter=second&status=done&order=recent&kind=missing&q=old&quest=' + id(2));
+  assert.deepEqual(
+    [target.chapter, target.status, target.order, target.kind, target.query],
+    ['first', 'open', 'near', 'any', '']
+  );
+  const visible = s => filterQuests(book, s, new Map()).rows.map(q => q.id);
+  assert.ok(visible(target).includes(id(2)));
+  const matches = link('?q=bluten&status=ready&kind=optional&quest=' + id(2));
+  assert.equal(matches.chapter, '');
+  assert.equal(matches.query, 'bluten');
+  assert.equal(matches.kind, 'optional');
+  assert.deepEqual(visible(matches), [id(2)]);
+  assert.deepEqual(visible(link('?chapter=first&quest=' + id(17))), [id(17)]);
+  assert.deepEqual(visible(link('?quest=' + id(14).toLowerCase())), [id(14)]);
+  assert.equal(link('?quest=' + id(999)).selected, '');
+});
+
+test('a replaced disc remains findable by its original quest title and the German item type', () => {
+  const data = sample().summary;
+  Object.assign(data.quests[1], {
+    title: 'Hive-Speed Beepop',
+    search: 'Music Disc the_bumblezone:music_disc_hive_speed_beepop',
+  });
+  const book = indexBook(data);
+  for (const name of ['Flight of the Bumblebee', 'Schallplatte', 'Hive-Speed Beepop']) {
+    const state = getFilters('?q=' + encodeURIComponent(name));
+    assert.deepEqual(
+      filterQuests(book, state, new Map()).rows.map(q => q.id),
+      [id(2)]
+    );
+  }
 });
 
 test('search, sort, optional and hidden filters, independent team plan, URL round trip and HTML escaping', () => {

@@ -111,6 +111,7 @@ export function questSnapshot(book, save, savedAt) {
       chapter: q.chapter,
       icon: q.icon,
       search: q.search,
+      alias: q.alias,
       state,
       total: required.length || 1,
       finished,

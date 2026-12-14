@@ -1,7 +1,7 @@
-import { validatePlacementDraft } from './erebor-placement-model.js?v=20261214-hive-1';
-import { api } from './campus-client.js?v=20261214-hive-1';
-import { formatBerlinDateTime } from './format.js?v=20261214-hive-1';
-import { wireCopyButtons } from './ui.js?v=20261214-hive-1';
+import { validatePlacementDraft } from './erebor-placement-model.js?v=20261214-hive-2';
+import { api } from './campus-client.js?v=20261214-hive-2';
+import { formatBerlinDateTime } from './format.js?v=20261214-hive-2';
+import { wireCopyButtons } from './ui.js?v=20261214-hive-2';
 
 const STAGES = [
   ['placed', 'Platziert'],

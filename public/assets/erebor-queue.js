@@ -1,5 +1,5 @@
-import { linkStation } from './campus-client.js?v=20261214-hive-1';
-import { fmt } from './format.js?v=20261214-hive-1';
+import { linkStation } from './campus-client.js?v=20261214-hive-2';
+import { fmt } from './format.js?v=20261214-hive-2';
 
 const base = '/api/projects/erebor/planfolge';
 const positions = Array.from({ length: 37 }, (_, i) => 'K' + String(i + 1).padStart(2, '0'));

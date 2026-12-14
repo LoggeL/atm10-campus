@@ -1,4 +1,4 @@
-import { esc, stamp } from './format.js?v=20261214-hive-1';
+import { esc, stamp } from './format.js?v=20261214-hive-2';
 
 let toastEl = null;
 let toastTimer = null;

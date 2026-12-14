@@ -1,14 +1,14 @@
 // Pure HTML renderers for /atm-star Explorer tabs (Parts Ledger, Shopping List, Starry-Bee Roadmap).
-import { esc, fmt, fmtPercent } from './format.js?v=20261214-hive-1';
-import { renderBadge, renderEmpty } from './ui.js?v=20261214-hive-1';
-import { STATUS_LABELS } from './atm-star-state.js?v=20261214-hive-1';
+import { esc, fmt, fmtPercent } from './format.js?v=20261214-hive-2';
+import { renderBadge, renderEmpty } from './ui.js?v=20261214-hive-2';
+import { STATUS_LABELS } from './atm-star-state.js?v=20261214-hive-2';
 import {
   renderDeltaTag,
   renderDualProgress,
   renderItemSlot,
   renderMissingCell,
   renderNbtButton,
-} from './atm-star-panels.js?v=20261214-hive-1';
+} from './atm-star-panels.js?v=20261214-hive-2';
 
 function renderIngredientRow(part, ing, plan, state, hasStock) {
   const grid = plan.iconGrid;
@@ -215,7 +215,7 @@ export function renderRoadmapHtml(plan) {
         <p class="c-page-sub">${esc(map.subtitle)}</p>
       </div>
       <div class="c-row">
-        ${(map.links || []).map((link) => `<a class="c-btn c-btn--sm" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.label)} ↗</a>`).join('')}
+        ${(map.links || []).map((link) => `<a class="c-btn c-btn--sm" href="${esc(link.href)}"${link.href.startsWith('/') ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(link.label)} ${link.href.startsWith('/') ? '→' : '↗'}</a>`).join('')}
       </div>
     </div>
     <div class="star-roadmap-grid">

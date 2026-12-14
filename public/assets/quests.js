@@ -1,14 +1,15 @@
-import { api, copyText } from './campus-client.js?v=20261214-hive-1';
-import { esc, fmt, fmtPercent, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
+import { api, copyText } from './campus-client.js?v=20261214-hive-2';
+import { esc, fmt, fmtPercent, formatBerlinDateTime } from './format.js?v=20261214-hive-2';
 import {
   indexBook,
   filterQuests,
+  focusFilters,
   getFilters,
   bookUrl,
   stateNames,
   orderNames,
-} from './quest-list.js?v=20261214-hive-1';
-import { sym, chapterList, questRow, inspector, summaryView } from './quest-view.js?v=20261214-hive-1';
+} from './quest-list.js?v=20261214-hive-2';
+import { sym, chapterList, questRow, inspector, summaryView } from './quest-view.js?v=20261214-hive-2';
 
 const $ = id => document.getElementById(id);
 const compact = matchMedia('(max-width: 1090px)');
@@ -223,11 +224,7 @@ function render({ direct = false, reset = false, refresh = false } = {}) {
   const chapter = book.chapters.find(c => c.key === state.chapter);
   if (!chapter) state.chapter = '';
   const deep = book.byId.get(state.selected);
-  if (direct && deep) {
-    if (deep.hidden) state.kind = 'hidden';
-    if (deep.state === 'done' && state.status === 'open') state.status = 'done';
-    if (!state.chapter && !state.query && !state.plan) state.chapter = book.chapters[deep.chapter].key;
-  }
+  if (direct && state.selected) Object.assign(state, focusFilters(book, state));
   const { rows, counts, order } = filterQuests(book, state, picks);
   visible = rows;
   const emptyPlan = state.plan && !picks.size;

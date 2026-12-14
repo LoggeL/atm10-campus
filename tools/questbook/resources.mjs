@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { renderElements } from './model-icon.mjs';
+import { readGerman } from './locale.mjs';
 
 const ref = value => (value.includes(':') ? value : 'minecraft:' + value);
 const json = bytes =>
@@ -13,9 +14,9 @@ const json = bytes =>
       .toString('utf8')
       .replace(/^\uFEFF/, '')
   );
-export function resources(instance, minecraft, wanted) {
+export function resources(instance, minecraft, wanted, index) {
   const language = {},
-    de = {},
+    de = readGerman(index),
     models = new Map(),
     textures = new Map();
   const namespaces = new Set([...wanted].map(id => ref(id).split(':')[0]));

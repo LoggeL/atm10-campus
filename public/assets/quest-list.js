@@ -17,6 +17,22 @@ export const normalize = value =>
     .replace(/[_./:\-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+export const chapterGroup = {
+  'Main Questline': 'Hauptreihe',
+  'Tools and Gear': 'Ausrüstung',
+  Tech: 'Technik',
+  Exploration: 'Erkundung',
+  Storage: 'Lagerung',
+  Power: 'Energie',
+  Magic: 'Magie',
+  Logistics: 'Logistik',
+  Resources: 'Ressourcen',
+};
+export function chapterTerms(c) {
+  const aliases = { 'Productive Bees': 'Produktive Bienen', 'The Bumblezone': 'Bienen Hummeln' };
+  return normalize([c.title, c.key, c.group, chapterGroup[c.group], aliases[c.title]].join(' '));
+}
+
 const compare = new Intl.Collator('de', { numeric: true, sensitivity: 'base' }).compare;
 export function getFilters(search) {
   const params = new URLSearchParams(search);
@@ -28,7 +44,7 @@ export function getFilters(search) {
     status: preset('status', Object.keys(stateNames)),
     kind: preset('kind', kinds),
     order: preset('order', Object.keys(orderNames)),
-    selected: params.get('quest') || '',
+    selected: (params.get('quest') || '').toUpperCase(),
   };
 }
 export function bookUrl(filters) {
@@ -48,11 +64,21 @@ export function bookUrl(filters) {
 }
 export function indexBook(data) {
   const byId = new Map();
+  const chapterNames = data.chapters.map(chapterTerms);
   for (const [i, q] of data.quests.entries()) {
-    const c = data.chapters[q.chapter];
     q.index = i;
     q.name = normalize(q.title);
-    q.match = normalize([q.title, c.title, c.key, c.group, q.search, q.id].join(' '));
+    q.translated = q.alias ? normalize(q.alias) : '';
+    const words = normalize([q.title, q.search, q.id].join(' '));
+    let extra = '';
+    if (/\bbees?\b/.test(words)) extra += ' bienen';
+    if (/\bbeehives?\b/.test(words)) extra += ' bienenstock bienenstocke';
+    if (/\bhoney/.test(words)) extra += ' honig';
+    if (/\bhoneycomb/.test(words)) extra += ' waben';
+    if (/\bmusic disc\b/.test(words)) extra += ' schallplatte';
+    // ATM10 8.7 kept the quest ID but replaced the discontinued Bumblezone disc.
+    if (words.includes('the bumblezone music disc hive speed beepop')) extra += ' flight of the bumblebee';
+    q.match = words + ' ' + chapterNames[q.chapter] + ' ' + q.translated + extra;
     byId.set(q.id, q);
   }
   const visible = data.quests.filter(q => !q.hidden);
@@ -68,42 +94,67 @@ export function indexBook(data) {
   };
 }
 
+const fitsKind = (q, kind) => {
+  if (kind === 'hidden') return q.hidden;
+  if (q.hidden) return false;
+  if (kind === 'main') return !q.optional;
+  if (kind === 'optional') return q.optional;
+  if (kind === 'active') return q.active;
+  if (kind === 'missing') return q.state === 'missing';
+  return true;
+};
+const fitsStatus = (q, status) => status === 'all' || (status === 'open' ? q.state !== 'done' : q.state === status);
+const terms = query => query.split(' ').filter(Boolean);
+const matches = (q, words) => words.every(w => q.match.includes(w));
+
+// A shared link can outlive a completion, a pack update or a jump to another chapter.
+// Keep compatible filters, but ensure the requested quest also appears in the list.
+export function focusFilters(book, state) {
+  const q = book.byId.get(state.selected);
+  if (!q) return { ...state, selected: '' };
+  const current = { ...state };
+  if (!fitsKind(q, current.kind)) current.kind = q.hidden ? 'hidden' : 'any';
+  if (!fitsStatus(q, current.status)) {
+    current.status = q.state === 'done' ? 'done' : 'open';
+    if (current.status === 'open' && current.order === 'recent') current.order = 'near';
+  }
+  if (!matches(q, terms(normalize(current.query)))) current.query = '';
+  if (current.chapter || (!current.query && !current.plan)) current.chapter = book.chapters[q.chapter].key;
+  return current;
+}
+
 export function filterQuests(book, state, picks) {
   const { chapters } = book;
   const query = normalize(state.query),
-    words = query.split(' ').filter(Boolean);
+    words = terms(query);
   const hidden = state.kind === 'hidden';
   const base = (hidden ? book.quests : book.visible).filter(q => {
-    if ((hidden && !q.hidden) || (state.chapter && chapters[q.chapter].key !== state.chapter)) return false;
+    if (!fitsKind(q, state.kind) || (state.chapter && chapters[q.chapter].key !== state.chapter)) return false;
     if (state.plan && !picks.has(q.id)) return false;
-    if (
-      (state.kind === 'optional' && !q.optional) ||
-      (state.kind === 'main' && q.optional) ||
-      (state.kind === 'active' && !q.active) ||
-      (state.kind === 'missing' && q.state !== 'missing')
-    )
-      return false;
-    return words.every(w => q.match.includes(w));
+    return matches(q, words);
   });
   const counts = { all: base.length, open: 0, waiting: 0, ready: 0, done: 0, missing: 0 };
   for (const q of base) {
     counts[q.state]++;
     if (q.state !== 'done') counts.open++;
   }
-  const rows = base.filter(
-    q => state.status === 'all' || (state.status === 'open' ? q.state !== 'done' : q.state === state.status)
-  );
+  const rows = base.filter(q => fitsStatus(q, state.status));
   const openCount = q => chapters[q.chapter].total - chapters[q.chapter].done;
-  const rank = q => (q.name === query ? 0 : q.name.startsWith(query) ? 1 : q.name.includes(query) ? 2 : 3);
+  const rank = q => {
+    if (q.name === query || q.translated === query) return 0;
+    if (q.name.startsWith(query) || q.translated.startsWith(query)) return 1;
+    if (q.name.includes(query) || q.translated.includes(query)) return 2;
+    return 3;
+  };
   const remaining = q => q.total - q.finished;
   const active = q => Number(Boolean(q.active));
-  const ready = q => ({ ready: 0, waiting: 1, missing: 2, done: 3 })[q.state];
+  const priority = { ready: 0, waiting: 1, missing: 2, done: 3 };
   const gain = q => q.unlocks || 0;
   const order = state.order === 'near' && state.status === 'done' ? 'recent' : state.order;
   rows.sort((a, b) => {
     if (query && rank(a) !== rank(b)) return rank(a) - rank(b);
     if (state.plan && order === 'near') return picks.get(b.id).at - picks.get(a.id).at || a.index - b.index;
-    const preferred = ready(a) - ready(b);
+    const preferred = priority[a.state] - priority[b.state];
     switch (order) {
       case 'book':
         return a.index - b.index;

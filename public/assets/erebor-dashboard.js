@@ -8,11 +8,11 @@ import {
   forecastView,
   landscapePanel,
   taskProgressCell,
-} from './erebor-progress-view.js?v=20261214-hive-1';
-import { esc, fmt, formatBerlinTime } from './format.js?v=20261214-hive-1';
-import { createEtagFetcher, linkStation } from './campus-client.js?v=20261214-hive-1';
-import { connectLiveSync } from './live-updates.js?v=20261214-hive-1';
-import { updateSyncPill } from './ui.js?v=20261214-hive-1';
+} from './erebor-progress-view.js?v=20261214-hive-2';
+import { esc, fmt, formatBerlinTime } from './format.js?v=20261214-hive-2';
+import { createEtagFetcher, linkStation } from './campus-client.js?v=20261214-hive-2';
+import { connectLiveSync } from './live-updates.js?v=20261214-hive-2';
+import { updateSyncPill } from './ui.js?v=20261214-hive-2';
 
 const el = (id) => document.getElementById(id);
 const fetcher = createEtagFetcher();
@@ -115,7 +115,7 @@ function renderSummary(fleet) {
 
   el('summary').innerHTML =
     '<article class="c-panel c-panel--gold c-panel--bracket dash-hero-card">' +
-    '<div class="dash-card-head"><h3>Erebor gesamt</h3><span class="c-badge c-badge--gold">' +
+    '<div class="dash-card-head"><h2>Erebor gesamt</h2><span class="c-badge c-badge--gold">' +
     fmt(done) +
     ' / ' +
     fmt(total) +
@@ -138,7 +138,7 @@ function renderSummary(fleet) {
     '<p class="dash-meta">Bergfüllung, Urnen, Aushub, Architektur und Bergaußenhaut.</p>' +
     '</article>' +
     '<article class="c-panel c-panel--fluix dash-hero-card">' +
-    '<div class="dash-card-head"><h3>Kanonen im Einsatz</h3>' +
+    '<div class="dash-card-head"><h2>Kanonen im Einsatz</h2>' +
     fleetBadge +
     '</div>' +
     '<div class="dash-metric-line"><strong class="dash-big">' +
@@ -258,7 +258,7 @@ function renderFleet(fleet) {
 
   el('fleet').innerHTML = visible
     .map(([site, rows]) => {
-      const label = site + ', ' + rows.map((r) => r.slot + ' ' + states[r.state]).join(', ');
+      const description = rows.map((r) => r.slot + ' ' + states[r.state]).join(', ');
       const hasActive = rows.some((r) => r.state === 'placing' || r.state === 'clearing');
       const hasBorrow = rows.some(borrowed);
       return (
@@ -266,8 +266,8 @@ function renderFleet(fleet) {
         esc(site) +
         '" data-active="' +
         hasActive +
-        '" aria-label="' +
-        esc(label) +
+        '" aria-description="' +
+        esc(description) +
         '" aria-pressed="' +
         (selected === site) +
         '"><span class="station-head"><b>' +

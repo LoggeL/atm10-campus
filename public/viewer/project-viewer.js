@@ -1,11 +1,11 @@
-import { sceneAddress } from './views.js?v=20261214-hive-1';
+import { sceneAddress } from './views.js?v=20261214-hive-2';
 import * as THREE from 'three';
-import { ProjectGeometry } from './project-geometry.js?v=20261214-hive-1';
-import { installViewerControls } from './controls.js?v=20261214-hive-1';
-import { esc, fmt } from '../assets/format.js?v=20261214-hive-1';
-import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-1';
-import { toast, copyText, renderBadge, renderCoords, updateSyncPill } from '../assets/ui.js?v=20261214-hive-1';
-import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-1';
+import { ProjectGeometry } from './project-geometry.js?v=20261214-hive-2';
+import { installViewerControls } from './controls.js?v=20261214-hive-2';
+import { esc, fmt } from '../assets/format.js?v=20261214-hive-2';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-2';
+import { toast, copyText, renderBadge, renderCoords, updateSyncPill } from '../assets/ui.js?v=20261214-hive-2';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-2';
 
 const $ = s => document.querySelector(s);
 const keyOf = item => item.kind + ':' + item.id;

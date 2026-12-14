@@ -1,4 +1,4 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-2';
 
 export async function showPreparedStone(project, api) {
   const target = document.querySelector('#stonePrepared');

@@ -1,6 +1,6 @@
 {
   "name": "atm10-campus",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "private": true,
   "description": "ATM10 Campus mit FTB-Questbuch, Teamplan und 3D-Bauwelt",
   "type": "module",

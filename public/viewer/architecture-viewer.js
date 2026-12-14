@@ -1,10 +1,10 @@
-import { sceneAddress, highlightRoom } from './views.js?v=20261214-hive-1';
+import { sceneAddress, highlightRoom } from './views.js?v=20261214-hive-2';
 import * as THREE from 'three';
-import { installViewerControls } from './controls.js?v=20261214-hive-1';
-import { esc } from '../assets/format.js?v=20261214-hive-1';
-import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-1';
-import { toast, renderBadge, updateSyncPill } from '../assets/ui.js?v=20261214-hive-1';
-import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-1';
+import { installViewerControls } from './controls.js?v=20261214-hive-2';
+import { esc } from '../assets/format.js?v=20261214-hive-2';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-2';
+import { toast, renderBadge, updateSyncPill } from '../assets/ui.js?v=20261214-hive-2';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-2';
 
 const $ = s => document.querySelector(s);
 const color = name => /gold|gilded/.test(name) ? '#d4ae49' : /light|glowstone|lantern/.test(name) ? '#ffe8b3' : /prismarine|veridium/.test(name) ? '#306c62' : /blackstone|deepslate/.test(name) ? '#30363c' : /wood|spruce|barrel|bookshelf/.test(name) ? '#715439' : '#969897';

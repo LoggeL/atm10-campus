@@ -1,4 +1,4 @@
-// ATM10 8.6: Runic Star Altar, att_items.js and atm_alloys.js.
+// ATM10 8.7: Runic Star Altar, att_items.js and atm_alloys.js.
 const item = (id, label, filter = {}) => ({ key: id, id, label, ...filter });
 const amount = (count, ...options) => ({ count, options });
 const use = (id, label, count = 1, filter) => amount(count, item(id, label, filter));
@@ -424,12 +424,12 @@ export const starryBeeRoadmap = Object.freeze({
   ],
   links: [
     {
-      label: 'Altar-Rezepte in ATM10 8.6',
-      href: 'https://github.com/AllTheMods/ATM-10/blob/8.6/kubejs/server_scripts/modpack/runic_multis/recipes/star_altar.js',
+      label: 'Altar-Rezepte in ATM10 8.7',
+      href: 'https://github.com/AllTheMods/ATM-10/blob/ede117332efda67784d59557e2dde71a8af819ba/kubejs/server_scripts/modpack/runic_multis/recipes/star_altar.js',
     },
     {
       label: 'Creative-Questreihe',
-      href: 'https://github.com/AllTheMods/ATM-10/blob/8.6/config/ftbquests/quests/lang/en_us/chapters/achapter_2r_6the_atm_star.snbt',
+      href: '/quests?chapter=achapter_2r_6the_atm_star',
     },
   ],
 });

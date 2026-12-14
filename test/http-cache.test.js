@@ -165,7 +165,7 @@ test('/api/projects, /api/status, /api/blueprints support ETag + 304 and version
 
   // Versioned JS asset receives immutable cache header + gzip.
   const asset = await app.inject({
-    url: '/assets/live-updates.js?v=20261214-hive-1',
+    url: '/assets/live-updates.js?v=20261214-hive-2',
     headers: { 'accept-encoding': 'gzip' },
   });
   assert.equal(asset.statusCode, 200);

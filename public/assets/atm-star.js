@@ -1,15 +1,15 @@
 // ATM-Star-Checkliste controller: event-driven SSE + ETag live sync, filters, exports, drawer, keyboard shortcuts.
-import { api, createEtagFetcher } from './campus-client.js?v=20261214-hive-1';
-import { ago, fmt, fmtDateTime } from './format.js?v=20261214-hive-1';
-import { connectLiveSync } from './live-updates.js?v=20261214-hive-1';
-import { copyText, toast, updateSyncPill } from './ui.js?v=20261214-hive-1';
+import { api, createEtagFetcher } from './campus-client.js?v=20261214-hive-2';
+import { ago, fmt, fmtDateTime } from './format.js?v=20261214-hive-2';
+import { connectLiveSync } from './live-updates.js?v=20261214-hive-2';
+import { copyText, toast, updateSyncPill } from './ui.js?v=20261214-hive-2';
 import {
   activeMilestone, buildShoppingCsv, buildShoppingMarkdown, createInitialState,
   diffStockCounts, filteredShoppingItems, findPart, selectPartEntries,
-} from './atm-star-state.js?v=20261214-hive-1';
-import { renderActionDeckView, renderDiamondPanelView, renderHeroView } from './atm-star-panels.js?v=20261214-hive-1';
-import { renderPartsHtml, renderRoadmapHtml, renderShoppingHtml } from './atm-star-views.js?v=20261214-hive-1';
-import { renderInspectorView } from './atm-star-drawer.js?v=20261214-hive-1';
+} from './atm-star-state.js?v=20261214-hive-2';
+import { renderActionDeckView, renderDiamondPanelView, renderHeroView } from './atm-star-panels.js?v=20261214-hive-2';
+import { renderPartsHtml, renderRoadmapHtml, renderShoppingHtml } from './atm-star-views.js?v=20261214-hive-2';
+import { renderInspectorView } from './atm-star-drawer.js?v=20261214-hive-2';
 
 const FILTER_LABELS = { all: 'Alle', open: 'Offen', craftable: 'Craftbar', done: 'Gedeckt', nbt: 'Sonder-NBT' };
 const EL_IDS = [
@@ -67,13 +67,20 @@ export function mountAtmStar({
     }
     const hasStock = plan.stock !== null;
     const stale = Boolean(hasStock && plan.stock.at && now() - Date.parse(plan.stock.at) > 20 * 60_000);
-    if (el.syncPill && syncState?.phase !== 'error') el.syncPill.dataset.state = !hasStock || stale ? 'stale' : 'current';
+    if (el.syncPill && !syncState?.error && syncState?.phase !== 'error') {
+      el.syncPill.dataset.state = !hasStock || stale ? 'stale' : 'current';
+      if (!hasStock || stale) {
+        el.syncPill.dataset.mode = 'paused';
+        const label = el.syncPill.querySelector('.c-sync-mode');
+        if (label) label.textContent = hasStock ? 'Letzter Stand' : 'Rezeptmodus';
+      }
+    }
     setText('stock-status', !hasStock
-      ? 'Keine ME-Meldung · Rezeptmodus'
+      ? 'Keine ME-Meldung'
       : `ME ${ago(plan.stock.at, now())} (${fmtDateTime(plan.stock.at)})${plan.stock.source ? ` · ${plan.stock.source}` : ''}${stale ? ' · veraltet' : ''}`);
     setHidden('stock-waiting', hasStock);
     if (!hasStock) {
-      setText('stock-waiting', 'Warte auf die erste ME-Meldung vom Stationscomputer. Alle Rezepte, NBT-Regeln und Einkaufslisten bleiben vollständig einsehbar.');
+      setText('stock-waiting', 'Sobald der Stationscomputer den ME-Bestand meldet, siehst du, was noch fehlt.');
     }
   }
 
