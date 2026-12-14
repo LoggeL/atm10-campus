@@ -84,7 +84,7 @@ export function terrainWork(version,site,e){
  const [x,y,z]=e.origin,phase=e.stage==='clear'?'AUSHUB':'BAU';
  return e.name===`EREBOR_${e.group}_${phase}_${site}_X${x}_Y${y}_Z${z}_R5`?e.group:null;
 }
-export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false,ravenhillCheck=null}){
+export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false,ravenhillCheck=null},blockedColumns){
  const rejected=reason=>details?reason:false;
  const plan=parseStructure(bytes,completed);
  if(plan.entities||plan.blockEntities||!['build','clear','surface'].includes(kind))return false;
@@ -111,7 +111,7 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
  }
  const index=pt=>pt.x+sx*(pt.z+sz*pt.y);
  const planned=kind==='surface'?new Map(points.map(pt=>[index(pt),pt.name])):null;
- for(const pt of points){
+ function checkPoint(pt){
   const x=pt.x+anchor[0],y=pt.y+anchor[1],z=pt.z+anchor[2],cx=x>>4,cz=z>>4,key=cx+','+cz;
   if(minimumSave&&stamps.get(key)<minimumSave)return false;
   const at=readers.get(key),state=at(x,y,z),name=state.Name;
@@ -158,7 +158,17 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
     !(gateTerrain&&kind==='build'&&outdoor&&gateGeology(name))&&
     !(outdoor&&/^minecraft:(?:dirt|grass_block|gravel|sand|andesite|diorite|granite|tuff|deepslate)$/.test(name)))return rejected([x,y,z].join(' / ')+' · '+name);
  }
- return true;
+ // For a surface survey collect entire vertical columns. A conflict still
+ // rejects the input exactly as it does in the dispatcher.
+ let firstError;
+ for(const pt of points){
+  const error=checkPoint(pt);
+  if(error===undefined)continue;
+  if(kind!=='surface'||!blockedColumns)return error;
+  firstError??=error;
+  blockedColumns.add(pt.x+sx*pt.z);
+ }
+ return firstError??true;
 }
 export function interiorRelease(db){
  db.exec('CREATE TABLE IF NOT EXISTS erebor_interior_columns(v INTEGER,ix INTEGER,iz INTEGER,PRIMARY KEY(v,ix,iz))');

@@ -33,6 +33,21 @@ export function registerSurface(app,campus){
   return {v:p.v,r:d.r,plan:JSON.parse(p.plan_json),draft:JSON.parse(d.draft)};
  }
  let preparing=false,latest=null;
+ // Only original, unclaimed files at the bottom of an open column may be
+ // split. Never move an active upload or rewrite a completion receipt.
+ function eligible(v,r,report){
+  const rows=db.prepare('SELECT file,sha,done FROM erebor_surface_dispatch WHERE v=? AND r=?').all(v,r);
+  const booked=new Set(rows.map(t=>t.file)),done=new Set(rows.filter(t=>t.done).map(t=>t.file+'|'+t.sha));
+  const seen=new Set(),out=[];
+  for(const f of [...report.files].sort((a,b)=>a.origin[1]-b.origin[1])){
+   if(done.has(f.fileName+'|'+f.sha256))continue;
+   const col=f.origin[0]+','+f.origin[2];
+   if(seen.has(col))continue;
+   seen.add(col);
+   if(!booked.has(f.fileName)&&!f.splitFrom&&f.cannon&&f.blocks>1)out.push(f.fileName);
+  }
+  return out.slice(0,24);
+ }
  function partFor(src,id){
   const part=surfaceParts(src.plan,src.draft).find(p=>p.id===id);
   if(!part)throw new HttpError(404,'Region fehlt.');return part;
@@ -60,6 +75,9 @@ export function registerSurface(app,campus){
   if(s.v!==b?.projectVersion||s.r!==b.revision||typeof b.dryRun!=='boolean'||!Number.isInteger(b.baseVersion))throw new HttpError(409,'Versionsstand prüfen.');
   const keys=[s.v,s.r,id],version=()=>summary.get(...keys)?.version??0;
   const convert=b.treeMode==='saplings';
+  const split=b.splitBlocked===true;
+  if(b.splitBlocked!==undefined&&(!split||convert||s.v!==12||s.r!==2))
+   throw new HttpError(400,'Aufteilung nur für die bestehende Setzlingsplanung.');
   if(b.treeMode!==undefined&&!convert)throw new HttpError(400,'Unbekannter Baummodus.');
   if(version()!==b.baseVersion)throw new HttpError(409,'Paket inzwischen geändert.');
   if(!s.draft.placement?.surfaceOnly||s.draft.placement.excavation!==false||!config.worldSources.live)throw new HttpError(409,'Additiver Entwurf und gespeicherte Welt erforderlich.');
@@ -67,23 +85,30 @@ export function registerSurface(app,campus){
    if(preparing)throw new HttpError(429,'Ein Landschaftspaket wird geprüft.');
    preparing=true;
    try{
-    const previous=convert&&select('report,zip').get(...keys);
-    if(convert&&!previous)throw new HttpError(404,'Bestehendes Paket fehlt.');
+    const previous=(convert||split)&&select('report,zip').get(...keys);
+    if((convert||split)&&!previous)throw new HttpError(404,'Bestehendes Paket fehlt.');
     if(previous)previous.report=JSON.parse(previous.report);
-    if(previous&&previous.report.treeMode==='saplings')return {dryRun:true,unchanged:true};
+    if(convert&&previous.report.treeMode==='saplings')return {dryRun:true,unchanged:true};
+    const selected=split?eligible(s.v,s.r,previous.report):undefined;
+    if(split&&!selected.length)return {dryRun:true,unchanged:true,splits:[]};
     const result=await new Promise((resolve,reject)=>{
-     const w=new Worker(new URL('./erebor-surface-worker.js',import.meta.url),{workerData:{plan:s.plan,draft:s.draft,world:config.worldSources.live,part,previous}});
+     const w=new Worker(new URL('./erebor-surface-worker.js',import.meta.url),{workerData:{plan:s.plan,draft:s.draft,world:config.worldSources.live,part,previous,selected}});
      w.once('message',m=>m.error?reject(Error(m.error)):resolve(m));w.once('error',reject);w.once('exit',c=>{if(c)reject(Error('Landschaftsexport unterbrochen.'));});
     });
-    const {report,zip}=result,preview=createHash('sha256').update(zip).digest('hex');
-    latest={keys,baseVersion:b.baseVersion,report,zip,preview,convert};
-    return {dryRun:true,preview,files:report.files.length,blocks:report.blocks};
+    if(split&&!result.splits?.length)return {dryRun:true,unchanged:true,splits:[]};
+    const {report,zip,splits}=result,preview=createHash('sha256').update(zip).digest('hex');
+    latest={keys,baseVersion:b.baseVersion,report,zip,preview,convert,split,splits,user:actor.user.id};
+    return {dryRun:true,preview,files:report.files.length,blocks:report.blocks,splits};
    }finally{preparing=false;}
   }
   const check=latest;
-  if(!check||check.preview!==b.preview||check.keys.join('/')!==keys.join('/')||check.baseVersion!==b.baseVersion||check.convert!==convert)throw new HttpError(409,'Vorprüfung erneut ausführen.');
+  if(!check||check.user!==actor.user.id||check.preview!==b.preview||check.keys.join('/')!==keys.join('/')||check.baseVersion!==b.baseVersion||check.convert!==convert||check.split!==split)throw new HttpError(409,'Vorprüfung erneut ausführen.');
   return tx(db,()=>{
    if(version()!==b.baseVersion)throw new HttpError(409,'Paket inzwischen geändert.');
+   if(split){
+    const pending=eligible(s.v,s.r,JSON.parse(detail.get(...keys).report));
+    if(!check.splits.every(t=>pending.includes(t.file)))throw new HttpError(409,'Bauplan inzwischen vergeben. Bitte erneut prüfen.');
+   }
    const report=check.report,stats={files:report.files.length,blocks:report.blocks,trees:report.trees,treeMode:report.treeMode,unknown:report.unknown.length,supportedLater:report.supportedLater,savedAt:report.savedAt};
    if(convert){const old=select('report,zip').get(...keys);carrySurfaceJobs(db,s.v,s.r,JSON.parse(old.report),old.zip,report);}
    db.prepare('INSERT OR REPLACE INTO erebor_surface_parts VALUES(?,?,?,?,?,?,?)').run(...keys,b.baseVersion+1,JSON.stringify(stats),JSON.stringify(report),check.zip);
