@@ -40,6 +40,18 @@ export function surfaceTransport(args){
   throw Error('Außenhaut-Teilplan und Druckeranker weichen ab.');
  return {...args,desired:{...d,blueprint:name}};
 }
+// Use the very same content-addressed upload on the first-ready fast path.
+// The normal retained-job validation still rereads the published bytes and world.
+export function expectedSurfaceUpload(job){
+ const d=job?.desired;
+ if(!job?.surface||d?.version!==12||!Array.isArray(d.anchor)||d.anchor.length!==3||
+    !d.anchor.every(Number.isSafeInteger)||!d.blueprint)return null;
+ const name=coordinateName(d.anchor);
+ if(!/_[AB]$/.test(d.blueprint))return ereborUploadName(d.blueprint+'.nbt',d.sha256);
+ if(![name+'_A',name+'_B'].includes(d.blueprint)||job.source?.r!==2||
+    job.source.fileName!==d.blueprint+'.nbt'||job.source.sha256!==d.sha256)return null;
+ return ereborUploadName(name+'.nbt',d.sha256);
+}
 export function rejectedSplit(job){
  const d=job?.desired,s=job?.source;
  if(!job?.surface||job.loaded||job.started||job.startPending||job.placed||job.seen||job.tainted||

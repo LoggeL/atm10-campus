@@ -6,7 +6,7 @@ import {parseStructure} from '../src/nbt.js';
 import {tileNBT} from '../src/erebor-tiles.js';
 import {splitSurface} from '../src/erebor-surface-split.js';
 import {interiorWorldCheck} from '../src/erebor-interior.js';
-import {surfaceTransport,rejectedSplit} from '../src/erebor-landscape-work.js';
+import {surfaceTransport,rejectedSplit,expectedSurfaceUpload} from '../src/erebor-landscape-work.js';
 import {ereborUploadName} from '../src/erebor-file.js';
 import {storedZipEntry,zipStore} from '../src/zip.js';
 
@@ -27,6 +27,9 @@ test('Homebox sees the original coordinate key and distinct hashes without mergi
   assert.ok(!rejectedSplit(job));
   const sent=surfaceTransport(args);
   assert.equal(sent.desired.blueprint,prefix);
+  assert.equal(expectedSurfaceUpload(job),sent.desired.file);
+  assert.equal(expectedSurfaceUpload({...job,desired:{...desired,anchor:[0,0,0]}}),null);
+  assert.equal(expectedSurfaceUpload({...job,source:{...job.source,sha256:'f'.repeat(64)}}),null);
   assert.equal(job.desired.blueprint,blueprint);
   assert.equal(sent.desired.sha256,sha256);
   return sent.desired.file;

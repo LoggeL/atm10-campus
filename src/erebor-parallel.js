@@ -8,7 +8,7 @@ import {publishedPlan,unstarted} from './erebor-selection.js';
 import {ereborUploadName} from './erebor-file.js';
 import {tx} from './db.js';
 import {witnessedUrn} from './erebor-manual-urn.js';
-import {readySurface,oldTreeInput,rejectedSplit} from './erebor-landscape-work.js';
+import {readySurface,oldTreeInput,rejectedSplit,expectedSurfaceUpload} from './erebor-landscape-work.js';
 import {isRavenhillRepair} from './erebor-ravenhill.js';
 import {templeMainOnly} from './erebor-temple.js';
 
@@ -311,7 +311,8 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
           (row?.message===ambiguousInspect||row?.message==='ready'&&job.loaded===true||
            job?.startPending===true&&job.loaded===true||surface&&!specialSurface)&&row?.name===d?.blueprint&&d?.version===p.current_version&&d.owner==='Erebor'&&
           d.rotation==='none'&&d.mirror==='none'&&/^[a-f0-9]{64}$/.test(d.sha256)&&
-          d.file===ereborUploadName(d.blueprint+'.nbt',d.sha256)&&(job.placed==null||job.placed===0)&&signal.ready===true&&signal.aligned===true&&
+          typeof d.file==='string'&&d.file===(job.surface?expectedSurfaceUpload(job):ereborUploadName(d.blueprint+'.nbt',d.sha256))&&
+          (job.placed==null||job.placed===0)&&signal.ready===true&&signal.aligned===true&&
           signal.empty===false&&Number.isFinite(signal.fuel)&&signal.fuel>0&&
           ['clear','build'].includes(job.phase)&&(!job.surface||job.phase==='build')&&d.options?.replace_mode===(job.surface?0:{clear:3,build:2}[job.phase])&&
           d.options.skip_missing===false&&d.options.replace_block_entities===false&&same(signal.options,[d.options.replace_mode,false,false]);
