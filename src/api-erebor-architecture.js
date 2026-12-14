@@ -1,3 +1,4 @@
+import {publishedCatalog,architectureSummary as summary} from './project-catalog.js';
 import {Worker} from 'node:worker_threads';
 import {createHash,randomUUID} from 'node:crypto';
 import {requireActor,HttpError} from './auth.js';
@@ -21,18 +22,76 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
  // poll otherwise walks hundreds of large packages on the HTTP thread.
  db.exec('CREATE INDEX IF NOT EXISTS idx_architecture_stamp ON project_architecture_packages(project_id,base_version,revision,package_id,sha256,saved_at)');
  const project=req=>{requireActor(req,'read');if(req.params.id!=='erebor')throw new HttpError(404,'Für dieses Projekt gibt es keinen Architekturentwurf.');const row=db.prepare('SELECT * FROM build_projects WHERE id=?').get(req.params.id);if(!row)throw new HttpError(404,'Projekt fehlt');return{id:row.id,version:row.current_version,plan:JSON.parse(row.plan_json)};};
- const run=async data=>{if(busy)throw new HttpError(429,'Ein Architekturpaket wird gerade erstellt.');busy=true;try{return await new Promise((resolve,reject)=>{const w=new Worker(new URL('./erebor-worker.js',import.meta.url),{workerData:data,resourceLimits:{maxOldGenerationSizeMb:512}}),timer=setTimeout(()=>{w.terminate();reject(new HttpError(503,'Architekturprüfung hat das Zeitlimit erreicht.'));},90000);w.once('message',m=>{clearTimeout(timer);m.ok?resolve(m.result):reject(new HttpError(409,m.error));});w.once('error',e=>{clearTimeout(timer);reject(new HttpError(503,'Architektur konnte nicht erstellt werden: '+e.message));});w.once('exit',c=>{clearTimeout(timer);if(c)reject(new HttpError(503,'Architekturprozess beendet'));});});}finally{busy=false;}};
- const manifest=async p=>{const key=p.id+':'+p.version;if(!manifests.has(key)){const m=await run({project:p});manifests.clear();manifests.set(key,m);}return manifests.get(key);};
+ const compile=data=>new Promise((resolve,reject)=>{
+  const w=new Worker(new URL('./erebor-worker.js',import.meta.url),{workerData:data,resourceLimits:{maxOldGenerationSizeMb:512}});
+  const timer=setTimeout(()=>{w.terminate();reject(new HttpError(503,'Architekturprüfung hat das Zeitlimit erreicht.'));},90000);
+  w.once('message',m=>{clearTimeout(timer);m.ok?resolve(m.result):reject(new HttpError(409,m.error));});
+  w.once('error',e=>{clearTimeout(timer);reject(new HttpError(503,'Architektur konnte nicht erstellt werden: '+e.message));});
+  w.once('exit',()=>{clearTimeout(timer);reject(new HttpError(503,'Architekturprozess beendet'));});
+ });
+ const run=async data=>{
+  if(busy)throw new HttpError(429,'Ein Architekturpaket wird gerade erstellt.');
+  busy=true;
+  try {return await compile(data);} finally {busy=false;}
+ };
+ // Read-only previews and manifests are independent of the exclusive exporter.
+ // Share identical work, serialize distinct requests and bound cached mesh bytes.
+ let queue=Promise.resolve(), bytes=0;
+ const inflight=new Map(), rooms=new Map();
+ function readOnly(key,data) {
+  if(inflight.has(key))return inflight.get(key);
+  if(inflight.size>=12)throw new HttpError(503,'Die 3D-Ansichten sind ausgelastet. Bitte gleich erneut versuchen.');
+  const result=queue.then(()=>compile(data)).finally(()=>inflight.delete(key));
+  queue=result.catch(()=>{});
+  inflight.set(key,result);
+  return result;
+ }
+ const manifest=async p=>{
+  const key=p.id+':'+p.version;
+  if(!manifests.has(key)){
+   const m=await readOnly(key,{project:p});
+   manifests.clear();manifests.set(key,m);
+  }
+  return manifests.get(key);
+ };
  const row=(p,id,revision=DESIGN_REVISION,version=p.version)=>db.prepare('SELECT * FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? AND package_id=?').get(p.id,version,revision,id);
- const summary=r=>({...JSON.parse(r.report_json),savedAt:r.saved_at,sha256:r.sha256});
  app.get('/api/projects/:id/architecture/baufeld-dekoration.zip',async(req,reply)=>{
   const p=project(req);
   if(p.version!==12||String(p.plan.worldOrigin)!=='384,88,-10000')throw new HttpError(409,'Standort Erebor geändert.');
   return reply.type('application/zip').header('Cache-Control','private, no-store').header('Content-Disposition','attachment; filename="erebor-baufeld-dekoration.zip"').send(decorationPack());
  });
- app.get('/api/projects/:id/architecture/manifest',async(req,reply)=>{const p=project(req);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,...await manifest(p)});});
- app.get('/api/projects/:id/architecture/preview',async(req,reply)=>{const p=project(req);if(!ereborViewTarget(p.plan,req.query.zone))throw new HttpError(400,'Gültiger Bauteil erforderlich');return reply.header('Cache-Control','private, no-store').send({baseVersion:p.version,...await run({project:p,preview:req.query.zone,correctedRavenhill:!!row(p,watchPackage),cut:req.query.cut==='1',navigation:req.query.navigation==='1'})});});
- app.get('/api/projects/:id/architecture',async(req,reply)=>{const p=project(req),rows=db.prepare('SELECT report_json,saved_at,sha256 FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? ORDER BY package_id').all(p.id,p.version,DESIGN_REVISION);return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,revision:DESIGN_REVISION,packages:rows.map(summary)});});
+ app.get('/api/projects/:id/architecture/manifest',async(req,reply)=>{
+  const p=project(req), m=await manifest(p);
+  const contents=req.query.view==='ids'?{revision:m.revision,ids:m.packages.map(row=>row.id)}:m;
+  return sendCachedJson(req,reply,{project:p.id,baseVersion:p.version,...contents});
+ });
+ app.get('/api/projects/:id/architecture/preview',async(req,reply)=>{
+  const p=project(req), preview=req.query.zone;
+  if(!ereborViewTarget(p.plan,preview))throw new HttpError(400,'Gültiger Bauteil erforderlich');
+  const correctedRavenhill=!!db.prepare('SELECT 1 FROM project_architecture_packages WHERE project_id=? AND base_version=? AND revision=? AND package_id=?')
+    .get(p.id,p.version,DESIGN_REVISION,watchPackage);
+  const cut=req.query.cut==='1', navigation=req.query.navigation==='1';
+  const key=JSON.stringify([p.id,p.version,DESIGN_REVISION,preview,correctedRavenhill,cut,navigation]);
+  let entry=rooms.get(key);
+  if (!entry) {
+    entry=await readOnly(key,{project:p,preview,correctedRavenhill,cut,navigation,serialize:true});
+    if(!rooms.has(key)){
+      entry.size=Buffer.byteLength(entry.json)+(entry.gzip?.length||0);
+      if(entry.gzip)entry.gzip=Buffer.from(entry.gzip.buffer,entry.gzip.byteOffset,entry.gzip.byteLength);
+      rooms.set(key,entry);bytes+=entry.size;
+      while(rooms.size>10||bytes>24*1024*1024){
+        const oldest=rooms.keys().next().value;
+        bytes-=rooms.get(oldest).size; rooms.delete(oldest);
+      }
+    }
+  } else { rooms.delete(key); rooms.set(key,entry); }
+  return sendCachedJson(req,reply,entry);
+ });
+ app.get('/api/projects/:id/architecture',async(req,reply)=>{
+  const {id,version}=project(req);
+  const view=['summary','watercity'].includes(req.query.view)?req.query.view:'all';
+  return sendCachedJson(req,reply,await publishedCatalog(campus,{id,version,revision:DESIGN_REVISION,view}));
+ });
  app.post('/api/projects/:id/architecture/prepare',async req=>{const actor=requireActor(req,'write'),p=project(req),b=req.body;if(!b||b.baseVersion!==p.version)throw new HttpError(409,'Aktuelle baseVersion verwenden.');if(typeof b.dryRun!=='boolean'||!/^([ES]\d{1,2}[AB]?)_\d{3}$/.test(b.package||''))throw new HttpError(400,'dryRun und gültige Paketkennung erforderlich.');const exists=row(p,b.package);
   const split=b.package===hallPackage;
   const parents=replacementParents(b.package);

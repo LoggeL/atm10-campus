@@ -1,4 +1,7 @@
 import {setProjectArchive} from './project-archive.js';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { requireActor, HttpError } from './auth.js';
 import { now, tx, logActivity } from './db.js';
 import { sendCachedJson } from './http-cache.js';
@@ -20,6 +23,19 @@ export function registerProjectRoutes(app, campus) {
   registerSpawnPlans(app,campus);
   db.exec('CREATE TABLE IF NOT EXISTS project_archive(project_id TEXT PRIMARY KEY REFERENCES build_projects(id),archived_at TEXT NOT NULL)');
   const archivedAt=id=>db.prepare('SELECT archived_at FROM project_archive WHERE project_id=?').get(id)?.archived_at??null;
+  const artPath = name => join(campus.config.dataDir,'world-previews',name+'.webp');
+  const artFor = project => {
+    const ids = project.id==='erebor' ? ['erebor','wasserstadt'] : project.id==='campus' ? ['campus'] : [];
+    return ids.filter(id=>existsSync(artPath(id+'-'+project.version)));
+  };
+  app.get('/api/project-art/:name.webp',async(req,reply)=>{
+    requireActor(req,'session');
+    const name=req.params.name;
+    if(!/^(erebor|wasserstadt|campus)-[0-9]+$/.test(name)) throw new HttpError(404,'Vorschau fehlt.');
+    const art=await readFile(artPath(name)).catch(()=>{throw new HttpError(404,'Vorschau fehlt.');});
+    return reply.type('image/webp').header('Cache-Control','private, max-age=86400')
+      .header('Vary','Cookie, Authorization').send(art);
+  });
   const decode = r => ({ archivedAt:archivedAt(r.id), id: r.id, version: r.current_version, createdAt: r.created_at, updatedAt: r.updated_at, plan: JSON.parse(r.plan_json) });
   const get = id => db.prepare('SELECT * FROM build_projects WHERE id = ?').get(id);
   function siteLayout(id) {
@@ -80,9 +96,10 @@ export function registerProjectRoutes(app, campus) {
   app.get('/api/projects', async (req, reply) => {
     requireActor(req, 'read');
     const inc = req.query.includeArchived === '1' ? 1 : 0;
+    const covers = req.query.covers==='1' && req.actor?.via==='session';
     const stampRow = db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(updated_at),\'\') AS u, COALESCE(SUM(current_version),0) AS v FROM build_projects').get();
     const archRow = db.prepare('SELECT COUNT(*) AS n FROM project_archive').get();
-    const entry = campus.hub.cachedSync(`projects-list:${inc}`, ['projects'], () => listProjectsStmt.all(inc).map(r => ({
+    const entry = campus.hub.cachedSync(`projects-list:${inc}:${covers}`, ['projects'], () => listProjectsStmt.all(inc).map(r => ({
       archivedAt: r.archivedAt ?? null,
       id: r.id,
       version: r.version,
@@ -91,6 +108,7 @@ export function registerProjectRoutes(app, campus) {
       updatedAt: r.updatedAt,
       status: r.status,
       ...(r.blueprintCount != null ? { blueprintCount: r.blueprintCount } : {}),
+      ...(covers ? { covers: artFor(r) } : {}),
     })), { extraStamp: `${stampRow.n}:${stampRow.u}:${stampRow.v}:${archRow.n}`, etagPrefix: 'projects' });
     return sendCachedJson(req, reply, entry);
   });

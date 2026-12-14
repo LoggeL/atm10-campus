@@ -1,7 +1,7 @@
 // Pure HTML renderers for shared ATM Star widgets and top telemetry zones (Hero, Action Deck, Diamond Blocks).
-import { esc, fmt, fmtPercent } from './format.js?v=20261207-atm10-v1';
-import { renderBadge, renderProgress } from './ui.js?v=20261207-atm10-v1';
-import { formatDurationHours } from './atm-star-state.js?v=20261207-atm10-v1';
+import { esc, fmt, fmtPercent } from './format.js?v=20261214-hive-1';
+import { renderBadge, renderProgress } from './ui.js?v=20261214-hive-1';
+import { formatDurationHours } from './atm-star-state.js?v=20261214-hive-1';
 
 export function spritePosition(iconIndex, grid = { columns: 11, rows: 10 }) {
   const cols = grid?.columns ?? 11;
@@ -67,7 +67,7 @@ export function renderHeroView(plan, ms) {
     ${renderItemSlot(plan.atmStar?.icon ?? 0, grid, { size: 'xl', tone: 'gold', title: 'ATM Star' })}
     <div class="star-readiness-body">
       <div class="star-readiness-top">
-        <span class="c-kpi-label">Gesamt-Fortschritt · ${esc(ms.label)}</span>
+        <span class="c-kpi-label">Material für ${fmt(ms.goalStars)} ${ms.goalStars===1?'Star':'Stars'}</span>
         <strong class="star-readiness-pct">${esc(readinessText)}</strong>
       </div>
       ${renderDualProgress(directPct, craftPct, { size: 'lg', partialPct, label: `Gesamt-Fortschritt für ${ms.label}` })}

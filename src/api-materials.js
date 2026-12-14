@@ -9,8 +9,7 @@ import { materialsHtml } from './materials-html.js';
 
 const flag = (v, dflt) => (v === undefined || v === '' ? dflt : !/^(0|false|no|nein)$/i.test(String(v)));
 
-// Returns helpers the cannon/ME routes reuse (same caches).
-export function registerMaterialRoutes(app, campus) {
+export function createMaterialEngine(campus) {
   campus.materialsCache ??= new Map();
   campus.remainingCache ??= new Map();
   const remember = (map, key, max, fn) => {
@@ -72,6 +71,22 @@ export function registerMaterialRoutes(app, campus) {
       .sort((a, b) => order.get(a.id) - order.get(b.id));
     return mergeMaterials(results);
   };
+  return { snapshotOf, selection, aggregate, materialsOf, model, baseGrid, remember, byBase };
+}
+
+// Keep the expensive full-campus calculations off the HTTP event loop. Cache
+// only quantities for immutable inputs, never the live stock report.
+export function registerMaterialRoutes(app, campus) {
+  const engine = createMaterialEngine(campus);
+  const { snapshotOf, selection, materialsOf, model, baseGrid, remember, byBase } = engine;
+  const merged = new Map();
+  async function aggregate(bps, snap) {
+    if (!campus.jobs || !bps.length) return engine.aggregate(bps, snap);
+    const key = snap.id + ':' + bps.map(b => b.current.id).join(',');
+    if (merged.has(key)) return merged.get(key);
+    const result = await campus.jobs.run('materials', key, bps, { snapshotId: snap.id });
+    return remember(merged, key, 5, () => result);
+  }
   const stockFor = q => (flag(q.me, true) ? latestStock(campus.db) : null);
 
   const send = (reply, q, report, title, fileBase, requestUrl) => {
@@ -98,7 +113,7 @@ export function registerMaterialRoutes(app, campus) {
     requireActor(req, 'read');
     const snap = snapshotOf(req.query);
     const bps = selection(req.query);
-    const report = withStock(materialsReport(aggregate(bps, snap), { includeBuilt: flag(req.query.all, false) }), stockFor(req.query));
+    const report = withStock(materialsReport(await aggregate(bps, snap), { includeBuilt: flag(req.query.all, false) }), stockFor(req.query));
     const out = { blueprints: bps.map(b => b.id), snapshot: { id: snap.id, label: snap.label, worldTime: snap.worldTime }, ...report };
     const title = bps.length === 1 ? bps[0].name : `${bps.length} Baupläne`;
     return send(reply, req.query, out, `${title} · Snapshot #${snap.id}`, bps.length === 1 ? bps[0].id : 'campus', req.url);

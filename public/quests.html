@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Questbuch · ATM10 Campus</title>
+  <link rel="preload" href="/assets/starry-bee.webp?v=20261214-hive-1" as="image" fetchpriority="high">
+  <link rel="stylesheet" href="/assets/quests.css?v=20261214-hive-1">
+  <script type="module" src="/assets/quests.js?v=20261214-hive-1"></script>
+</head>
+<body class="quest-page">
+  <a class="skip-link" href="#questSearch">Zur Questsuche</a>
+  <!-- campus-navigation -->
+  <main class="quest-shell" id="main">
+    <section class="quest-cover" aria-labelledby="bookTitle">
+      <div class="cover-content">
+        <div class="cover-kicker"><span data-icon="star"></span> All the Mods 10 <span id="packVersion"></span></div>
+        <h1 id="bookTitle">Questbuch</h1>
+        <div class="cover-progress">
+          <div class="cover-count">
+            <span id="bookCount">Spielstand wird geladen …</span>
+            <strong id="bookPercent"></strong>
+          </div>
+          <div class="xp-bar"><div id="bookProgress"></div></div>
+          <div id="milestones"></div>
+        </div>
+      </div>
+      <button class="save-stamp" type="button" id="refresh" title="Gespeicherten FTB-Stand erneut einlesen">
+        <i></i><span id="lastSave">Weltstand</span><span data-icon="refresh"></span>
+      </button>
+    </section>
+    <div id="bookWarning" role="status" hidden></div>
+    <div id="questWorkspace" class="quest-workspace" hidden>
+      <aside class="quest-rail quest-panel" id="rail" aria-label="Kapitel">
+        <div class="rail-top">
+          <h2>Kapitel</h2>
+          <div class="rail-actions">
+            <button type="button" class="icon-btn" id="findChapter" aria-label="Kapitel suchen" title="Kapitel suchen" data-icon="search"></button>
+            <button type="button" class="icon-btn mobile" data-dismiss aria-label="Kapitelauswahl schließen" data-icon="close"></button>
+          </div>
+        </div>
+        <input hidden id="chapterSearch" type="search" placeholder="Kapitel suchen" aria-label="Kapitel suchen" autocomplete="off">
+        <nav class="chapter-list" id="chapterList" aria-label="Kapitel auswählen"></nav>
+      </aside>
+
+      <section class="quest-center" aria-label="Quests">
+        <div class="quest-toolbar">
+        <button id="openChapters" class="mobile chapter-switch" type="button" aria-controls="rail" aria-expanded="false">
+          <span data-icon="book"></span><span id="activeChapter">Alle Kapitel</span><span data-icon="down"></span>
+        </button>
+        <div class="quest-tools">
+          <label class="quest-search">
+            <span data-icon="search"></span>
+            <input id="questSearch" type="search" placeholder="Quests und Items suchen" aria-label="Quests und Items suchen" autocomplete="off" spellcheck="false">
+            <kbd>/</kbd>
+          </label>
+          <details class="filter-menu" id="filters">
+            <summary title="Sortierung und Filter" aria-label="Sortierung und Filter"><span data-icon="sliders"></span><span class="filter-label">Filter</span><i hidden></i></summary>
+            <div class="filter-body">
+              <label>Sortieren nach
+                <select id="sortOrder">
+                  <option value="near">Kapitel fast fertig</option>
+                  <option value="impact">Meiste Freischaltungen</option>
+                  <option value="progress">Angefangen zuerst</option>
+                  <option value="book">Questbuch-Reihenfolge</option>
+                  <option value="recent">Zuletzt erledigt</option>
+                  <option value="alpha">Name (A bis Z)</option>
+                </select>
+              </label>
+              <label>Questtyp
+                <select id="questKind">
+                  <option value="any">Alle Questtypen</option>
+                  <option value="main">Pflichtquests</option>
+                  <option value="optional">Optionale Quests</option>
+                  <option value="active">Angefangen</option>
+                  <option value="missing">Fehlende Pack-Items</option>
+                  <option value="hidden">Im Pack ausgeblendet</option>
+                </select>
+              </label>
+              <button type="button" class="q-link" data-reset>Filter zurücksetzen</button>
+            </div>
+          </details>
+        </div>
+        <div class="quest-states" id="questStates" role="group" aria-label="Status"></div>
+        </div>
+        <div class="result-meta">
+          <h2 id="listTitle"></h2>
+          <span id="resultCount" aria-live="polite"></span>
+        </div>
+        <p id="resultNote" class="result-note" hidden></p>
+        <div id="questRows" class="quest-rows"></div>
+        <button type="button" id="loadMore" class="q-muted-action" hidden>Weitere Quests</button>
+      </section>
+
+      <aside id="inspector" class="quest-inspector quest-panel" aria-label="Questdetails">
+        <div class="inspector-head"><span>Questdetails</span>
+          <div>
+            <button type="button" class="icon-btn" id="shareQuest" title="Questlink kopieren" aria-label="Questlink kopieren" data-icon="link"></button>
+            <button type="button" class="icon-btn mobile" data-dismiss title="Zur Liste" aria-label="Questdetails schließen" data-icon="close"></button>
+          </div>
+        </div>
+        <div id="questDetail"></div>
+      </aside>
+    </div>
+    <div class="quest-loading" id="waiting" aria-live="polite">Questbuch wird geöffnet …</div>
+    <button class="q-muted-action" id="retry" type="button" hidden>Erneut versuchen</button>
+  </main>
+  <dialog class="sheet-modal" id="sheet" aria-label="Questbuch"></dialog>
+  <dialog class="pack-modal quest-panel" id="summary" aria-label="Questfortschritt"></dialog>
+  <div id="feedback" aria-live="polite" role="status" hidden></div>
+</body>
+</html>

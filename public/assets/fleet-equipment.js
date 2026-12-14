@@ -1,6 +1,6 @@
-import { api as rawApi } from './campus-client.js?v=20261207-atm10-v1';
-import { esc } from './format.js?v=20261207-atm10-v1';
-import { renderFleetIssues } from './connection-status.js?v=20261207-atm10-v1';
+import { api as rawApi } from './campus-client.js?v=20261214-hive-1';
+import { esc } from './format.js?v=20261214-hive-1';
+import { renderFleetIssues } from './connection-status.js?v=20261214-hive-1';
 
 const fleet = '/api/projects/erebor/cannon-sites';
 const queue = '/api/projects/erebor/planfolge';

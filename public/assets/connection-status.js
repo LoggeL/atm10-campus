@@ -1,4 +1,4 @@
-import { esc } from './format.js?v=20261207-atm10-v1';
+import { esc } from './format.js?v=20261214-hive-1';
 
 // A computer heartbeat is not proof of a working ME network. Retain the last
 // reported fault when stale, but never infer a power/channel cause from offline.

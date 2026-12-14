@@ -8,11 +8,11 @@ import {
   forecastView,
   landscapePanel,
   taskProgressCell,
-} from './erebor-progress-view.js?v=20261207-atm10-v1';
-import { esc, fmt, formatBerlinTime } from './format.js?v=20261207-atm10-v1';
-import { createEtagFetcher, linkStation } from './campus-client.js?v=20261207-atm10-v1';
-import { connectLiveSync } from './live-updates.js?v=20261207-atm10-v1';
-import { updateSyncPill } from './ui.js?v=20261207-atm10-v1';
+} from './erebor-progress-view.js?v=20261214-hive-1';
+import { esc, fmt, formatBerlinTime } from './format.js?v=20261214-hive-1';
+import { createEtagFetcher, linkStation } from './campus-client.js?v=20261214-hive-1';
+import { connectLiveSync } from './live-updates.js?v=20261214-hive-1';
+import { updateSyncPill } from './ui.js?v=20261214-hive-1';
 
 const el = (id) => document.getElementById(id);
 const fetcher = createEtagFetcher();
@@ -78,7 +78,7 @@ function syncStatusUi(syncState = lastSyncState) {
       ...syncState,
       error: lastError || syncState.error || null,
     }, {
-      freshLabel: 'SSE LIVE',
+      freshLabel: 'Live',
       staleLabel: 'PAUSIERT',
       errorLabel: 'OFFLINE',
     });

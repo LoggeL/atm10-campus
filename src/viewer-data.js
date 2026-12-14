@@ -8,7 +8,7 @@ import { blockStyle, MATERIALS } from './blockstyle.js';
 import { loadViewerExtras } from './importer.js';
 import { viewerProject, viewerProjects, projectScene } from './project-viewer.js';
 
-export function sceneJson(campus, snapshotId, projectId) {
+export async function sceneJson(campus, snapshotId, projectId) {
   const project = viewerProject(campus, projectId), projects = viewerProjects(campus);
   const projectMeta = project && { id: project.id, title: project.plan.title, version: project.version };
   if (project && project.plan.kind !== 'blueprint_collection') return {
@@ -16,7 +16,7 @@ export function sceneJson(campus, snapshotId, projectId) {
     context: null, blueprints: [], snapshots: [], snapshot: null, live: null,
   };
   const ids = project && new Set(project.plan.blueprintIds);
-  const status = campus.status();
+  const status = await campus.currentStatus();
   const snap = snapshotId ? campus.getSnapshot(snapshotId) : null;
   let context = null;
   if (snap && existsSync(join(campus.snapshotDir(snap.id), 'context.json'))) {
@@ -53,12 +53,22 @@ export function sceneJson(campus, snapshotId, projectId) {
 
 // Layout: u32 header length, header JSON, padding to 4, then per blueprint:
 // Uint16 positions (placed+clear)*3 (local), Uint16 palette index per placed cell, Uint8 status per cell.
-export function blueprintsBinary(campus, snapshotId, projectId) {
+export async function blueprintsBinary(campus, snapshotId, projectId) {
   const project = viewerProject(campus, projectId);
   const ids = project && new Set(project.plan.kind === 'blueprint_collection' ? project.plan.blueprintIds : []);
-  const key = campus.status().edition.versionsKey + ':' + snapshotId + ':' + (project ? project.id + ':' + project.version : '');
+  const key = campus.editionKey() + ':' + snapshotId + ':' + (project ? project.id + ':' + project.version : '');
   if (campus.binCache?.key === key) return campus.binCache.value;
   const bps = campus.listBlueprints().filter(b => b.current);
+  const binary = campus.jobs && bps.length
+    ? await campus.jobs.run('binary',key,bps,{ ids, snapshotId })
+    : buildBlueprintBinary(campus, bps, ids, snapshotId);
+  const asBuffer = b => Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+  const value = { body: asBuffer(binary.body), gzip: asBuffer(binary.gzip), etag: binary.etag };
+  campus.binCache = { key, value };
+  return value;
+}
+
+export function buildBlueprintBinary(campus, bps, ids, snapshotId) {
   const allEntries = bps.map(b => ({ id: b.id, origin: b.current.origin, structure: campus.structureFor(b.id, b.current), base: b.current.baseSnapshotId }));
   const overlaps = overlapCellKeys(allEntries);
   const entries = allEntries.filter(e => !ids || ids.has(e.id));
@@ -92,7 +102,5 @@ export function blueprintsBinary(campus, snapshotId, projectId) {
   const hlen = Buffer.alloc(4); hlen.writeUInt32LE(header.length);
   const headPad = (4 - ((4 + header.length) % 4)) % 4;
   const body = Buffer.concat([hlen, header, Buffer.alloc(headPad), ...parts]);
-  const value = { body, gzip: gzipSync(body, { level: 6 }), etag: '"' + createHash('sha1').update(body).digest('hex') + '"' };
-  campus.binCache = { key, value };
-  return value;
+  return { body, gzip: gzipSync(body, { level: 6 }), etag: '"' + createHash('sha1').update(body).digest('hex') + '"' };
 }

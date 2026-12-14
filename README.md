@@ -1,6 +1,9 @@
 # ATM10 Campus
 
-Web-App auf der HomeBox für das Campus-Redesign unseres ATM10-Servers:
+Der Campus zeigt den gespeicherten Stand unseres ATM10-Teams. Das Questbuch ist die Startseite. In der Bauwelt liegen die Projekte, die 3D-Ansicht und die Werkzeuge für die Stationen.
+
+- **Questbuch** mit den Kapiteln aus FTB Quests, Itemsuche, Voraussetzungen und Fortschritt pro Aufgabe.
+- **Teamplan** für die Verteilung offener Quests. Die Zuordnung wird ausschließlich im Campus gespeichert.
 
 - **Baupläne** (Create/Vanilla-Structure-NBT) mit Versionen: Upload, Download (einzeln oder ZIP), Wiederherstellen, Position ändern.
 - **Bauplan-Vorschauen** aus den tatsächlichen NBT-Blöcken: als Bild in Bauplan- und Koordinatenlisten, Details, Kanonenkarten und Viewer-Auswahl. Kanonen zeigen die zugewiesene Version.
@@ -14,13 +17,23 @@ Web-App auf der HomeBox für das Campus-Redesign unseres ATM10-Servers:
 
 ## Orientierung in der App
 
-Nach der Anmeldung öffnet sich das [Dashboard](https://campus.logge.top/erebor/dashboard). Es zeigt den Fortschritt je Bauaufgabe, die Aufträge der 37 Stationen und die Übernahmen zwischen Baugebieten. Die ETA der automatischen Massiv-Füllung rechnet mit dem bestätigten Blockvolumen der letzten zwei Stunden. Aus den Stationsdetails kommst du zu den [Bauaufträgen](https://campus.logge.top/app#overview) mit der passenden Stationsauswahl.
+[Questbuch](https://campus.logge.top/quests) zeigt zuerst verfügbare Quests aus fast abgeschlossenen Kapiteln. Die Filter wechseln zwischen Pflichtquests, optionalen und begonnenen Quests. Die Suche erfasst Namen, Item-IDs und vorhandene deutsche Itemnamen. Für gesperrte Quests führen Links zu Voraussetzungen und bei längeren Ketten zu einem möglichen Einstieg. Der Abschluss kommt aus der letzten Speicherung des FTB-Teams. Eine vollständig bearbeitete Aufgabe allein schließt die Quest noch nicht ab.
 
-Unter [Stationstechnik](https://campus.logge.top/app#cannons) liegen Flottensteuerung, Materialversorgung, Einzelgeräte und Aufstellkoordinaten. [Bauprojekte](https://campus.logge.top/projects) enthält die Projektpläne, Karten und das Archiv. Weltaufnahmen, Materialliste, 3D-Viewer und Zugänge sind im Menü **Werkzeuge** erreichbar.
+Über „Quest übernehmen“ landet ein Ziel im [Teamplan](https://campus.logge.top/quests?plan=1). Die Person, die das Ziel übernommen hat, oder ein Admin kann es freigeben. Erledigte Quests verschwinden automatisch aus dem Plan. Der Campus schreibt keine Questdaten in Minecraft. Der Zähler umfasst alle sichtbaren Quests einschließlich der optionalen. Das Kapitel-Symbol öffnet die Aufschlüsselung, die Liste fehlender Items und den Zugang zu den ausgeblendeten Quests. Diese und die Urheberhinweise zählen nicht mit.
 
-Die [ATM-Star-Checkliste](https://campus.logge.top/atm-star) unter **Werkzeuge** rechnet die Zutaten für die ersten 18 ATM Stars in ATM10 8.6 auf zwei Ebenen. Der ME-Bestand stammt aus den Stationsmeldungen ab Versorger 1.4.19. Die Seite zeigt den Zeitpunkt der Meldung und berücksichtigt gelagerte Stars, ATM Star Blocks und fertige Bauteile.
+Die [Bauwelt](https://campus.logge.top/projects) bündelt Projektpläne, Karten und Archiv. In 3D lassen sich Gesamtplan, Räume, Wasserstadt und Campus wechseln. Zurück führt zum zuvor geöffneten Projekt oder Bauplan. Der [Baufortschritt](https://campus.logge.top/erebor/dashboard) führt zu [Bauaufträgen](https://campus.logge.top/app#overview) und [Stationen](https://campus.logge.top/app#cannons).
 
-Die Item-Icons der Checkliste stammen aus den Texturen und Modellen der installierten ATM10-8.6-Clientdateien, einschließlich KubeJS. Der WebP-Atlas enthält statische Vorschauen. Bei dynamischen Items können Inventar-Animation, Flüssigkeitsfüllung und eingeblendete Kreaturen abweichen. Jeder Eintrag einer Rezeptalternative hat einen eigenen Atlasplatz.
+Im Kontomenü liegen Weltaufnahmen, Materialliste, Aktivität, Zugänge und der [ATM-Star-Rechner](https://campus.logge.top/atm-star). Er vergleicht den Zutatenbedarf mit den ME-Meldungen der Stationen. Die Rezept- und Questbilder stammen aus den Texturen und Modellen des installierten Modpacks. Dynamische Modelle können in statischen Bildern abweichen.
+
+## Questbuch betreiben
+
+Die App liest die private Datei `DATA_DIR/questbook/pack.json.gz` mit den zugehörigen Bildbögen. Der [Importer](tools/questbook/README.md) beschreibt den Aufbau und den Wechsel der Packversion. Die Dateien werden separat vom Docker-Image bereitgestellt.
+
+`WORLD_DIR` verweist auf die schreibgeschützte Spielwelt. Liegt dort genau eine Teamdatei in `ftbteams/party`, wird die zugehörige Datei in `ftbquests` gelesen. Bei mehreren Teams ist `QUEST_TEAM` auf die UUID der gewünschten Gruppe zu setzen. Eine fehlende oder mehrdeutige Zuordnung ergibt HTTP 503. Bei einem unvollständigen Schreibvorgang bleibt der letzte bestätigte Stand desselben Teams mit Warnhinweis sichtbar. Bis zum nächsten gültigen Stand sind Änderungen am Teamplan gesperrt.
+
+Die Quest-Endpunkte benötigen eine Browser-Sitzung. `GET /api/quests` liefert den Suchindex mit privatem ETag und gzip, `GET /api/quests/:id` die Aufgaben und Abhängigkeiten. `GET /api/quests/plan` und `PUT /api/quests/plan/:id` verwalten die Ziele in `quest_focus`. Zum Übernehmen dient `{"active":true}`. Zum Freigeben gehören `active: false` und der aktuelle Zeitstempel `at` zusammen, damit eine alte Seite keine neue Zuordnung löscht. Die Übersicht prüft den Spielstand alle 30 Sekunden, solange der Tab sichtbar ist. Die angegebene Uhrzeit ist die Änderungszeit der FTB-Datei.
+
+Optionale Projektbilder liegen unter `DATA_DIR/world-previews/<projekt>-<version>.webp`. Für die Wasserstadt gilt die Version von Erebor. Ohne passendes Bild bleibt die Projektkarte nutzbar.
 
 ## Viewer-Assets
 
@@ -42,7 +55,6 @@ JSON (Standard), Text und CSV bleiben unverändert verfügbar. Unbekannte Materi
 
 Die 34 Materialbilder unter `public/assets/material-icons/` sind aus den tatsächlichen Item-Modellen und Texturen von Minecraft 1.21.1, Rechiseled 1.2.6, Rechiseled Create 1.1.1, Create 6.0.10, Chipped 4.0.2 und Connected Glass 1.1.14 gerendert.
 
-Die App verwendet eine gemeinsame schlichte Oberfläche: Baupläne, Koordinaten, Kanonen und Live-Bestand stehen in der Hauptnavigation; Agent-Zugang, Aktivität und Verwaltung unter „Mehr“. Downloads und seltenere Details sind aufklappbar. Materiallisten bieten eine Suche und optional zusätzliche Planmengen. Im 3D-Viewer stehen Ebenen und Darstellungsoptionen in eigenen aufklappbaren Bereichen.
 
 Kanonen-Einstellungen werden erst mit „Speichern“ übernommen. „Verwerfen“ setzt den Entwurf zurück. Während der Bearbeitung erhalten automatische Statusaktualisierungen die Eingaben; nur geänderte Optionen werden gesendet. Änderungen an der Materialversorgung lösen deshalb keine erneute Schematic-Vorbereitung aus. Gebundene Kanonen bleiben nur für Browser-Admins bearbeitbar. „Materialzufuhr pausieren“ steuert ausschließlich den ME-Versorger.
 
@@ -118,7 +130,7 @@ Bestätigte Abschlüsse werden gespeichert, stoppen Nachlieferung und Crafting u
 
 ## Live-Status und Web-Start
 
-App und Viewer verwenden 30-Sekunden-Polling mit sichtbarem Countdown-Balken und manueller Aktualisierung. Es gibt keine SSE-Verbindung im Browser. Nur der sichtbare Bereich wird abgefragt; im Hintergrund pausiert der Takt, bei der Rückkehr wird aktualisiert. Laufende Abfragen überlappen nicht. Fehler bleiben sichtbar und werden im nächsten Takt erneut versucht. Offene Eingaben bleiben erhalten; die Kanonenauswahl und ihr Fortschritt werden trotzdem aktualisiert. Der Viewer prüft neue Welt- oder Planstände und meldet sie, ohne die gewählte Ansicht zurückzusetzen. Der SSE-Endpunkt bleibt für ältere Clients kompatibel.
+Bauaufträge und 3D-Ansichten verwenden themenbezogene Server-Sent Events oder zeitgesteuerte Aktualisierungen. Der Viewer meldet neue Welt- oder Planstände, ohne die gewählte Ansicht zurückzusetzen. Aufwendige Berechnungen für Materialbedarf, Bauzustand und 3D-Daten laufen in einem Worker. Das Questbuch lädt diese Daten erst beim Wechsel in die entsprechenden Bereiche.
 
 Feeder 1.4.0 sendet erkannte Statusänderungen unmittelbar nach der Prüfung im Hauptlauf. Dieser prüft weiterhin im Fünf-Sekunden-Takt; Peripherie-, Crafting- und manuelle Aktualisierungsereignisse wecken ihn zusätzlich. Unveränderter Status wird alle 30 Sekunden bestätigt. Fehlgeschlagene Meldungen bleiben offen und werden mit begrenzter Verzögerung erneut versucht. Der native Auftragsfortschritt kommt aus der signierten Kanonenprüfung; der vollständige Blockvergleich mit der Welt bleibt Teil der Weltaufnahme.
 
@@ -126,7 +138,7 @@ Feeder 1.4.0 sendet erkannte Statusänderungen unmittelbar nach der Prüfung im 
 
 ## Neue Version von Jonnys HTML
 
-Als Admin unter **Mehr → Verwaltung → Campus importieren**. Geänderte NBTs werden neue Versionen. Was seit dem letzten Import in der App geändert wurde, wird nicht überschrieben und als Konflikt gemeldet.
+Als Admin unter **Konto → Verwaltung → Campus importieren**. Geänderte NBTs werden neue Versionen. Was seit dem letzten Import in der App geändert wurde, wird nicht überschrieben und als Konflikt gemeldet.
 
 ## Bauprojekte im 3D-Viewer
 
@@ -134,9 +146,9 @@ Der Projektwähler unter `/viewer` öffnet auch Masterpläne wie `/viewer?projec
 
 Planungsprojekte verwenden dieselbe Oberfläche, Orbit-/Flugsteuerung, Tageszeit, Bildexport und Höhenschnitt. Für Erebor stehen Gesamtplan, Bergmassiv, Innenräume und Kanonenstandorte zur Auswahl. Bereiche lassen sich suchen, einzeln ausblenden, fokussieren und isolieren. Details zeigen Weltkoordinaten, Laufhöhen und die gespeicherten Planungshinweise. Der texturierte Torprototyp wird bei Bedarf unter „Orte / Kanonen“ geladen. Projektseiten und die Erebor-Bauplanansicht verlinken direkt in den passenden Viewer.
 
-Räume sind Planungsvolumen; die Bergform wird aus derselben Höhenfunktion wie der Steinexport im 16-Block-Raster abgeleitet. Schutzbereiche bleiben konservativ ausgespart. Die Geländeebene zeigt gespeicherte Höhenstichproben mit Lücken, keine laufende Weltaufnahme. Kanonenmarker sind geplante Arbeitsplätze. Diese Daten erhalten keinen erfundenen Baufortschritt und keine Kollisionsprüfung; Laufen bleibt den blockgenauen Campus-Szenen vorbehalten. Es werden keine Blueprints importiert, Kanonen zugewiesen oder Bauten gestartet.
+Räume sind Planungsvolumen; die Bergform wird aus derselben Höhenfunktion wie der Steinexport im 16-Block-Raster abgeleitet. Schutzbereiche bleiben konservativ ausgespart. Die Geländeebene zeigt gespeicherte Höhenstichproben mit Lücken, keine laufende Weltaufnahme. Kanonenmarker sind geplante Arbeitsplätze. Der Gesamtplan unterstützt Orbit und Flug. In blockgenauen Campus-Szenen und Raumansichten ist zusätzlich Laufen möglich. Es werden keine Blueprints importiert, Kanonen zugewiesen oder Bauten gestartet.
 
-Kamera, Ebenen, ausgeblendete Bereiche, Auswahl und Höhenschnitt werden in der Viewer-URL gespeichert. Beispiel: `/viewer?project=erebor#area=cannon:K19&pv=cannons`. Die 30-Sekunden-Prüfung meldet neue Projektversionen, ohne die Ansicht zurückzusetzen.
+Kamera, Ebenen, ausgeblendete Bereiche, Auswahl und Höhenschnitt werden in der Viewer-URL gespeichert. Beispiel: `/viewer?project=erebor#area=cannon:K19&pv=cannons`. Die Statusanzeige meldet neue Projektversionen, ohne die Ansicht zurückzusetzen.
 
 ### Erebor-Räume betreten
 

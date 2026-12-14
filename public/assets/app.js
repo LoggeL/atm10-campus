@@ -1,20 +1,20 @@
-import { setupAccountTools } from './campus-account.js?v=20261207-atm10-v1';
-import { fleetEquipment } from './fleet-equipment.js?v=20261207-atm10-v1';
-import { api, createEtagFetcher } from './campus-client.js?v=20261207-atm10-v1';
-import { setupEreborQueue } from './erebor-queue.js?v=20261207-atm10-v1';
-import { createProjectBlueprints } from './project-blueprints.js?v=20261207-atm10-v1';
-import { createCannonSites } from './cannon-sites.js?v=20261207-atm10-v1';
-import { esc, fmt, when, ago } from './format.js?v=20261207-atm10-v1';
-import { toast as showToast, copyText, updateSyncPill } from './ui.js?v=20261207-atm10-v1';
-import { updateCannonPicker } from './cannon-picker.js?v=20261207-atm10-v1';
-import { createCannonPickerDialog } from './cannon-picker-dialog.js?v=20261207-atm10-v1';
-import { renderCannon, cannonSettingsPayload, cannonStartState, updateCannonLive } from './cannon-ui.js?v=20261207-atm10-v1';
-import { renderFleetIssues } from './connection-status.js?v=20261207-atm10-v1';
-import { coordinateFields, placementCard, placementValues, coordinateListText } from './placement.js?v=20261207-atm10-v1';
-import { blueprintPreview, installPreviewFallbacks } from './blueprint-preview.js?v=20261207-atm10-v1';
-import { connectLiveSync, createRefreshQueue } from './live-updates.js?v=20261207-atm10-v1';
-import { alignmentCard, createCannonController } from './app-cannons.js?v=20261207-atm10-v1';
-import { topicsForWorkspace, canRefreshWorkspace } from './app-sync.js?v=20261207-atm10-v1';
+import { setupAccountTools } from './campus-account.js?v=20261214-hive-1';
+import { fleetEquipment } from './fleet-equipment.js?v=20261214-hive-1';
+import { api, createEtagFetcher } from './campus-client.js?v=20261214-hive-1';
+import { setupEreborQueue } from './erebor-queue.js?v=20261214-hive-1';
+import { createProjectBlueprints } from './project-blueprints.js?v=20261214-hive-1';
+import { createCannonSites } from './cannon-sites.js?v=20261214-hive-1';
+import { esc, fmt, when, ago } from './format.js?v=20261214-hive-1';
+import { toast as showToast, copyText, updateSyncPill } from './ui.js?v=20261214-hive-1';
+import { updateCannonPicker } from './cannon-picker.js?v=20261214-hive-1';
+import { createCannonPickerDialog } from './cannon-picker-dialog.js?v=20261214-hive-1';
+import { renderCannon, cannonSettingsPayload, cannonStartState, updateCannonLive } from './cannon-ui.js?v=20261214-hive-1';
+import { renderFleetIssues } from './connection-status.js?v=20261214-hive-1';
+import { coordinateFields, placementCard, placementValues, coordinateListText } from './placement.js?v=20261214-hive-1';
+import { blueprintPreview, installPreviewFallbacks } from './blueprint-preview.js?v=20261214-hive-1';
+import { connectLiveSync, createRefreshQueue } from './live-updates.js?v=20261214-hive-1';
+import { alignmentCard, createCannonController } from './app-cannons.js?v=20261214-hive-1';
+import { topicsForWorkspace, canRefreshWorkspace } from './app-sync.js?v=20261214-hive-1';
 
 installPreviewFallbacks();
 const $ = id => document.getElementById(id);
@@ -213,7 +213,7 @@ function showTab(tab) {
   if (tab === 'admin' && !isAdmin()) tab = 'overview';
   activeTab = tab;
   updateWorkspaceChrome(tab);
-  document.querySelectorAll('.campus-nav a').forEach(link => {
+  document.querySelectorAll('.campus-nav a[data-tab]').forEach(link => {
     const parent = { coordinates: 'overview', 'cannon-coordinates': 'cannons' };
     if (link.dataset.tab === (parent[tab] || tab)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

@@ -41,7 +41,12 @@ export class Navigation {
       this.drag = { x: e.clientX, y: e.clientY };
       this.yaw -= dx * 0.004; this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.004, -1.55, 1.55);
     });
-    dom.addEventListener('pointerup', () => { this.drag = null; });
+    const releaseLook=()=>{
+      if (!this.drag) return;
+      this.drag=null;
+      this.emit('moved');
+    };
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) dom.addEventListener(type,releaseLook);
     dom.addEventListener('wheel', e => {
       if (this.mode === 'orbit') return;
       this.speed = THREE.MathUtils.clamp(this.speed * (e.deltaY > 0 ? 0.85 : 1.18), 0.2, 8);

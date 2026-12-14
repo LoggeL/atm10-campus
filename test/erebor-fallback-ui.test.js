@@ -4,7 +4,7 @@ import {createProjectBlueprints} from '../public/assets/project-blueprints.js';
 
 // Existing public response-to-render seam; no live mutation endpoints exercised.
 test('regular stone catalog is collapsed fallback; architecture and active job remain visible',async()=>{
- const elements=new Map();
+ const elements=new Map(), requested=[];
  const get=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',value:'',querySelector:()=>null});return elements.get(id);};
  const prior={document:globalThis.document,fetch:globalThis.fetch};
  globalThis.document={getElementById:get,addEventListener(){},querySelectorAll:()=>[]};
@@ -15,7 +15,7 @@ test('regular stone catalog is collapsed fallback; architecture and active job r
  const bridge={...water,id:'E26_001',group:'E26',title:'Brücke',files:[file('BRIDGE','build'),file('CLEAR','clear')]};
  const queue={pending:['ACTIVE','REGULAR','ARCH'],done:[],preferred:[]};
  try{
-  const ui=createProjectBlueprints({api:async url=>url==='/api/projects/erebor'?{id:'erebor',version:1}:url.includes('/stone/prepared')?{packages:[{version:1,cannon:'K01',part:1,files:[stone,active]}]}:url.includes('/manifest')?{packages:[{}]}:{packages:[{version:1,revision:2,id:'A',title:'Architecture',files:[arch]},water,bridge]},isSelected:()=>true,getSite:()=> 'K01',getQueue:()=>queue,getStation:()=>({file:'ACTIVE'}),closeDrawer(){}});
+  const ui=createProjectBlueprints({api:async url=>{requested.push(url);return url==='/api/projects/erebor'?{id:'erebor',version:1}:url.includes('/stone/prepared')?{packages:[{version:1,cannon:'K01',part:1,files:[stone,active]}]}:url.includes('/manifest')?{packages:[{}]}:{packages:[{version:1,revision:2,id:'A',title:'Architecture',files:[arch]},water,bridge]};},isSelected:()=>true,getSite:()=> 'K01',getQueue:()=>queue,getStation:()=>({file:'ACTIVE'}),closeDrawer(){}});
   await ui.load();
   assert.equal(get('esgarothPackages').hidden,false);
   assert.match(get('esgarothFiles').innerHTML,/HOUSE\.nbt\?version=1&amp;revision=2/);
@@ -31,7 +31,14 @@ test('regular stone catalog is collapsed fallback; architecture and active job r
   assert.ok(html.indexOf('data-stone-id="ACTIVE"')<fallback,'active job stays outside fallback');
   assert.ok(html.indexOf('data-stone-id="ARCH"')<fallback,'architecture stays outside fallback');
   assert.ok(html.indexOf('data-stone-id="REGULAR"')>fallback,'regular plan retained inside fallback');
-  assert.match(get('cards').innerHTML,/Massiv-Baupläne und Sonderziele/);
+  assert.equal(get('cards').innerHTML,'');
+  assert.match(get('catalogShortcuts').innerHTML,/Massiv-Baupläne und Sonderziele/);
+  const optional=()=>requested.filter(url=>url.includes('mobschutz')||url.includes('landschaft/bauplaene'));
+  assert.equal(optional().length,0);
+  get('esgarothCatalog').open=true;
+  await get('esgarothCatalog').ontoggle();
+  await get('esgarothCatalog').ontoggle();
+  assert.equal(optional().length,2,'optional data is only fetched once when expanded');
   assert.match(html,/REGULAR.nbt/,'download retained');
   get('search').value='REGULAR';ui.rows();
   assert.match(get('bpRows').innerHTML,/data-stone-id="REGULAR"/,'search finds collapsed fallback');

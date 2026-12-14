@@ -1,9 +1,10 @@
+import { sceneAddress, highlightRoom } from './views.js?v=20261214-hive-1';
 import * as THREE from 'three';
-import { installViewerControls } from './controls.js?v=20261207-atm10-v1';
-import { esc } from '../assets/format.js?v=20261207-atm10-v1';
-import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261207-atm10-v1';
-import { toast, renderBadge, updateSyncPill } from '../assets/ui.js?v=20261207-atm10-v1';
-import { connectLiveSync } from '../assets/live-updates.js?v=20261207-atm10-v1';
+import { installViewerControls } from './controls.js?v=20261214-hive-1';
+import { esc } from '../assets/format.js?v=20261214-hive-1';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-1';
+import { toast, renderBadge, updateSyncPill } from '../assets/ui.js?v=20261214-hive-1';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-1';
 
 const $ = s => document.querySelector(s);
 const color = name => /gold|gilded/.test(name) ? '#d4ae49' : /light|glowstone|lantern/.test(name) ? '#ffe8b3' : /prismarine|veridium/.test(name) ? '#306c62' : /blackstone|deepslate/.test(name) ? '#30363c' : /wood|spruce|barrel|bookshelf/.test(name) ? '#715439' : '#969897';
@@ -26,7 +27,6 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
   $('.snap').classList.add('hidden');
   $('#project-note').classList.remove('hidden');
   $('#project-note').textContent = 'Echte Planblöcke aus den Erebor-Schematics. Wähle eine Halle oder einen Gang und betrete ihn.';
-  $('#blueprints-link').href = '/app?project=erebor#overview';
   $('#edition').innerHTML = renderBadge('Erebor · Blockansicht', 'fluix');
   $('[data-tab="blueprints"]').textContent = 'Räume & Gänge';
   $('[data-tab="places"]').textContent = 'Etagen';
@@ -37,19 +37,25 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
   $('#presets').innerHTML = `<label class="project-level"><span>Raum / Gang</span><select id="architecture-room" class="c-select" aria-label="Raum oder Gang">${items.map(i => `<option value="${esc(i.id)}">${esc(i.id + ' · ' + i.title)}</option>`).join('')}</select></label>
     <h2 id="architecture-title"></h2><p id="architecture-size" class="project-note" role="status"></p>
     <label class="project-level"><span>Einstiegsebene</span><select id="architecture-floor" class="c-select" aria-label="Einstiegsebene"></select></label>
-    <button type="button" class="preset active" id="architecture-enter"><b>Innen betreten</b><span>Auf dem Boden stehen · WASD zum Laufen</span></button>
+    <button type="button" class="preset" id="architecture-enter"><b>Innen betreten</b><span>Mit Pfeiltasten laufen, zum Umsehen ziehen</span></button>
     <button type="button" class="preset" id="architecture-outside"><b>Von außen ansehen</b><span>Drehen, zoomen und verschieben</span></button>
     <button type="button" class="preset" id="architecture-cut"><b>Dach öffnen</b><span>Von oben in die Halle schauen</span></button>
     <a class="preset preset--gold" href="/viewer?project=erebor#pv=rooms"><b>Gesamtgrundriss</b><span>Alle Räume und Verbindungen im Berg</span></a>
     <p class="project-note" id="architecture-note"></p><p class="project-note">Jeweils der ausgewählte Bereich wird geladen. Andere Hallen und Gänge oben oder unter „Räume &amp; Gänge“ auswählen.</p>`;
   const roomSelect = $('#architecture-room'), floorSelect = $('#architecture-floor');
-  function syncNavButtons() { document.querySelectorAll('#nav-mode button').forEach(b => { const on = b.dataset.mode === nav.mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); }); }
+  function syncNavButtons() {
+    document.querySelectorAll('#nav-mode button').forEach(b => { const on = b.dataset.mode === nav.mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+    const cut=clipPlane.constant!==1e6;
+    $('#architecture-enter').classList.toggle('active',nav.mode==='walk');
+    $('#architecture-cut').classList.toggle('active',nav.mode==='orbit'&&cut);
+    $('#architecture-outside').classList.toggle('active',nav.mode==='orbit'&&!cut);
+  }
   function saveHash() {
     clearTimeout(saveTimer); saveTimer = setTimeout(() => {
       if (!model) return; const p = view.camera.position, t = nav.target(), h = new URLSearchParams();
       h.set('cam', [p.x, p.y, p.z, t.x, t.y, t.z].map(v => v.toFixed(2)).join(',')); h.set('mode', nav.mode);
       h.set('floor', floorSelect.value); if (Number($('#clip').value) < model.bounds[1][1]) h.set('cut', $('#clip').value);
-      history.replaceState(null, '', '/viewer?project=erebor&room=' + encodeURIComponent(selected) + '#' + h.toString().replace(/%2C/g, ','));
+      sceneAddress('/viewer?project=erebor&room=' + encodeURIComponent(selected) + '#' + h.toString().replace(/%2C/g, ','));
     }, 300);
   }
   function setClip(y) { if (!model) return; $('#clip').value = y; clipPlane.constant = y >= model.bounds[1][1] ? 1e6 : y + 0.001; $('#clip-val').textContent = clipPlane.constant === 1e6 ? 'aus' : 'Y ' + y; view.markShadows(); saveHash(); }
@@ -57,13 +63,24 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
     if (!model || busy) return; const spawn = model.navigation.spawns.find(s => s.floor === floor) || model.navigation.spawns[0];
     if (!spawn) { toast('Hier ist kein sicherer Einstieg vorhanden. Bitte Fliegen verwenden.'); return; }
     nav.anim = null; nav.setMode('fly'); nav.lookAt(spawn.position, spawn.target); nav.setMode('walk'); nav.lookAt(spawn.position, spawn.target); nav.vel.set(0, 0, 0);
-    floorSelect.value = spawn.floor; setClip(model.bounds[1][1]); syncNavButtons(); saveHash(); view.canvas.focus();
+    floorSelect.value = spawn.floor; setClip(model.bounds[1][1]); syncNavButtons(); saveHash(); view.canvas.focus({preventScroll:true});
   }
   function outside() { if (!home) return; nav.anim = null; nav.setMode('orbit'); nav.lookAt(home.pos, home.target); syncNavButtons(); saveHash(); }
   installViewerControls({ view, nav, home: () => home, saveHash, syncNavButtons, onEscape: () => {}, filename: 'erebor', enterWalk: () => enter() });
-  $('#architecture-enter').onclick = () => enter(); $('#architecture-outside').onclick = outside;
-  $('#architecture-cut').onclick = () => { outside(); setClip(model.bounds[1][1] - 5); };
-  $('#clip').oninput = e => setClip(Number(e.target.value));
+  const closePanel=()=>{if($('#panel').classList.contains('open'))$('#panel-toggle').click();};
+  $('#architecture-enter').onclick = () => enter(); $('#architecture-outside').onclick = () => { if(model){setClip(model.bounds[1][1]);outside();closePanel();} };
+  function cutaway() {
+    if (!model || !home) return;
+    const [x,y,z] = home.target;
+    const span = Math.max(...model.size) * Math.max(1,1.3/view.camera.aspect);
+    nav.anim = null;
+    nav.setMode('orbit');
+    nav.lookAt([x+span*.85,y+span*.98,z+span*.52],home.target);
+    setClip(Math.max(model.bounds[0][1]+2,Math.floor(y+model.size[1]*.19)));
+    syncNavButtons();
+  }
+  $('#architecture-cut').onclick = () => {cutaway();closePanel();};
+  $('#clip').oninput = e => {setClip(Number(e.target.value));syncNavButtons();};
   floorSelect.onchange = () => enter(); roomSelect.onchange = () => loadRoom(roomSelect.value);
   function renderList() { const q = search.toLowerCase(); $('#bp-list').innerHTML = items.filter(i => (i.id + ' ' + i.title).toLowerCase().includes(q)).map(i => `<div class="project-area ${i.id === selected ? 'selected' : ''}"><button type="button" data-room="${esc(i.id)}" ${busy ? 'disabled' : ''}><b>${esc(i.id + ' · ' + i.title)}</b><small>Blockansicht · ${i.floors.map(y => 'Y' + y).join(' / ')}</small></button></div>`).join(''); }
   $('#bp-search').oninput = e => { search = e.target.value; renderList(); };
@@ -105,7 +122,7 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
       const n = m.navigation; nav.setSolid({ ...n, bits: Uint8Array.from(atob(n.bits), c => c.charCodeAt(0)) });
       view.setBounds(m.bounds[0], m.size); view.grid.position.y = m.bounds[0][1] - 0.1; view.scene.fog.near = Math.max(...m.size) * 3; view.scene.fog.far = Math.max(...m.size) * 8;
       const c = m.bounds[0].map((v, i) => v + m.size[i] / 2), span = Math.max(...m.size), k = Math.max(1, 1.3 / view.camera.aspect); home = { pos: [c[0] + span * 1.05 * k, c[1] + span * 0.65 * k, c[2] + span * 0.8 * k], target: c };
-      roomSelect.value = id; floorSelect.innerHTML = n.spawns.map(s => `<option value="${s.floor}">Laufhöhe Y ${s.floor}</option>`).join('');
+      highlightRoom(id); roomSelect.value = id; floorSelect.innerHTML = n.spawns.map(s => `<option value="${s.floor}">Laufhöhe Y ${s.floor}</option>`).join('');
       const wanted = initial ? Number(hash.get('floor')) : 88; if (n.spawns.some(s => s.floor === wanted)) floorSelect.value = wanted;
       $('#architecture-title').textContent = id + ' · ' + m.title; $('#architecture-size').textContent = m.size.join(' × ') + ' Blöcke' + (m.partial ? ' · Teilansicht' : '');
       $('#architecture-note').textContent = m.note; $('#edition').innerHTML = renderBadge(`Architektur R${m.revision}`, 'fluix') + renderBadge(`Plan v${m.baseVersion}`, 'gold');
@@ -115,8 +132,9 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
       busy = false; floorSelect.disabled = !n.spawns.length; $('#architecture-enter').disabled = !n.spawns.length; $('#nav-mode [data-mode="walk"]').disabled = !n.spawns.length;
       const saved = (hash.get('cam') || '').split(',').map(Number);
       if (initial && saved.length === 6 && saved.every(Number.isFinite)) { nav.setMode(['fly', 'walk'].includes(hash.get('mode')) ? hash.get('mode') : 'orbit'); nav.lookAt(saved.slice(0, 3), saved.slice(3)); if (hash.has('cut')) setClip(Number(hash.get('cut'))); }
-      else if (!preserve) { outside(); }
+      else if (!preserve) { cutaway(); }
       syncNavButtons(); saveHash(); view.markShadows(); loading('Fertig', 100); $('#loading').classList.add('done');
+      if(!preserve)closePanel();
     } catch (e) { selected = previous; roomSelect.value = previous; $('#architecture-size').textContent = 'Laden fehlgeschlagen: ' + e.message; toast(e.message, { err: true }); $('#loading').classList.add('done'); }
     finally { busy = false; roomSelect.disabled = false; $('#architecture-enter').disabled = !model?.navigation.spawns.length; renderList(); }
   }
@@ -125,7 +143,7 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
     if (!group || e.buttons || nav.mode !== 'orbit') { tip.classList.add('hidden'); return; }
     const r = view.canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), view.camera);
     const hit = ray.intersectObjects(group.children).find(h => h.point.y <= clipPlane.constant); tip.classList.toggle('hidden', !hit);
-    if (hit) { tip.textContent = hit.object.userData.block; tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px'; }
+    if (hit) { tip.textContent = hit.object.userData.block; tip.style.left = e.clientX + 'px'; tip.style.top = (e.clientY - $('.world-stage').getBoundingClientRect().top) + 'px'; }
   });
   view.canvas.addEventListener('pointerleave', () => tip.classList.add('hidden'));
 
@@ -147,7 +165,7 @@ export async function startArchitectureViewer({ view, nav, scene, hash, loading,
         onRefresh: () => (model ? liveSync?.refreshNow('manual') : loadRoom(selected)),
       });
     },
-    onAuthError: () => { location.assign('/login'); },
+    onAuthError: () => { top.location.assign('/login?next=' + encodeURIComponent(location.pathname+location.search)); },
   });
 
   let last = performance.now(), hud = 0;

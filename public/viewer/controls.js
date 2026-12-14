@@ -1,7 +1,45 @@
 const $ = s => document.querySelector(s);
 
+function installTouchControls(nav) {
+  const pad=$('#movement');
+  if (!pad) return;
+  const held=new Map();
+  function release(pointerId) {
+    const button=held.get(pointerId);
+    if (!button) return;
+    held.delete(pointerId);
+    if ([...held.values()].includes(button)) return;
+    button.classList.remove('pressed');
+    nav.keys.delete(button.dataset.key);
+  }
+  function reset() { for (const id of held.keys()) release(id); }
+  pad.addEventListener('pointerdown',event=>{
+    const button=event.target.closest('button');
+    if (!button || event.button!==0 || nav.mode==='orbit') return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    held.set(event.pointerId,button);
+    button.classList.add('pressed');
+    nav.keys.add(button.dataset.key);
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']) {
+    pad.addEventListener(type,event=>release(event.pointerId));
+  }
+  pad.addEventListener('contextmenu',event=>event.preventDefault());
+  window.addEventListener('blur',reset);
+  document.addEventListener('visibilitychange',reset);
+  const sync=()=>{
+    reset();
+    pad.dataset.mode=nav.mode;
+    if (nav.mode!=='orbit' && $('#panel')?.classList.contains('open')) $('#panel-toggle').click();
+  };
+  nav.on(type=>{ if(type==='mode') sync(); });
+  sync();
+}
+
 // Shared navigation and display controls for blueprint and planning scenes.
 export function installViewerControls({view,nav,home,saveHash,syncNavButtons,onEscape,filename='campus',canWalk=true,enterWalk=null}) {
+  installTouchControls(nav);
   const walk = $('#nav-mode [data-mode="walk"]');
   walk.disabled = !canWalk;
   if (!canWalk) walk.title = 'Laufen benötigt einen blockgenauen Weltbestand. Für diesen Masterplan ist Fliegen verfügbar.';

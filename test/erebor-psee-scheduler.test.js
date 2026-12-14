@@ -1,4 +1,8 @@
 import test from 'node:test';
+import {ravenhillSurveyHold,terrainWork} from '../src/erebor-interior.js';
+import {templePackage,templeMainOnly} from '../src/erebor-temple.js';
+import {watchPackage,isRavenhillRepair} from '../src/erebor-ravenhill.js';
+import {gateInRange} from '../src/erebor-gate-range.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {interiorFrontier,interiorColumns,inRange,interiorGroup,interiorWorldCheck} from '../src/erebor-interior.js';
@@ -17,7 +21,8 @@ function fixture(change={}){
  const plan={mountainFill:{bounds:[[0,0,-9600],[128,256,-9400]],protectedBoxes:boxes}};
  const p={current_version:12,plan_json:JSON.stringify(plan)},calls=[];
  let published=0,marked=0;
- const deps={config:{worldSources:{live:'fixture-only'}},massif:{enabled:()=>change.enabled!==false},production:{ordered:()=>({open:change.open??[entry]})},
+ const deps={ravenhillSurveyHold,terrainWork,templePackage,templeMainOnly,watchPackage,isRavenhillRepair,gateInRange,
+    config:{worldSources:{live:'fixture-only'}},massif:{enabled:()=>change.enabled!==false},production:{ordered:()=>({open:change.open??[entry]})},
   releases:{busy:()=>new Set(change.busy??[]),allows:()=>change.allowed!==false,mark:()=>marked++},deferredInterior:new Map(),
   interiorFrontier,interiorColumns,inRange,interiorGroup,insideMassif:()=>false,mountainTop:()=>change.columns?200:null,
   published:()=>{published++;if(change.untrusted)throw Error('Untrusted published file');return {bytes:Buffer.from('exact-published-bytes'),job:{desired:{anchor:entry.origin}}};},

@@ -1,28 +1,12 @@
 import { readFileSync } from 'node:fs';
 
-export const ASSET_VERSION = '20261207-atm10-v1';
+export const ASSET_VERSION = '20261214-hive-1';
 
-export const THEME_COLOR = '#090b0f';
-
-export const BRAND_MARK_SVG =
-  '<svg class="campus-brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">' +
-  '<polygon points="12,1.5 21.5,7 12,12.5 2.5,7" fill="#ffd166"/>' +
-  '<polygon points="2.5,7 12,12.5 12,22.5 2.5,17" fill="#c98a1e"/>' +
-  '<polygon points="21.5,7 12,12.5 12,22.5 21.5,17" fill="#8f5d0f"/>' +
-  '<polygon points="12,7 15.5,9 12,11 8.5,9" fill="#38d9f5"/>' +
-  '<path d="M12 1.5L21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="#ffe49e" stroke-opacity=".45" stroke-width="1"/>' +
-  '</svg>';
-
-export const FAVICON_HREF =
-  "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='3' fill='%23090b0f'/><polygon points='12,2.5 20.5,7.4 12,12.3 3.5,7.4' fill='%23ffd166'/><polygon points='3.5,7.4 12,12.3 12,21.5 3.5,16.6' fill='%23c98a1e'/><polygon points='20.5,7.4 12,12.3 12,21.5 20.5,16.6' fill='%238f5d0f'/><polygon points='12,7.3 15.2,9.2 12,11.1 8.8,9.2' fill='%2338d9f5'/></svg>";
+export const THEME_COLOR = '#100f17';
 
 const header = readFileSync(new URL('../public/campus-header.html', import.meta.url), 'utf8');
-const faviconTag = `<link rel="icon" href="${FAVICON_HREF}">`;
+const faviconTag = `<link rel="icon" href="/assets/hive.svg?v=${ASSET_VERSION}">`;
 const themeColorTag = `<meta name="theme-color" content="${THEME_COLOR}">`;
-const fontsTags =
-  '<link rel="preconnect" href="https://fonts.googleapis.com">' +
-  '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">';
 const tokensLink = `<link rel="stylesheet" href="/assets/campus-tokens.css?v=${ASSET_VERSION}">`;
 const uiLink = `<link rel="stylesheet" href="/assets/campus-ui.css?v=${ASSET_VERSION}">`;
 const navAssets =
@@ -38,7 +22,13 @@ const esc = (s) =>
 
 export function campusPage(content, actor, section) {
   const session = actor?.via === 'session';
-  let navigation = header;
+  const building = ['projects','viewer','dashboard','orders','tech','placement','watercity'].includes(section);
+  const username = session ? actor.user.username || 'Konto' : 'Menü';
+  let navigation = header
+    .replace('<!-- campus-username -->',esc(username))
+    .replace('<!-- campus-avatar -->',esc(username[0].toUpperCase()));
+  if (building) navigation = navigation.replace('class="campus-head"', 'class="campus-head has-building"')
+    .replace('data-section="build"', 'data-section="build" class="selected"');
   if (section) {
     navigation = navigation.replace(
       'data-section="' + section + '"',
@@ -59,7 +49,6 @@ export function campusPage(content, actor, section) {
   const headPrefix =
     (THEME_COLOR_RE.test(html) ? '' : themeColorTag) +
     (ICON_LINK_RE.test(html) ? '' : faviconTag) +
-    (html.includes('fonts.googleapis.com/css2?family=Chakra+Petch') ? '' : fontsTags) +
     (html.includes('campus-tokens.css') ? '' : tokensLink) +
     (html.includes('campus-ui.css') ? '' : uiLink);
 

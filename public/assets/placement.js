@@ -1,4 +1,4 @@
-import { esc } from './format.js?v=20261207-atm10-v1';
+import { esc } from './format.js?v=20261214-hive-1';
 
 // Always use the origin of the version being displayed, including pinned cannon jobs.
 export function placementValues(bp) {

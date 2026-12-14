@@ -1,3 +1,4 @@
+import {publishedCatalog,priorStoneVersion,stoneSummary as summary} from './project-catalog.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {requireActor,HttpError} from './auth.js';
 import {tx,logActivity} from './db.js';
@@ -11,7 +12,6 @@ import {sendCachedJson} from './http-cache.js';
 export function registerPreparedStoneRoutes(app,campus,{project,manifest,run,blueprintPreviews}) {
  const previews=new Map(),db=campus.db;
  const find=(p,cannon,part)=>db.prepare('SELECT * FROM project_stone_packages WHERE project_id=? AND version=? AND cannon=? AND part=?').get(p.id,p.version,cannon,part);
- const summary=row=>{const r=JSON.parse(row.report_json);return {cannon:row.cannon,part:row.part,version:row.version,savedAt:row.saved_at,sha256:row.sha256,fileCount:r.files.length,blocks:r.blocks,empty:r.skipped.filter(s=>s.reason==='empty').length,unknown:r.skipped.filter(s=>s.reason==='unknown').length,capturedFrom:r.capturedFrom,capturedTo:r.capturedTo,sourceRegions:r.sourceRegions,files:r.files,skipped:r.skipped};};
  const expire=()=>{for(const [key,value] of previews)if(value.expires<Date.now())previews.delete(key);};
  app.get('/api/projects/:id/stone/prepared/:cannon/:part/:tile/preview.png',async(req,reply)=>{
   const p=project(req,{prepared:true}),cannon=req.params.cannon,part=Number(req.params.part);
@@ -33,16 +33,8 @@ export function registerPreparedStoneRoutes(app,campus,{project,manifest,run,blu
  });
  app.get('/api/projects/:id/stone/prepared',async(req,reply)=>{
   const p=project(req,{prepared:true});
-  const rows=db.prepare('SELECT project_id,version,cannon,part,sha256,report_json,saved_at FROM project_stone_packages WHERE project_id=? AND version=? ORDER BY cannon,part').all(p.id,p.version);
-  const source=p.plan.stoneStart?.preparedBaseVersion;
-  if(Number.isSafeInteger(source)&&source<p.version){
-   const prior=db.prepare('SELECT plan_json FROM build_project_versions WHERE project_id=? AND version=?').get(p.id,source),old=prior&&JSON.parse(prior.plan_json);
-   if(old&&['mountainFill','worldOrigin','rotationDegrees','cannonLayout'].every(k=>JSON.stringify(old[k])===JSON.stringify(p.plan[k]))){
-    const found=new Set(rows.map(r=>r.cannon+':'+r.part));
-    rows.push(...db.prepare('SELECT project_id,version,cannon,part,sha256,report_json,saved_at FROM project_stone_packages WHERE project_id=? AND version=? ORDER BY cannon,part').all(p.id,source).filter(r=>!found.has(r.cannon+':'+r.part)));
-   }
-  }
-  return sendCachedJson(req,reply,{project:p.id,version:p.version,packages:rows.map(summary)});
+  const source=priorStoneVersion(db,p);
+  return sendCachedJson(req,reply,await publishedCatalog(campus,{id:p.id,version:p.version,source}));
  });
  app.post('/api/projects/:id/stone/prepared',async req=>{
   const actor=requireActor(req,'write'),p=project(req),b=req.body;

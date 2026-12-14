@@ -1,10 +1,11 @@
+import { sceneAddress } from './views.js?v=20261214-hive-1';
 import * as THREE from 'three';
-import { ProjectGeometry } from './project-geometry.js?v=20261207-atm10-v1';
-import { installViewerControls } from './controls.js?v=20261207-atm10-v1';
-import { esc, fmt } from '../assets/format.js?v=20261207-atm10-v1';
-import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261207-atm10-v1';
-import { toast, copyText, renderBadge, renderCoords, updateSyncPill } from '../assets/ui.js?v=20261207-atm10-v1';
-import { connectLiveSync } from '../assets/live-updates.js?v=20261207-atm10-v1';
+import { ProjectGeometry } from './project-geometry.js?v=20261214-hive-1';
+import { installViewerControls } from './controls.js?v=20261214-hive-1';
+import { esc, fmt } from '../assets/format.js?v=20261214-hive-1';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-1';
+import { toast, copyText, renderBadge, renderCoords, updateSyncPill } from '../assets/ui.js?v=20261214-hive-1';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-1';
 
 const $ = s => document.querySelector(s);
 const keyOf = item => item.kind + ':' + item.id;
@@ -31,7 +32,7 @@ export async function startProjectViewer({ view, nav, scene, hash, loading, show
   let selected = null, activePreset = null, previewPromise = null, search = '', timer;
   const [lo, hi] = data.bounds, size = hi.map((v, i) => v - lo[i]), center = lo.map((v, i) => v + size[i] / 2);
   const span = Math.max(size[0], size[2]), k = Math.max(1, 1.2 / view.camera.aspect);
-  const home = { pos: [center[0] + span * 0.65 * k, center[1] + span * 0.58 * k, center[2] + span * 0.65 * k], target: center };
+  const home = { pos: [center[0] + span * 0.79 * k, center[1] + span * 0.8 * k, center[2] + span * 0.79 * k], target: center };
   view.setBounds(lo, size); view.grid.position.y = lo[1] - 0.1;
   view.scene.fog.near = span * 3; view.scene.fog.far = span * 8;
   nav.orbit.maxDistance = span * 5; nav.speed = 4;
@@ -50,12 +51,11 @@ export async function startProjectViewer({ view, nav, scene, hash, loading, show
   $('#edition').innerHTML = renderBadge(`Masterplan v${data.version}`, 'gold') + renderBadge(data.placed ? 'Weltkoordinaten' : 'Lokale Koordinaten', 'neutral');
   $('#project-note').textContent = 'Planungsvolumen und gespeicherte Geländestichproben. Kein Live-Baufortschritt.';
   $('#project-note').classList.remove('hidden');
-  $('#blueprints-link').href = '/app?project=' + encodeURIComponent(data.id) + '#overview';
   $('[data-tab="blueprints"]').innerHTML = 'Bereiche <span class="count">' + data.zones.length + '</span>';
   $('[data-tab="places"]').textContent = 'Orte / Kanonen';
   $('#bp-search').placeholder = 'Bereich suchen …'; $('#bp-search').setAttribute('aria-label', 'Bereich suchen');
   $('.bp-actions').classList.add('hidden'); $('#bp-filter').classList.add('hidden'); $('#overlap').closest('label').classList.add('hidden');
-  $('#layer-disclosure').open = true;
+  $('#layer-disclosure').open = false;
   const levelLabel = document.createElement('label'); levelLabel.className = 'project-level';
   levelLabel.title = 'Der Schnitt liegt acht Blöcke über der gewählten Laufhöhe.';
   levelLabel.innerHTML = '<span>Höhe freilegen</span><select id="project-level" class="c-select" aria-label="Höhe freilegen"><option value="">Alle Höhen</option>' + data.levels.map(l => `<option value="${l.y + 8}">Y ${l.y} · ${esc(l.title)}</option>`).join('') + '</select>';
@@ -70,7 +70,7 @@ export async function startProjectViewer({ view, nav, scene, hash, loading, show
       if (selected) h.set('area', selected);
       if (hidden.size) h.set('hidden', [...hidden].join(','));
       if (Number($('#clip').value) < hi[1]) h.set('cut', $('#clip').value);
-      history.replaceState(null, '', location.pathname + location.search + '#' + h.toString().replace(/%2C/g, ',').replace(/%3A/g, ':'));
+      sceneAddress(location.pathname + location.search + '#' + h.toString().replace(/%2C/g, ',').replace(/%3A/g, ':'));
     }, 400);
   }
   const syncNavButtons = () => document.querySelectorAll('#nav-mode button').forEach(b => { const on = b.dataset.mode === nav.mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
@@ -96,7 +96,7 @@ export async function startProjectViewer({ view, nav, scene, hash, loading, show
   const available = id => id === 'mountain' ? !!data.mountain : id === 'terrain' ? data.terrain.length > 0 : id === 'preview' ? !!data.preview : true;
   function renderLayers() {
     $('#layers').innerHTML = LAYERS.filter(([id]) => available(id)).map(([id, label, hint]) => `<label class="project-layer"><span>${esc(label)}<small>${esc(hint)}</small></span><select class="c-select" data-project-layer="${id}" aria-label="${esc(label)}">${[['solid', 'Sichtbar'], ['ghost', 'Geist'], ['off', 'Aus']].map(([v, t]) => `<option value="${v}" ${modes[id] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
-    $('#presets').innerHTML = (data.id === 'erebor' ? '<a class="preset preset--gold" href="/viewer?project=erebor&room=E05"><b>Räume begehen · Blockansicht</b><span>Planblöcke, Materialien, Laufen und Fliegen</span></a>' : '') + PRESETS.map(p => `<button type="button" class="preset ${activePreset === p.id ? 'active' : ''}" aria-pressed="${activePreset === p.id}" data-project-preset="${p.id}"><b>${p.label}</b><span>${p.hint}</span></button>`).join('');
+    $('#presets').innerHTML = PRESETS.map(p => `<button type="button" class="preset ${activePreset === p.id ? 'active' : ''}" aria-pressed="${activePreset === p.id}" data-project-preset="${p.id}"><b>${p.label}</b><span>${p.hint}</span></button>`).join('');
   }
   function syncModes() {
     for (const [id] of LAYERS) geometry.setMode(id, modes[id] || 'off');
@@ -202,7 +202,7 @@ export async function startProjectViewer({ view, nav, scene, hash, loading, show
   view.canvas.addEventListener('pointermove', e => {
     if (e.buttons) { tip.classList.add('hidden'); return; }
     const hit = pick(e); tip.classList.toggle('hidden', !hit);
-    if (hit) { tip.innerHTML = `<b>${esc(hit.id)} · ${esc(hit.title)}</b><div class="pos">${(hit.position || hit.bounds[0]).join(' / ')}</div>`; tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px'; }
+    if (hit) { tip.innerHTML = `<b>${esc(hit.id)} · ${esc(hit.title)}</b><div class="pos">${(hit.position || hit.bounds[0]).join(' / ')}</div>`; tip.style.left = e.clientX + 'px'; tip.style.top = (e.clientY - $('.world-stage').getBoundingClientRect().top) + 'px'; }
   });
   view.canvas.addEventListener('pointerleave', () => tip.classList.add('hidden'));
 
@@ -222,7 +222,7 @@ export async function startProjectViewer({ view, nav, scene, hash, loading, show
     onState: (syncState) => {
       updateSyncPill($('#viewer-sync'), syncState, { onRefresh: () => liveSync?.refreshNow('manual') });
     },
-    onAuthError: () => { location.assign('/login'); },
+    onAuthError: () => { top.location.assign('/login?next=' + encodeURIComponent(location.pathname+location.search)); },
   });
 
   let last = performance.now(), lastHud = 0;

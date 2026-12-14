@@ -248,28 +248,62 @@ export class Campus {
   analysis(bpId, v, snapshotId) {
     const cached = this.db.prepare('SELECT result_json FROM analyses WHERE version_id = ? AND snapshot_id = ?').get(v.id, snapshotId);
     if (cached) return JSON.parse(cached.result_json);
+    const result = this.computeAnalysis(bpId, v, snapshotId);
+    this.db.prepare('INSERT OR REPLACE INTO analyses (version_id, snapshot_id, result_json, created_at) VALUES (?, ?, ?, ?)').run(v.id, snapshotId, JSON.stringify(result), now());
+    return result;
+  }
+
+  computeAnalysis(bpId, v, snapshotId) {
     const structure = this.structureFor(bpId, v);
     const live = this.grid(snapshotId);
     let base = null;
     if (v.baseSnapshotId && v.baseSnapshotId !== snapshotId) {
       try { base = this.grid(v.baseSnapshotId); } catch { base = null; }
     }
-    const result = { snapshotId, baseSnapshotId: base ? v.baseSnapshotId : null, version: v.version, ...analyzeBlueprint(structure, v.origin, live, base) };
-    this.db.prepare('INSERT OR REPLACE INTO analyses (version_id, snapshot_id, result_json, created_at) VALUES (?, ?, ?, ?)').run(v.id, snapshotId, JSON.stringify(result), now());
-    return result;
+    return { snapshotId, baseSnapshotId: base ? v.baseSnapshotId : null, version: v.version, ...analyzeBlueprint(structure, v.origin, live, base) };
   }
 
-  overlaps() {
-    const entries = this.listBlueprints().filter(b => b.current).map(b => ({ id: b.id, origin: b.current.origin, structure: this.structureFor(b.id, b.current) }));
+  overlaps(blueprints = this.listBlueprints()) {
+    const entries = blueprints.filter(b => b.current).map(b => ({ id: b.id, origin: b.current.origin, structure: this.structureFor(b.id, b.current) }));
     return findOverlaps(entries);
   }
 
+  editionKey(live = this.latestSnapshot('live')) {
+    return (live?.id ?? 0) + ':' + this.db.prepare('SELECT COALESCE(MAX(id),0) AS m FROM blueprint_versions').get().m + ':' + this.db.prepare("SELECT COALESCE(MAX(updated_at),'') AS m FROM blueprints").get().m;
+  }
+
+  // A capture or edit can finish while the worker is reading old files. Never
+  // publish that batch as current or put analyses back for a pruned snapshot.
+  async currentStatus() {
+    if (!this.jobs) return this.status();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const live = this.latestSnapshot('live');
+      const key = this.editionKey(live);
+      if (this.statusCache?.key === key) return this.statusCache.value;
+      const bps = this.listBlueprints().filter(b => b.current);
+      if (!bps.length) return this.status([]);
+      const has = this.db.prepare('SELECT 1 FROM analyses WHERE version_id=? AND snapshot_id=?');
+      const missing = new Set(live ? bps.map(b => b.current.id).filter(id => !has.get(id, live.id)) : []);
+      const { analyses, overlaps } = await this.jobs.run('status', key, bps, { snapshotId: live?.id, missing });
+      if (key !== this.editionKey()) continue;
+      if (this.statusCache?.key === key) return this.statusCache.value;
+      if (analyses.length) {
+        const put = this.db.prepare('INSERT OR IGNORE INTO analyses (version_id, snapshot_id, result_json, created_at) VALUES (?, ?, ?, ?)');
+        tx(this.db, () => {
+          for (const [id,json] of analyses) put.run(id, live.id, json, now());
+        });
+      }
+      return this.status(overlaps);
+    }
+    throw new HttpError(503, 'Die Baupläne werden gerade aktualisiert.');
+  }
+
   // Overview for humans and agents: what's live, what's in the edition, where it conflicts.
-  status() {
+  status(precomputedOverlaps) {
     const live = this.latestSnapshot('live');
-    const key = (live?.id ?? 0) + ':' + (this.db.prepare('SELECT COALESCE(MAX(id),0) AS m FROM blueprint_versions').get().m) + ':' + this.db.prepare("SELECT COALESCE(MAX(updated_at),'') AS m FROM blueprints").get().m;
+    const key = this.editionKey(live);
     if (this.statusCache?.key === key) return this.statusCache.value;
-    const overlaps = this.overlaps();
+    const overlaps = precomputedOverlaps ?? this.overlaps();
     const overlapCells = new Map();
     for (const o of overlaps) for (const id of o.blueprints) overlapCells.set(id, (overlapCells.get(id) || 0) + o.cells);
     const blueprints = this.listBlueprints().map(b => {

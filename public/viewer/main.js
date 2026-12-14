@@ -1,15 +1,16 @@
+import { setViewBar, sceneAddress, changeView } from './views.js?v=20261214-hive-1';
 // Campus viewer: loads scene + data, feeds the mesher worker, drives UI, layers, picking and camera.
 import * as THREE from 'three';
-import { installViewerControls } from './controls.js?v=20261207-atm10-v1';
-import { VoxelRenderer } from './renderer.js?v=20261207-atm10-v1';
-import { Navigation } from './navigation.js?v=20261207-atm10-v1';
-import { buildAtlas } from './atlas.js?v=20261207-atm10-v1';
-import { LAYERS, PRESETS, MODES, categoryModes, categoryColors, statusLabel, statusColor } from './layers.js?v=20261207-atm10-v1';
-import { esc, fmt, fmtDateTime, fmtPercent, ago } from '../assets/format.js?v=20261207-atm10-v1';
-import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261207-atm10-v1';
-import { toast, renderBadge, renderProgress, renderCoords, wireCopyButtons, updateSyncPill } from '../assets/ui.js?v=20261207-atm10-v1';
-import { connectLiveSync } from '../assets/live-updates.js?v=20261207-atm10-v1';
-import { blueprintPreview, installPreviewFallbacks } from '../assets/blueprint-preview.js?v=20261207-atm10-v1';
+import { installViewerControls } from './controls.js?v=20261214-hive-1';
+import { VoxelRenderer } from './renderer.js?v=20261214-hive-1';
+import { Navigation } from './navigation.js?v=20261214-hive-1';
+import { buildAtlas } from './atlas.js?v=20261214-hive-1';
+import { LAYERS, PRESETS, MODES, categoryModes, categoryColors, statusLabel, statusColor } from './layers.js?v=20261214-hive-1';
+import { esc, fmt, fmtDateTime, fmtPercent, ago } from '../assets/format.js?v=20261214-hive-1';
+import { api, createEtagFetcher } from '../assets/campus-client.js?v=20261214-hive-1';
+import { toast, renderBadge, renderProgress, renderCoords, wireCopyButtons, updateSyncPill } from '../assets/ui.js?v=20261214-hive-1';
+import { connectLiveSync } from '../assets/live-updates.js?v=20261214-hive-1';
+import { blueprintPreview, installPreviewFallbacks } from '../assets/blueprint-preview.js?v=20261214-hive-1';
 installPreviewFallbacks();
 wireCopyButtons(document);
 
@@ -41,7 +42,9 @@ function fail(err) {
   console.error(err);
   $('#loading').classList.add('error');
   $('#loading').classList.remove('done');
-  loading('Fehler: ' + (err.message || err), 100);
+  $('#loading h1').textContent='3D-Ansicht nicht verfügbar';
+  const reason=String(err?.message || err);
+  loading(/webgl/i.test(reason)?'Diese Ansicht benötigt WebGL 2. Die Karte und die Baupläne funktionieren auch ohne 3D.':reason, 100);
 }
 
 function showUpdateBanner(message) {
@@ -57,7 +60,7 @@ $('#viewer-update-dismiss')?.addEventListener('click', () => $('#viewer-update')
 // Non-JSON fetches (gzipped voxel surfaces, binary blueprint pack, plain-text materials).
 async function fetchRaw(url, options = {}) {
   const r = await fetch(url, { credentials: 'same-origin', ...options });
-  if (r.status === 401) { location.assign('/login'); throw new Error('Nicht angemeldet'); }
+  if (r.status === 401) { top.location.assign('/login?next=' + encodeURIComponent(location.pathname+location.search)); throw new Error('Nicht angemeldet'); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `${r.status} ${r.statusText}`);
   return r;
 }
@@ -106,7 +109,7 @@ async function main() {
   loading('Lade Szene …', 4);
   const scene = await api('/api/viewer/scene' + qs);
   state.scene = scene;
-  setupProjectSelector(scene);
+  setViewBar(scene);
   view = new VoxelRenderer($('#scene'));
   nav = new Navigation(view.camera, $('#scene'));
   view.resize();
@@ -114,10 +117,10 @@ async function main() {
 
   if (scene.planning) {
     if (scene.planning.id === 'erebor' && params.has('room')) {
-      const { startArchitectureViewer } = await import('./architecture-viewer.js?v=20261207-atm10-v1');
+      const { startArchitectureViewer } = await import('./architecture-viewer.js?v=20261214-hive-1');
       return startArchitectureViewer({ view, nav, scene, hash, loading, showUpdateBanner, room: params.get('room') });
     }
-    const { startProjectViewer } = await import('./project-viewer.js?v=20261207-atm10-v1');
+    const { startProjectViewer } = await import('./project-viewer.js?v=20261214-hive-1');
     return startProjectViewer({ view, nav, scene, hash, loading, showUpdateBanner });
   }
 
@@ -167,7 +170,7 @@ async function main() {
   state.visible = new Set(want !== null ? want.split(',').filter(id => state.bps.has(id)) : state.bps.keys());
 
   loading('Erzeuge Geometrie …', 35);
-  worker = new Worker('/viewer/mesher.worker.js?v=20261207-atm10-v1');
+  worker = new Worker('/viewer/mesher.worker.js?v=20261214-hive-1');
   worker.onmessage = onWorker;
   worker.onerror = e => fail(new Error(e.message || 'Worker-Fehler'));
   const transfer = [];
@@ -222,7 +225,7 @@ async function main() {
     onState: (syncState) => {
       updateSyncPill($('#viewer-sync'), syncState, { onRefresh: () => liveSync?.refreshNow('manual') });
     },
-    onAuthError: () => { location.assign('/login'); },
+    onAuthError: () => { top.location.assign('/login?next=' + encodeURIComponent(location.pathname+location.search)); },
   });
 }
 
@@ -253,10 +256,10 @@ function onWorker(e) {
 // ---------- camera ----------
 function setupCamera() {
   const { lo, size } = bounds;
-  const c = [lo[0] + size[0] / 2, state.scene.context ? 66 : lo[1] + size[1] / 2, lo[2] + size[2] / 2];
+  const c = [lo[0] + size[0] / 2, lo[1] + size[1] * (state.scene.context ? .37 : .5), lo[2] + size[2] / 2];
   const span = Math.max(48, ...size);
-  const k = Math.min(2.2, Math.max(1, 1.25 / view.camera.aspect)); // portrait screens need more distance
-  home = { pos: [c[0] - span * 0.42 * k, c[1] + span * 0.5 * k, c[2] + span * 0.62 * k], target: c };
+  const k = Math.min(2.8, Math.max(1, 1.07 / view.camera.aspect));
+  home = { pos: [c[0] - span * 0.78 * k, c[1] + span * 0.88 * k, c[2] + span * 1.04 * k], target: c };
   const cam = (hash.get('cam') || '').split(',').map(Number);
   if (cam.length === 6 && cam.every(Number.isFinite)) nav.lookAt(cam.slice(0, 3), cam.slice(3));
   else nav.lookAt(home.pos, home.target);
@@ -285,7 +288,7 @@ function saveHash() {
     else { h.set('m', LAYERS.map(l => `${l.id}:${state.modes[l.id] ?? 0}`).join(',')); h.set('o', state.overlap ? '1' : '0'); }
     if (state.selected) h.set('bp', state.selected);
     if (state.visible.size !== state.bps.size) h.set('bps', [...state.visible].join(','));
-    history.replaceState(null, '', location.pathname + location.search + '#' + h.toString().replace(/%2C/g, ',').replace(/%3A/g, ':'));
+    sceneAddress(location.pathname + location.search + '#' + h.toString().replace(/%2C/g, ',').replace(/%3A/g, ':'));
   }, 400);
 }
 
@@ -615,7 +618,7 @@ function setupPicking() {
       pending = false;
       if (hit && !nav.drag) {
         tip.innerHTML = tooltipHtml(hit);
-        tip.style.left = ev.clientX + 'px'; tip.style.top = ev.clientY + 'px';
+        tip.style.left = ev.clientX + 'px'; tip.style.top = (ev.clientY - $('.world-stage').getBoundingClientRect().top) + 'px';
         tip.classList.remove('hidden');
       } else tip.classList.add('hidden');
       if (lastEv) setTimeout(hover, 40);
@@ -692,7 +695,7 @@ function buildUi() {
     if (nav.mode === 'orbit') nav.flyTo([p.position[0] - d[0] * 6, p.position[1] + 4, p.position[2] - d[2] * 6], [p.position[0] + d[0] * 10, p.position[1], p.position[2] + d[2] * 10]);
     else nav.flyTo(p.position, [p.position[0] + d[0] * 10, p.position[1] + (d[1] || 0) * 10, p.position[2] + d[2] * 10]);
   };
-  $('#snapshot').onchange = e => { const url = new URL(location.href); url.searchParams.set('snapshot', e.target.value); location.href = url; };
+  $('#snapshot').onchange = e => { const url = new URL(location.href); url.searchParams.set('snapshot', e.target.value); changeView(url); };
 
   installViewerControls({
     view, nav, home: () => home, saveHash, syncNavButtons,
@@ -700,18 +703,6 @@ function buildUi() {
   });
   setupMaterials();
   setupPicking();
-}
-
-function setupProjectSelector(scene) {
-  const select = $('#project');
-  select.innerHTML = '<option value="">Campus · alle Baupläne</option>' + scene.projects.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
-  select.value = scene.project?.id || '';
-  select.onchange = () => { location.href = select.value ? '/viewer?project=' + encodeURIComponent(select.value) : '/viewer'; };
-  $('#project-link').href = scene.project ? '/projects?id=' + encodeURIComponent(scene.project.id) : '/projects';
-  if (scene.project) {
-    document.title = scene.project.title + ' · 3D-Viewer · ATM10 Campus';
-    $('#scene').setAttribute('aria-label', '3D-Ansicht · ' + scene.project.title);
-  }
 }
 
 main().catch(fail);

@@ -1,4 +1,4 @@
-import { esc, stamp } from './format.js?v=20261207-atm10-v1';
+import { esc, stamp } from './format.js?v=20261214-hive-1';
 
 let toastEl = null;
 let toastTimer = null;
@@ -144,11 +144,11 @@ export function renderSkeleton(variant = 'card', count = 1) {
 }
 
 const MODE_LABELS = {
-  sse: 'SSE LIVE',
-  polling: 'POLL',
-  connecting: 'SYNC …',
-  paused: 'PAUSIERT',
-  error: 'FEHLER',
+  sse: 'Live',
+  polling: 'Abruf',
+  connecting: 'Verbinde …',
+  paused: 'Pause',
+  error: 'Fehler',
 };
 
 /**

@@ -1,52 +1,51 @@
-/* ==========================================================================
-   ATM10 Campus — Blocky-Technical Design System Tokens
-   Theme: Deepslate × AE2 ME Terminal × Allthemodium Gold
-   Loaded first on every Campus route. Zero legacy alias bridges.
-   Breakpoints: 1024px (compact desktop) | 860px (mobile nav) | 640px (phone)
-   ========================================================================== */
+/* Shared Campus palette and locally served type. */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('/assets/fonts/inter-latin-wght-normal.woff2?v=20261214-hive-1') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 800; font-display: swap; src: url('/assets/fonts/jetbrains-mono-latin-wght-normal.woff2?v=20261214-hive-1') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-style: normal; font-weight: 700; font-display: swap; src: url('/assets/fonts/chakra-petch-latin-700-normal.woff2?v=20261214-hive-1') format('woff2'); }
+@font-face { font-family: 'Pixelify Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('/assets/fonts/pixelify-sans-latin-700-normal.woff2?v=20261214-hive-1') format('woff2'); }
 
 :root {
   color-scheme: dark;
 
   /* ---------- Surfaces (Stepped Deepslate / Obsidian / Basalt) ---------- */
-  --bg-void: #090b0f;
-  --bg-surface-1: #10141c;
-  --bg-surface-2: #161c27;
-  --bg-surface-3: #1e2635;
-  --bg-slot: #0b0e14;
-  --bg-header: rgba(9, 11, 15, 0.92);
+  --bg-void: #100f17;
+  --bg-surface-1: #191822;
+  --bg-surface-2: #21202d;
+  --bg-surface-3: #2a2838;
+  --bg-slot: #11101a;
+  --bg-header: #100f17;
   --bg-backdrop: rgba(4, 6, 10, 0.80);
 
   /* ---------- Structural Borders (Crisp 1px–2px Machined Edges) ---------- */
-  --border-subtle: #1d2534;
-  --border-default: #2a3548;
-  --border-strong: #3c4c66;
-  --border-bright: #536889;
+  --border-subtle: #2b2939;
+  --border-default: #393648;
+  --border-strong: #524e64;
+  --border-bright: #6d6785;
 
   /* ---------- Typography Ink (WCAG AA+ / AAA) ---------- */
-  --text-primary: #eef2f8;
-  --text-secondary: #b4c0d3;
-  --text-muted: #76859e;
+  --text-primary: #f6f5fa;
+  --text-secondary: #c6c2d5;
+  --text-muted: #a19cb6;
 
   /* ---------- Dual Signature Accents ---------- */
   /* 1. Allthemodium Gold / Create Brass — brand, primary CTAs, Erebor, ATM Star */
-  --gold: #f5b841;
-  --gold-bright: #ffd166;
+  --gold: #ffc252;
+  --gold-bright: #ffd170;
   --gold-shadow: #7a5209;
   --gold-dim: rgba(245, 184, 65, 0.13);
   --gold-border: rgba(245, 184, 65, 0.45);
   --on-gold: #120d02;
 
   /* 2. AE2 Fluix Cyan — ME craftable, SSE live telemetry, coords, 3D Viewer */
-  --fluix: #38d9f5;
-  --fluix-bright: #7ee8fa;
+  --fluix: #9bc7ff;
+  --fluix-bright: #bbdcff;
   --fluix-dim: rgba(56, 217, 245, 0.12);
   --fluix-border: rgba(56, 217, 245, 0.42);
   --on-fluix: #04161c;
 
   /* ---------- Strict Semantic Status Accents ---------- */
-  --ok: #34d399;
-  --ok-bright: #6ee7b7;
+  --ok: #60d7a3;
+  --ok-bright: #8de6bd;
   --ok-dim: rgba(52, 211, 153, 0.13);
   --ok-border: rgba(52, 211, 153, 0.42);
   --on-ok: #041b12;
@@ -75,6 +74,7 @@
   --water: #60a5fa;
 
   /* ---------- Typography ---------- */
+  --font-pixel: 'Pixelify Sans', 'Chakra Petch', system-ui, sans-serif;
   --font-display: 'Chakra Petch', 'Bahnschrift', 'DIN Alternate', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -88,10 +88,10 @@
   --h3: 0.95rem;
 
   /* ---------- Layout Rhythm & Block Geometry ---------- */
-  --shell-max: 1320px;
+  --shell-max: 1512px;
   --shell-narrow: 980px;
-  --gutter: clamp(16px, 2.6vw, 28px);
-  --header-h: 56px;
+  --gutter: clamp(16px,3vw,44px);
+  --header-h: 64px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -102,8 +102,8 @@
   --space-7: 32px;
 
   --radius-none: 0px;
-  --radius-xs: 2px;
-  --radius-sm: 3px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
   --chamfer-sm: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
   --chamfer-md: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 
@@ -116,9 +116,6 @@
   --t-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
   --t-med: 200ms cubic-bezier(0.2, 0, 0, 1);
 
-  /* Subtle 32px chunk engineering grid */
-  --grid-bg:
-    linear-gradient(to right, rgba(148, 175, 218, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 175, 218, 0.032) 1px, transparent 1px);
-  --grid-size: 32px 32px;
+  --grid-bg: none;
+  --grid-size: auto;
 }

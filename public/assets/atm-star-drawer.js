@@ -1,14 +1,14 @@
 // Pure slide-over Inspector Drawer renderer for /atm-star.
-import { esc, fmt } from './format.js?v=20261207-atm10-v1';
-import { renderBadge } from './ui.js?v=20261207-atm10-v1';
+import { esc, fmt } from './format.js?v=20261214-hive-1';
+import { renderBadge } from './ui.js?v=20261214-hive-1';
 import {
   activeMilestone,
   findIngredientAcrossMilestone,
   findPart,
   ingredientsForView,
   shoppingItemsForMilestone,
-} from './atm-star-state.js?v=20261207-atm10-v1';
-import { renderItemSlot, renderMissingCell } from './atm-star-panels.js?v=20261207-atm10-v1';
+} from './atm-star-state.js?v=20261214-hive-1';
+import { renderItemSlot, renderMissingCell } from './atm-star-panels.js?v=20261214-hive-1';
 
 export function renderInspectorView(plan, state) {
   const target = state.drawerTarget;

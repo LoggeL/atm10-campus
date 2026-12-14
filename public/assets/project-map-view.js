@@ -1,5 +1,5 @@
-import { esc } from './format.js?v=20261207-atm10-v1';
-import { PROJECT_AREAS, projectMapData } from './project-areas.js?v=20261207-atm10-v1';
+import { esc } from './format.js?v=20261214-hive-1';
+import { PROJECT_AREAS, projectMapData } from './project-areas.js?v=20261214-hive-1';
 
 export const areaLinks = (project) =>
   PROJECT_AREAS.filter((a) => a.project === project.id)

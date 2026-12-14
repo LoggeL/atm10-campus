@@ -1,6 +1,6 @@
 // Pure state, filtering, sorting, lookup, and export helpers for /atm-star.
 // Free of DOM access so Node unit tests can import directly.
-import { fmt } from './format.js?v=20261207-atm10-v1';
+import { fmt } from './format.js?v=20261214-hive-1';
 
 export const STATUS_LABELS = {
   done: { text: 'Gedeckt', tone: 'ok' },

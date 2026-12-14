@@ -1,6 +1,6 @@
 // Modular cannon live-card controller & alignment panel for /app#cannons.
 // Extracted from app.js so live-sync updates and unit tests import cleanly without VM slicing.
-import { esc } from './format.js?v=20261207-atm10-v1';
+import { esc } from './format.js?v=20261214-hive-1';
 
 export function alignmentCard(c, { isAdmin = false } = {}) {
   const a = c.alignment || { state: 'disabled', message: 'Ausrichtung deaktiviert: keine bestätigte Blockbindung.' };

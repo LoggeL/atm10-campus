@@ -5,3 +5,4 @@ test
 .claude
 *.log
 assets-src
+tools/questbook

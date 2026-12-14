@@ -1,75 +1,25 @@
-import { api } from './campus-client.js?v=20261207-atm10-v1';
+import { api } from './campus-client.js?v=20261214-hive-1';
 
 const head = document.querySelector('.campus-head');
-const nav = document.querySelector('.campus-nav');
-const menu = document.querySelector('.campus-more');
-const toggle = document.querySelector('.campus-menu-toggle');
-const mobileCurrent = document.querySelector('.campus-mobile-current');
-const mobileMedia = window.matchMedia('(max-width: 860px)');
-
-if (location.pathname === '/app' && nav) {
-  for (const link of nav.querySelectorAll('[data-tab]')) {
-    link.setAttribute('href', '#' + link.dataset.tab);
-  }
+const menu = head?.querySelector('.campus-more');
+const nav = head?.querySelector('.campus-nav');
+if (location.pathname === '/app') {
+  for (const link of nav.querySelectorAll('[data-tab]')) link.href = '#' + link.dataset.tab;
 }
-
-function syncMobileCurrent() {
-  if (!mobileCurrent || !nav) return;
-  const active = nav.querySelector('a[aria-current="page"]');
-  if (!active) {
-    mobileCurrent.hidden = true;
-    return;
-  }
-  const label = active.textContent.trim();
-  mobileCurrent.textContent = label;
-  mobileCurrent.setAttribute('href', active.getAttribute('href') || location.pathname);
-  mobileCurrent.hidden = !label;
-}
-
-function setDrawerOpen(open) {
-  if (!head || !toggle) return;
-  const isMobile = mobileMedia.matches;
-  const next = Boolean(open && isMobile);
-  head.classList.toggle('is-open', next);
-  document.body.classList.toggle('campus-nav-open', next);
-  toggle.setAttribute('aria-expanded', String(next));
-  toggle.setAttribute('aria-label', next ? 'Navigation schließen' : 'Navigation öffnen');
-  if (menu) menu.open = next;
-}
-
-if (toggle) {
-  toggle.addEventListener('click', () => {
-    setDrawerOpen(!head?.classList.contains('is-open'));
+if (menu) {
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target) || event.target.closest('a')) menu.open = false;
   });
-}
-
-if (nav) {
-  nav.addEventListener('click', (event) => {
-    const link = event.target.closest('a');
-    if (link && head?.classList.contains('is-open')) {
-      setDrawerOpen(false);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
     }
   });
-
-  if (typeof MutationObserver === 'function') {
-    const observer = new MutationObserver(syncMobileCurrent);
-    observer.observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'href'] });
-  }
-}
-
-mobileMedia.addEventListener('change', (event) => {
-  if (!event.matches) {
-    setDrawerOpen(false);
-  }
-});
-
-if (menu) {
-  document.addEventListener('click', (event) => {
-    if (mobileMedia.matches) return;
-    if (!menu.contains(event.target)) menu.open = false;
+  menu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
   });
-
-  menu.querySelector('[data-logout]')?.addEventListener('click', async (event) => {
+  menu.querySelector('[data-logout]')?.addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
     try {
@@ -82,23 +32,18 @@ if (menu) {
     }
   });
 }
+function revealSection() {
+  const active = nav?.querySelector('.campus-building [aria-current="page"]');
+  if (!active) return;
+  const strip = active.parentElement,
+    parent = strip.getBoundingClientRect(),
+    item = active.getBoundingClientRect();
+  if (item.right > parent.right) strip.scrollLeft += item.right - parent.right + 16;
+  if (item.left < parent.left) strip.scrollLeft -= parent.left - item.left + 16;
+}
+revealSection();
+window.addEventListener('hashchange', () => requestAnimationFrame(revealSection));
 
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  if (head?.classList.contains('is-open')) {
-    setDrawerOpen(false);
-    toggle?.focus();
-    return;
-  }
-  if (menu?.open && !mobileMedia.matches) {
-    menu.open = false;
-    menu.querySelector('summary')?.focus();
-  }
-});
-
-window.addEventListener('hashchange', () => {
-  if (head?.classList.contains('is-open')) setDrawerOpen(false);
-  setTimeout(syncMobileCurrent, 0);
-});
-
-syncMobileCurrent();
+if (head?.classList.contains('has-building') && !document.body.classList.contains('viewer-page')) {
+  import('./world-panel.js?v=20261214-hive-1').then(({ installWorldPanel }) => installWorldPanel(head));
+}

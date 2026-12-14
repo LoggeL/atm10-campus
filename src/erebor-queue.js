@@ -1,4 +1,5 @@
 import {sectionScope} from './erebor-section-scope.js';
+import {setImmediate as yieldToRequests} from 'node:timers/promises';
 import {templePackage,templeMainOnly} from './erebor-temple.js';
 import {rollbackPackage,watchPackage,isRavenhillRepair} from './erebor-ravenhill.js';
 import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,ravenhillSurveyHold,terrainWork} from './erebor-interior.js';
@@ -800,6 +801,7 @@ export function registerEreborQueue(app,campus){
    await reconcileUrns(p,report);
    await finishRooms(p,report);
    for(const site of new Set([...active,...(c.enabled&&c.phase!=='finished'?sites:[])])){
+    await yieldToRequests();
     if(!current(c.version))return;
     if(report&&Date.now()-report.at>=15000){
      report=await liveReport(c.version);

@@ -1,4 +1,4 @@
-import { esc as rawEsc, fmt, formatBerlinDateTime } from './format.js?v=20261207-atm10-v1';
+import { esc as rawEsc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
 
 const esc = (value) => rawEsc(value ?? 'unbekannt');
 const num = (value) => (Number.isSafeInteger(value) && value >= 0 ? fmt(value) : 'unbekannt');

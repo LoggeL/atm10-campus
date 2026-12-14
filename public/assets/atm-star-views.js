@@ -1,14 +1,14 @@
 // Pure HTML renderers for /atm-star Explorer tabs (Parts Ledger, Shopping List, Starry-Bee Roadmap).
-import { esc, fmt, fmtPercent } from './format.js?v=20261207-atm10-v1';
-import { renderBadge, renderEmpty } from './ui.js?v=20261207-atm10-v1';
-import { STATUS_LABELS } from './atm-star-state.js?v=20261207-atm10-v1';
+import { esc, fmt, fmtPercent } from './format.js?v=20261214-hive-1';
+import { renderBadge, renderEmpty } from './ui.js?v=20261214-hive-1';
+import { STATUS_LABELS } from './atm-star-state.js?v=20261214-hive-1';
 import {
   renderDeltaTag,
   renderDualProgress,
   renderItemSlot,
   renderMissingCell,
   renderNbtButton,
-} from './atm-star-panels.js?v=20261207-atm10-v1';
+} from './atm-star-panels.js?v=20261214-hive-1';
 
 function renderIngredientRow(part, ing, plan, state, hasStock) {
   const grid = plan.iconGrid;

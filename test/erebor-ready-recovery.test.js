@@ -1,4 +1,8 @@
 import test from 'node:test';
+import {ravenhillSurveyHold,terrainWork} from '../src/erebor-interior.js';
+import {templePackage,templeMainOnly} from '../src/erebor-temple.js';
+import {watchPackage,isRavenhillRepair} from '../src/erebor-ravenhill.js';
+import {gateInRange} from '../src/erebor-gate-range.js';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
@@ -81,7 +85,8 @@ function fixture(t,{phase='build',site='K23',slot='C',loaded=false,surface=false
   normalValidation(){
    // Execute the production queue's actual closure with only controller, world
    // worker and policy/persistence boundaries injected, as in the P-SEE tests.
-   const deps={config:{worldSources:{live:'fixture-only'}},massif:{enabled:()=>state.enabled},production:{ordered:()=>({open:state.open})},
+   const deps={ravenhillSurveyHold,terrainWork,templePackage,templeMainOnly,watchPackage,isRavenhillRepair,gateInRange,
+    config:{worldSources:{live:'fixture-only'}},massif:{enabled:()=>state.enabled},production:{ordered:()=>({open:state.open})},
     releases:{busy:()=>new Set(state.busy),allows:()=>state.allowed,mark:()=>assert.fail('recovery must not release or reserve columns')},
     deferredInterior:new Map(),dispatchChecks:new Map(),interiorFrontier,interiorColumns,inRange,interiorGroup,
     insideMassif:()=>false,mountainTop:()=>null,parallelLayout,helpers,read:()=>({}),choices:{waiting:()=>[]},project:()=>p,

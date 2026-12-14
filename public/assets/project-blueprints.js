@@ -1,6 +1,6 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261207-atm10-v1';
-import { coordinateFields, placementCard, coordinateListText } from './placement.js?v=20261207-atm10-v1';
-import { blueprintPreview } from './blueprint-preview.js?v=20261207-atm10-v1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
+import { coordinateFields, placementCard, coordinateListText } from './placement.js?v=20261214-hive-1';
+import { blueprintPreview } from './blueprint-preview.js?v=20261214-hive-1';
 
 export function preparedBlueprints(project, packages) {
   return packages.flatMap(p =>
@@ -156,6 +156,7 @@ export function createProjectBlueprints({
       ? queue.done.slice().sort((a, b) => (b.at || '').localeCompare(a.at || '')).map(r => r.name)
       : [...new Set([station?.file, ...queue.pending].filter(Boolean))];
     const dates = new Map(queue.done.map(r => [r.name, r.at]));
+    const positions = new Map(queue.pending.map((name,i)=>[name,i+1]));
     const preferred = new Set(queue.preferred);
     const search = $('search').value.trim().toLowerCase();
     const list = order
@@ -166,7 +167,7 @@ export function createProjectBlueprints({
       .filter(({ id, b }, index) => index < limit || b?.kind || station?.file === id)
       .map(({ id, b }) => {
         const current = station?.file === id && !doneView;
-        const number = queue.pending.indexOf(id) + 1;
+        const number = positions.get(id) || 0;
         const state = doneView
           ? 'Erledigt'
           : current
@@ -314,10 +315,9 @@ export function createProjectBlueprints({
   async function load({ force = false } = {}) {
     const project = await api('/api/projects/erebor');
     if (!force && catalogLoaded && isSelected() && version === project.version) return;
-    const [prepared, architecture, manifest, icons] = await Promise.all([
+    const [prepared, architecture, icons] = await Promise.all([
       api('/api/projects/erebor/stone/prepared?version=' + project.version),
       api('/api/projects/erebor/architecture'),
-      api('/api/projects/erebor/architecture/manifest'),
       Object.keys(catalog).length ? Promise.resolve(catalog) : fetch('/assets/material-icons/catalog.json').then(r => r.json()),
     ]);
     if (!isSelected()) return;
@@ -327,55 +327,66 @@ export function createProjectBlueprints({
     items = [...architectureBlueprints(project, architecture.packages), ...preparedBlueprints(project, packages)];
     byId.clear();
     for (const b of items) byId.set(b.id, b);
-    $('liveLine').textContent = `Erebor · ${architecture.packages.length} von ${manifest.packages.length} Architekturpaketen veröffentlicht.`;
-    const [surface, spawn] = await Promise.all([
-      api('/api/projects/erebor/landschaft/bauplaene').catch(() => null),
-      api('/api/projects/erebor/mobschutz').catch(() => null),
-    ]);
-    if (!isSelected()) return;
+    $('liveLine').textContent = `Erebor · ${fmt(architecture.packages.length)} Architekturpakete · ${fmt(packages.length)} Steinpakete`;
     const queryParams = new URLSearchParams(globalThis.location?.search || '');
-    if ($('ereborSpawnPlans')) {
-      $('ereborSpawnPlans').hidden = !spawn?.published;
-      if (spawn?.published) {
-        $('spawnPlanCounts').textContent =
-          fmt(spawn.torches) +
-          ' Mega Torches · ' +
-          fmt(spawn.runs) +
-          ' Kanoneneinsätze. ' +
-          fmt(spawn.ready) +
-          ' Positionen sind laut Weltprüfung zum Einbau bereit.' +
-          (spawn.openCells ? ' Für ' + fmt(spawn.openCells) + ' Prüfabschnitte ist die Abdeckung noch offen.' : '');
-        if (queryParams.get('mobschutz') === '1') {
-          if ($('esgarothCatalog')) $('esgarothCatalog').open = true;
-          $('ereborSpawnPlans').open = true;
+    const extras=$('esgarothCatalog');
+    let extrasLoaded=false;
+    const loadExtras=async()=>{
+      if (!isSelected() || version!==project.version || !extras?.open || extrasLoaded) return;
+      extrasLoaded=true;
+      const [surface, spawn] = await Promise.all([
+        api('/api/projects/erebor/landschaft/bauplaene').catch(() => null),
+        api('/api/projects/erebor/mobschutz').catch(() => null),
+      ]);
+      if (!isSelected() || version!==project.version || extras?.ontoggle!==loadExtras) return;
+      if ($('ereborSpawnPlans')) {
+        $('ereborSpawnPlans').hidden = !spawn?.published;
+        if (spawn?.published) {
+          $('spawnPlanCounts').textContent =
+            fmt(spawn.torches) +
+            ' Mega Torches · ' +
+            fmt(spawn.runs) +
+            ' Kanoneneinsätze. ' +
+            fmt(spawn.ready) +
+            ' Positionen sind laut Weltprüfung zum Einbau bereit.' +
+            (spawn.openCells ? ' Für ' + fmt(spawn.openCells) + ' Prüfabschnitte ist die Abdeckung noch offen.' : '');
+          if (queryParams.get('mobschutz') === '1') {
+            if ($('esgarothCatalog')) $('esgarothCatalog').open = true;
+            $('ereborSpawnPlans').open = true;
+          }
         }
       }
-    }
-    if ($('surfaceCatalog')) {
-      const parts = Array.isArray(surface?.parts) ? surface.parts.filter(p => p.files > 0) : [];
-      $('surfaceCatalog').hidden = !parts.length;
-      if (parts.length && queryParams.get('surface') === '1' && !$('surfaceCatalog').dataset.opened) {
-        if ($('esgarothCatalog')) $('esgarothCatalog').open = true;
-        $('surfaceCatalog').open = true;
-        $('surfaceCatalog').dataset.opened = '1';
-        $('surfaceCatalog').scrollIntoView?.({ block: 'start' });
+      if ($('surfaceCatalog')) {
+        const parts = Array.isArray(surface?.parts) ? surface.parts.filter(p => p.files > 0) : [];
+        $('surfaceCatalog').hidden = !parts.length;
+        if (parts.length && queryParams.get('surface') === '1' && !$('surfaceCatalog').dataset.opened) {
+          if ($('esgarothCatalog')) $('esgarothCatalog').open = true;
+          $('surfaceCatalog').open = true;
+          $('surfaceCatalog').dataset.opened = '1';
+          $('surfaceCatalog').scrollIntoView?.({ block: 'start' });
+        }
+        $('surfaceDownloads').innerHTML = parts
+          .map(
+            p =>
+              '<p><a download href="/api/projects/erebor/landschaft/bauplaene/' +
+              encodeURIComponent(p.id) +
+              '/' +
+              encodeURIComponent(p.id) +
+              '.zip">' +
+              esc(p.id) +
+              ' · ' +
+              fmt(p.files) +
+              ' Schematics (ZIP)</a> · ' +
+              fmt(p.blocks) +
+              ' Blöcke</p>',
+          )
+          .join('');
       }
-      $('surfaceDownloads').innerHTML = parts
-        .map(
-          p =>
-            '<p><a download href="/api/projects/erebor/landschaft/bauplaene/' +
-            encodeURIComponent(p.id) +
-            '/' +
-            encodeURIComponent(p.id) +
-            '.zip">' +
-            esc(p.id) +
-            ' · ' +
-            fmt(p.files) +
-            ' Schematics (ZIP)</a> · ' +
-            fmt(p.blocks) +
-            ' Blöcke</p>',
-        )
-        .join('');
+    };
+    if (extras) {
+      extras.ontoggle=loadExtras;
+      if(queryParams.get('surface')==='1' || queryParams.get('mobschutz')==='1') extras.open=true;
+      void loadExtras();
     }
     const finishes = architecture.packages.filter(p => p.finishing && p.group !== 'E01' && p.files.length);
     const groves = architecture.packages.filter(p => p.finishing && p.group === 'E01' && p.files.length);
@@ -396,7 +407,8 @@ export function createProjectBlueprints({
     }
     esgarothPackages(architecture.packages);
     catalogLoaded = true;
-    $('cards').innerHTML =
+    $('cards').innerHTML = '';
+    if($('catalogShortcuts'))$('catalogShortcuts').innerHTML =
       '<a class="quick-link-card" href="/projects?id=erebor&area=wasserstadt"><span class="quick-link-eyebrow">Teilbereich Erebor</span><strong>Wasserstadt · Esgaroth &amp; Brücke</strong></a>' +
       '<a class="quick-link-card" href="/api/projects/erebor/stone/massif/plans"><span class="quick-link-eyebrow">Erebor Massiv</span><strong>Massiv-Baupläne und Sonderziele</strong></a>' +
       '<a class="quick-link-card" href="/api/projects/erebor/stone/massif/urnenpakete"><span class="quick-link-eyebrow">Sammelpakete</span><strong>Urnen-Sammelpläne</strong></a>' +

@@ -1,20 +1,17 @@
-import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261207-atm10-v1';
-import { api, copyText } from './campus-client.js?v=20261207-atm10-v1';
-import { withWorldCoordinates } from './project-coordinates.js?v=20261208-tor';
-import { installStoneControls, buildingModsHtml } from './project-stone-ui.js?v=20261207-atm10-v1';
-import { renderExistingProject } from './project-existing.js?v=20261207-atm10-v1';
-import { coordinateFields } from './placement.js?v=20261207-atm10-v1';
-import { landscapeView } from './erebor-landscape.js?v=20261207-atm10-v1';
-import { projectHero, projectNav, projectSection as section } from './project-shell.js?v=20261207-atm10-v1';
-import { projectEntries, areaFromUrl, projectMapData, PROJECT_AREAS } from './project-areas.js?v=20261207-atm10-v1';
-import { areaLinks, projectMapBody } from './project-map-view.js?v=20261207-atm10-v1';
-import { areaHome } from './project-area-view.js?v=20261207-atm10-v1';
-import { mountWatercity } from './watercity.js?v=20261207-atm10-v1';
+import { esc, fmt, formatBerlinDateTime } from './format.js?v=20261214-hive-1';
+import { api, copyText } from './campus-client.js?v=20261214-hive-1';
+import { withWorldCoordinates } from './project-coordinates.js?v=20261214-hive-1';
+import { coordinateFields } from './placement.js?v=20261214-hive-1';
+import { projectHero, projectNav, projectSection as section } from './project-shell.js?v=20261214-hive-1';
+import { projectEntries, areaFromUrl, projectMapData, PROJECT_AREAS } from './project-areas.js?v=20261214-hive-1';
+import { areaLinks, projectMapBody } from './project-map-view.js?v=20261214-hive-1';
 
 const $ = (s) => document.querySelector(s);
 const list = (items) => `<ul>${(items || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
 
 let current = null;
+let preparePrint;
+let installStoneControls, buildingModsHtml, landscapeView;
 let activeArea = null;
 let watercity = null;
 let stopWatercity = null;
@@ -291,7 +288,10 @@ function selectCannon(id, scroll = false) {
   if (cb) cb.checked = true;
   map();
   details();
-  if (scroll) $('#layout')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) {
+    if (location.hash!=='#layout') location.hash='layout';
+    else $('#layout')?.scrollIntoView({ block: 'start' });
+  }
 }
 
 function crossSection() {
@@ -398,33 +398,27 @@ function render() {
     link.id = 'modelLink';
     link.className = 'c-btn c-btn--primary c-btn--chamfer c-btn--sm';
     link.href = '/viewer?project=' + encodeURIComponent(current.id) + (current.id === 'erebor' ? '&room=E05' : '');
-    link.textContent = current.id === 'erebor' ? 'Räume in 3D ansehen' : 'Im 3D-Viewer öffnen';
-    document.querySelector('.project-toolbar .row')?.prepend(link);
+    link.textContent = 'In 3D ansehen';
+    document.querySelector('.project-toolbar')?.insertBefore(link,document.getElementById('exportTools'));
   }
   if (placed() && selected === null) {
     floor = 'all';
-    selectedCannon = p.cannonLayout?.nearEntrance || null;
+    selectedCannon = null;
   }
   selected = p.zones.some((z) => z.id === selected) ? selected : 'E02';
 
-  const navItems = [
-    ['stone', 'Stein-Schematics'],
-    ...(p.cannonLayout ? [['cannon-sites', 'Kanonenstandorte']] : []),
-    ['layout', p.cannonLayout ? 'Karte & Kanonen' : 'Grundriss'],
-    ['height', 'Höhen'],
-    ...(p.buildingMods ? [['building-mods', 'Baumods & Formen']] : []),
-    ['palette', 'Materialien'],
-    ['packages', 'Bauumfang'],
-    ['routes', 'Wege'],
-    ['phases', 'Baufolge'],
-    ['export', 'Schematics'],
-    ['sources', 'Referenzen'],
+  const sections = [
+    {label:'Karte', ids:['layout','height']},
+    {label:'Baupläne', ids:['architectureRelease','stone','landschaft','cannon-sites']},
+    {label:'Entwurf', ids:['packages','routes','palette','building-mods','symmetry']},
+    {label:'Baufolge', ids:['phases','export','sources']},
   ];
+  const navItems=sections.map(group=>[group.ids[0],group.label]);
 
   $('#content').innerHTML = `${projectHero({
     status: `Masterplan · ${placed() ? 'Standort festgelegt · Tor nach Osten' : 'Standort offen'} · Version ${current.version}`,
     title: p.title,
-    summary: p.summary,
+    summary: p.site?.relocation ? 'Die Pläne gelten für den neuen Standort. City1 bleibt erhalten.' : p.summary,
     actions: '<a class="c-btn c-btn--primary c-btn--chamfer" href="/app?project=erebor#overview">Baupläne · Erebor öffnen</a>' + areaLinks(current),
     metrics: [
       [fmt(p.envelope.bounds[1][0] - p.envelope.bounds[0][0]) + ' × ' + fmt(p.envelope.bounds[1][2] - p.envelope.bounds[0][2]), 'Bergmassiv in Blöcken'],
@@ -435,9 +429,9 @@ function render() {
   })}
   ${
     p.site?.relocation
-      ? `<aside class="project-note"><strong>${
+      ? `<details class="project-disclosure project-move"><summary>Standort und gültige Baupläne</summary><p><strong>${
           p.site.relocation.status === 'surveying' ? 'Standortwechsel in Vorbereitung' : 'Neuer Standort'
-        } · City1 bleibt erhalten.</strong>${
+        } · City1 bleibt erhalten.</strong></p>${
           p.site.esgarothShoreAccess ? `<p>Uferzugang Esgaroth: ${p.site.esgarothShoreAccess.join(' / ')} (X / Y / Z).</p>` : ''
         }<p>${
           p.site.relocation.status === 'surveying' ? 'Bisherige Torschwelle' : 'Neue Torschwelle'
@@ -447,12 +441,12 @@ function render() {
           p.site.exploration?.complete
             ? ''
             : '<p>Die neue Fläche ist noch nicht vollständig erkundet. Nicht gespeicherte Chunks zuerst laden und speichern lassen. Architekturpakete werden nur mit vollständig bekannter Zielfläche freigegeben; die 3D-Ansicht zeigt bereits den Entwurf.</p>'
-        }</aside>`
+        }</details>`
       : ''
   }
   ${projectNav(navItems)}
   <section id="architectureRelease" class="project-section project-section-card"><h2>Architektur · veröffentlichte Baupläne</h2><p class="muted">Veröffentlichungsstand wird geladen …</p></section>
-  <details class="project-disclosure"><summary>Ursprünglicher Masterplan und Umfang</summary><p class="project-note">${esc(p.scope)}</p></details>
+  <details class="project-disclosure"><summary>Ursprünglicher Masterplan und Umfang</summary><p class="project-note">${esc(p.scope)}</p><p>${esc(p.summary)}</p></details>
   ${
     p.symmetry
       ? section(
@@ -479,10 +473,10 @@ function render() {
       : ''
   }
   ${p.cannonLayout ? cannonSitesSection() : ''}
-  ${section('layout', p.cannonLayout ? '01 · Karte, Kanonenstandorte und Grundriss' : '01 · Grundriss und Raumprogramm', projectMapBody(current))}
+  ${section('layout', p.cannonLayout ? 'Grundriss und Standorte' : 'Grundriss und Raumprogramm', projectMapBody(current))}
   ${section(
     'height',
-    '02 · Höhen und gemeinsame Bauachse',
+    'Höhen und gemeinsame Bauachse',
     `<p>${esc(p.envelope.note)}</p>${crossSection()}<div class="project-cards">${Object.entries(p.coordinateSystem)
       .map(
         ([k, t]) =>
@@ -495,7 +489,7 @@ function render() {
   ${p.buildingMods ? section('building-mods', 'Baumods · Formen, Oberflächen und Einrichtung', buildingModsHtml(p.buildingMods)) : ''}
   ${section(
     'palette',
-    '03 · Steingrau, Jade und kräftiges Gold',
+    'Steingrau, Jade und kräftiges Gold',
     `<p>Original-Blockbilder aus der lokalen ATM10-Instanz. Connecting-Varianten sind ausdrücklich markiert. Die Anteile beziehen sich auf sichtbare Flächen, nicht auf exakte Materialmengen.</p><div class="project-cards">${p.styles
       .filter((s) => !['rock', 'circulation', 'technical'].includes(s.id))
       .map(
@@ -519,21 +513,21 @@ function render() {
   )}
   ${section(
     'packages',
-    '04 · Vollständiger Bauumfang',
+    'Vollständiger Bauumfang',
     `<p>${esc(p.provenance)}</p><div class="project-table"><table><thead><tr><th>Teil</th><th>Was gebaut wird</th><th>Phase</th></tr></thead><tbody>${p.packages
       .map((s) => `<tr><td class="c-mono">${esc(s.id)}</td><td><strong>${esc(s.title)}</strong><p>${esc(s.work)}</p><small>${esc(s.basis)}</small></td><td>${esc(s.phase)}</td></tr>`)
       .join('')}</tbody></table></div><h3>Verbindliche Gestaltungsregeln</h3><ol class="project-rules">${p.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>`,
   )}
   ${section(
     'routes',
-    '05 · Wege, Türen und Höhenwechsel',
+    'Wege, Türen und Höhenwechsel',
     `<p>Die Verbindungen legen Breite, Richtung und Anschlusshöhe fest. Die Architekturdateien enthalten ihre Blockgeometrie; Aushub wird getrennt ausgewiesen.</p><div class="project-table"><table><thead><tr><th>Verbindung</th><th>Breite</th><th>Führung</th></tr></thead><tbody>${p.connections
       .map((c) => `<tr><td class="c-mono">${esc(c.a)} ↔ ${esc(c.b)}</td><td class="c-mono">${esc(c.width)}</td><td>${esc(c.description)}</td></tr>`)
       .join('')}</tbody></table></div>`,
   )}
   ${section(
     'phases',
-    '06 · Baufolge mit klaren Zwischenständen',
+    'Baufolge mit klaren Zwischenständen',
     `<div class="project-cards">${p.phases
       .map(
         (s) =>
@@ -545,7 +539,7 @@ function render() {
   )}
   ${section(
     'export',
-    '07 · Schematic-Pakete und Baufolge',
+    'Schematic-Pakete und Baufolge',
     `<p><a class="c-btn c-btn--primary c-btn--chamfer" href="/app?project=erebor#overview">Erebor-Schematics unter Baupläne öffnen</a></p><div class="project-cards">${Object.entries(
       p.schematicStrategy,
     )
@@ -567,7 +561,7 @@ function render() {
   )}
   ${section(
     'sources',
-    '08 · Referenzen und getroffene Entscheidungen',
+    'Referenzen und getroffene Entscheidungen',
     `${list(p.decisions)}<ul class="source-list">${p.sources
       .map(
         (s) =>
@@ -580,56 +574,72 @@ function render() {
 
   wireMap();
 
-  const landscape = document.getElementById('landscapeDraft');
-  if (landscape) {
-    const link = document.createElement('a');
-    link.href = '#landschaft';
-    link.textContent = 'Berglandschaft';
-    document.querySelector('.project-nav a[href="#stone"]')?.after(link);
-    api('/api/projects/erebor/landschaft')
-      .then((result) => {
-        if (landscape.isConnected) landscape.innerHTML = landscapeView(result);
-      })
-      .catch(() => {
-        landscape.textContent = 'Der Landschaftsentwurf konnte gerade nicht geladen werden.';
-      });
-  }
-
-  wireStickyNav();
   installStoneControls(current, api, selectCannon);
+  const scope=$('.project-nav + .project-section + .project-disclosure');
+  if(scope)document.getElementById('packages')?.append(scope);
+  let publication;
+  preparePrint=()=>publication??=loadPublication();
+  const activateSection=(scroll=false)=>{
+    const target=document.getElementById(location.hash.slice(1));
+    const key=target?.closest('.project-section')?.id;
+    const active=sections.find(g=>g.ids.includes(key))||sections[0];
+    for(const group of sections) {
+      const link=document.querySelector('.project-nav a[href="#'+group.ids[0]+'"]');
+      if(group===active)link?.setAttribute('aria-current','location');
+      else link?.removeAttribute('aria-current');
+      for(const id of group.ids) document.getElementById(id)?.classList.toggle('project-inactive',group!==active);
+    }
+    if(active===sections[1]) void preparePrint();
+    if (scroll && target) target.scrollIntoView({block:'start'});
+  };
+  window.onhashchange=()=>activateSection(true);
+  activateSection();
+  window.onbeforeprint=()=>{void preparePrint?.();};
+  function loadPublication(){
+    const landscape = document.getElementById('landscapeDraft');
+    const landscapeReady = landscape && api('/api/projects/erebor/landschaft')
+        .then((result) => {
+          if (landscape.isConnected) landscape.innerHTML = landscapeView(result);
+        })
+        .catch(() => {
+          landscape.textContent = 'Der Landschaftsentwurf konnte gerade nicht geladen werden.';
+        });
+    const projectId = current.id;
+    const architectureReady = Promise.all([api('/api/projects/' + projectId + '/architecture?view=summary'), api('/api/projects/' + projectId + '/architecture/manifest?view=ids')])
+      .then(([a, m]) => {
+        if (current?.id !== projectId) return;
+        const { built, clear } = a;
+        const available=new Set(a.ids);
+        const matching=m.ids.filter(id=>available.has(id)).length;
+        const additional=a.count-matching;
+        const done=matching===m.ids.length;
+        const target = $('#architectureRelease');
+        if (!target) return;
+        target.innerHTML =
+          '<h2>Architektur R' +
+          a.revision +
+          ' · ' +
+          (done
+            ? 'alle Pakete veröffentlicht'
+            : 'Veröffentlichte Baupläne') +
+          '</h2><p><strong>' +
+          matching +
+          ' / ' +
+          m.ids.length +
+          ' Pakete aus dem Entwurf' +
+          (additional ? ' · ' + additional + ' zusätzliche Pakete' : '') + ' · ' +
+          fmt(built) +
+          ' Bau-Schematics · ' +
+          fmt(clear) +
+          ' separate Aushub-Dateien.</strong></p><p>Tor und Spieler-Statuen, Haupthallen, Treppen, Wohn- und Handwerksviertel, Dale, Wasserstadt, Brücken und Landschaftsbauteile. Die Blockvorschau zeigt die tatsächlich exportierte Entwurfsgeometrie. Welt-Schutz-Aussparungen stehen in jedem Paketbericht.</p><div class="row"><a class="c-btn c-btn--primary c-btn--chamfer c-btn--sm" href="/app?project=erebor#overview">Alle Baupläne mit Koordinaten öffnen</a><a class="c-btn c-btn--tech c-btn--sm" href="/viewer?project=erebor&room=E02">Tor in 3D ansehen</a></div><p class="project-note">Erst Steinfüllung, dann Aushub, dann Architektur von unten nach oben. Unbekannte Chunks sind nicht für Aushub freigegeben. Wasser und Lava zuletzt separat einsetzen. Funktionsmaschinen und die optionale Smaug-Skulptur sind weiterhin eigene Ausbauten.</p>';
+      })
+      .catch((e) => {
+        const target = $('#architectureRelease');
+        if (target) target.innerHTML = '<h2>Architektur</h2><p class="muted">' + esc(e.message) + '</p>';
+      });
 
-  const projectId = current.id;
-  Promise.all([api('/api/projects/' + projectId + '/architecture'), api('/api/projects/' + projectId + '/architecture/manifest')])
-    .then(([a, m]) => {
-      if (current?.id !== projectId) return;
-      const built = a.packages.reduce((n, pkg) => n + pkg.files.filter((f) => f.kind === 'build').length, 0);
-      const clear = a.packages.reduce((n, pkg) => n + pkg.files.filter((f) => f.kind === 'clear').length, 0);
-      const done = a.packages.length === m.packages.length;
-      const target = $('#architectureRelease');
-      if (!target) return;
-      target.innerHTML =
-        '<h2>Architektur R' +
-        a.revision +
-        ' · ' +
-        (done
-          ? 'alle Pakete veröffentlicht'
-          : current.plan.site?.requireKnownArchitecture && !current.plan.site?.exploration?.complete
-            ? 'Weitere Pakete nach Erkundung'
-            : 'Veröffentlichung läuft') +
-        '</h2><p><strong>' +
-        a.packages.length +
-        ' / ' +
-        m.packages.length +
-        ' Pakete · ' +
-        fmt(built) +
-        ' Bau-Schematics · ' +
-        fmt(clear) +
-        ' separate Aushub-Dateien.</strong></p><p>Tor und Spieler-Statuen, Haupthallen, Treppen, Wohn- und Handwerksviertel, Dale, Wasserstadt, Brücken und Landschaftsbauteile. Die Blockvorschau zeigt die tatsächlich exportierte Entwurfsgeometrie. Welt-Schutz-Aussparungen stehen in jedem Paketbericht.</p><div class="row"><a class="c-btn c-btn--primary c-btn--chamfer c-btn--sm" href="/app?project=erebor#overview">Alle Baupläne mit Koordinaten öffnen</a><a class="c-btn c-btn--tech c-btn--sm" href="/viewer?project=erebor&room=E02">Tor in 3D ansehen</a></div><p class="project-note">Erst Steinfüllung, dann Aushub, dann Architektur von unten nach oben. Unbekannte Chunks sind nicht für Aushub freigegeben. Wasser und Lava zuletzt separat einsetzen. Funktionsmaschinen und die optionale Smaug-Skulptur sind weiterhin eigene Ausbauten.</p>';
-    })
-    .catch((e) => {
-      const target = $('#architectureRelease');
-      if (target) target.innerHTML = '<h2>Architektur</h2><p class="muted">' + esc(e.message) + '</p>';
-    });
+    return Promise.all([landscapeReady,architectureReady]);
+  }
 
   $('#cannonCsv')?.addEventListener('click', () => {
     const csv =
@@ -746,24 +756,33 @@ function downloadBlob(blob, name) {
 }
 
 function projectIndexCard(p) {
-  const isArchive = Boolean(p.archivedAt);
-  const isExisting = p.status === 'existing';
-  const badgeClass = isArchive ? 'c-badge--neutral' : p.area ? 'c-badge--fluix' : isExisting ? 'c-badge--ok' : 'c-badge--gold';
-  const badgeLabel = isArchive ? 'Archiv' : p.area ? 'Teilbereich · Erebor' : isExisting ? 'Bestehende Anlage' : 'Masterplan';
-  const cardClass = !isArchive && !isExisting && !p.area ? 'project-index-card project-index-card--masterplan' : 'project-index-card';
-  return `<a class="${cardClass}" href="${esc(p.href || '/projects?id=' + encodeURIComponent(p.id))}">
-    <div class="project-index-meta">
-      <span class="c-badge ${badgeClass}">${badgeLabel}</span>
-      <span class="c-mono muted">v${Number(p.version)}</span>
-    </div>
-    <h2>${esc(p.title)}</h2>
-    <p>${esc(p.summary)}</p>
-    <div class="project-index-foot">
-      <span>${p.area ? 'Bereich öffnen' : 'Projekt öffnen'}</span>
-      <span aria-hidden="true">&rarr;</span>
-    </div>
-  </a>`;
+  const name = p.area?.id || p.id;
+  const href = p.href || '/projects?id=' + encodeURIComponent(p.id);
+  const title = name==='erebor'?'Erebor':name==='campus'?'ATM10 Campus':p.title;
+  const type = p.archivedAt?'Archiv':p.area?'Teilbereich von Erebor':p.status==='existing'?'Anlage':'Masterplan';
+  const illustration = p.covers?.includes(name) ? `<img src="/api/project-art/${esc(name)}-${Number(p.version)}.webp" width="1100" height="716" alt="">` : '';
+  const desc = {
+    erebor:'Die Hallen unter dem Berg, das Tor und die Verbindungen zwischen den Ebenen.',
+    wasserstadt:'Esgaroth und die Brücke zum Berg. Mit Grundriss und Bauplänen für E25 und E26.',
+    campus:`${p.blueprintCount!=null?fmt(p.blueprintCount)+' Baupläne für die bisherige Basis. ':''}Türme und Hallen im Vergleich mit der Weltaufnahme.`,
+  };
+  const scene='/viewer?project='+encodeURIComponent(p.id)+(p.area?'&room='+p.area.zones[0]:name==='erebor'?'&room=E05':'');
+  return `<article class="world-card">
+      <a class="world-visual" href="${esc(scene)}" aria-label="${esc(title)} in 3D ansehen">${illustration}
+        <span class="world-card-kind">${esc(type)}</span>
+        <span class="world-open">${cube} 3D ansehen</span>
+      </a>
+      <div class="world-info">
+        <h2><a href="${esc(href)}">${esc(title)}</a></h2>
+        <p>${esc(Object.hasOwn(desc,name)?desc[name]:p.summary)}</p>
+        <div class="world-actions">
+          <a href="${esc(href)}">${p.archivedAt?'Archiv öffnen':p.area?'Bereich öffnen':'Projekt öffnen'} <span aria-hidden="true">→</span></a>
+          <span>v${Number(p.version)}</span>
+        </div>
+      </div>
+    </article>`;
 }
+const cube='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>';
 
 async function load() {
   stopWatercity?.();
@@ -776,40 +795,27 @@ async function load() {
     const id = activeArea?.project || new URL(location.href).searchParams.get('id');
     if (!id) {
       current = null;
-      document.title = 'Bauprojekte · ATM10 Campus';
-      $('#modelLink')?.remove();
+      document.title = 'Bauwelt · ATM10 Campus';
       $('#projectToolbar').hidden = true;
-      setViewerLink('/viewer?project=erebor');
-      const all = await api('/api/projects?includeArchived=1');
-      const active = projectEntries(all.filter((p) => !p.archivedAt));
-      const archive = all.filter((p) => p.archivedAt);
-      $('#content').innerHTML = `<div class="c-page-head">
-        <div class="c-page-head-main">
-          <p class="c-eyebrow">Campus-Planung</p>
-          <h1>Bauprojekte</h1>
-          <p class="c-page-sub">Masterpläne, Standortkarten, Stein-Schematics und archivierte Anlagen im Überblick.</p>
-        </div>
-        <div class="c-page-actions">
-          <button id="reloadIndex" type="button" class="c-btn c-btn--sm">Aktualisieren</button>
-          <a class="c-btn c-btn--primary c-btn--chamfer c-btn--sm" href="/app?project=erebor#overview">Bauaufträge öffnen</a>
-        </div>
+      const all = await api('/api/projects?includeArchived=1&covers=1');
+      const active = projectEntries(all.filter(p=>!p.archivedAt));
+      const archive = all.filter(p=>p.archivedAt);
+      $('#content').innerHTML = `<div class="world-head">
+        <h1>Bauwelt</h1>
+        <button id="reloadIndex" type="button" class="c-btn c-btn--sm">Aktualisieren</button>
       </div>
-      <div class="project-index-grid">${active.map(projectIndexCard).join('') || '<div class="c-panel">Keine aktiven Bauprojekte.</div>'}</div>
-      ${
-        archive.length
-          ? `<details id="archiv" class="project-archive" ${location.hash === '#archiv' ? 'open' : ''}><summary>Projektarchiv (${archive.length})</summary><div class="project-index-grid">${archive
-              .map(projectIndexCard)
-              .join('')}</div></details>`
-          : ''
-      }`;
+      <div class="world-grid">${[...active,...archive].map(projectIndexCard).join('') || '<p>Keine Bauprojekte vorhanden.</p>'}</div>`;
       $('#reloadIndex')?.addEventListener('click', load);
     } else {
       $('#projectToolbar').hidden = false;
       current = await api('/api/projects/' + encodeURIComponent(id));
       if (activeArea) {
+        const [{ areaHome }, { mountWatercity }] = await Promise.all([
+          import('./project-area-view.js?v=20261214-hive-1'), import('./watercity.js?v=20261214-hive-1'),
+        ]);
         current = { ...current, plan: withWorldCoordinates(current.plan) };
         const [architecture, native] = await Promise.all([
-          api('/api/projects/' + encodeURIComponent(current.id) + '/architecture').catch(() => null),
+          api('/api/projects/' + encodeURIComponent(current.id) + '/architecture?view=watercity').catch(() => null),
           api('/api/projects/erebor/wasserstadt').catch(() => null),
         ]);
         watercity = native;
@@ -832,14 +838,26 @@ async function load() {
         });
       } else if (current.plan.kind === 'blueprint_collection') {
         $('#modelLink')?.remove();
-        renderExistingProject($('#content'), current, await api('/api/status'));
+        const [{ renderExistingProject },status]=await Promise.all([import('./project-existing.js?v=20261214-hive-1'),api('/api/status')]);
+        renderExistingProject($('#content'), current, status);
         wireStickyNav();
       } else {
+        [{installStoneControls, buildingModsHtml},{landscapeView}]=await Promise.all([
+          import('./project-stone-ui.js?v=20261214-hive-1'),import('./erebor-landscape.js?v=20261214-hive-1'),
+        ]);
         render();
       }
     }
     $('#download').hidden = !current || !!activeArea;
     $('#print').hidden = !current;
+    if(current && !$('#modelLink')) {
+      const link=document.createElement('a');
+      link.id='modelLink';
+      link.className='c-btn c-btn--primary c-btn--sm';
+      link.href=document.getElementById('viewerLink').href;
+      link.textContent='In 3D ansehen';
+      document.getElementById('exportTools').before(link);
+    }
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   } catch (e) {
     $('#error').textContent = e.message;
@@ -850,7 +868,14 @@ async function load() {
 }
 
 $('#reload').addEventListener('click', load);
-$('#print').addEventListener('click', () => window.print());
+$('#print').addEventListener('click', async () => {
+  $('#print').disabled=true;
+  try {
+    await preparePrint?.();
+    $('#exportTools').open=false;
+    window.print();
+  } finally { $('#print').disabled=false; }
+});
 $('#download').addEventListener('click', () => {
   if (!current) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(current, null, 2)], { type: 'application/json' }));

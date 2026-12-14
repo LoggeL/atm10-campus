@@ -11,6 +11,8 @@ import { openDb, now } from './db.js';
 import { Campus, parseOrigin } from './campus.js';
 import { resolveActor, requireActor, HttpError } from './auth.js';
 import { registerAccounts } from './api-accounts.js';
+import { registerQuests } from './api-quests.js';
+import { snapshotJobs } from './snapshot-jobs.js';
 import { importHtml } from './importer.js';
 import { zipStore } from './zip.js';
 import { openapi } from './openapi.js';
@@ -61,6 +63,8 @@ export async function buildServer(config = defaultConfig) {
   registerHttpOptimization(app);
   const closeCleanups = [];
   app.decorate('onCloseCleanup', fn => { closeCleanups.push(fn); });
+  campus.jobs = snapshotJobs(config.dataDir);
+  app.onCloseCleanup(() => campus.jobs.close());
   app.addHook('onClose', async () => {
     for (const fn of closeCleanups.splice(0)) await fn();
     campus.hub?.close();
@@ -76,17 +80,21 @@ export async function buildServer(config = defaultConfig) {
 
   const html = (reply, body) => reply.type('text/html; charset=utf-8').header('Cache-Control', 'no-store').send(body);
   // ---------- pages ----------
-  app.get('/', async (req, reply) => reply.redirect(req.actor && !req.actor.invalid ? '/erebor/dashboard' : '/login'));
+  app.get('/', async (req, reply) => reply.redirect(req.actor?.via==='session' ? '/quests' : '/login'));
   app.get('/login', async (req, reply) => html(reply, page('login.html')));
   app.get('/invite/:code', async (req, reply) => html(reply, page('invite.html')));
   function workspacePage(path, file, section) {
     app.get(path, async (req,reply)=>{
-      if(req.actor?.via!=='session')return reply.redirect('/login');
+      if(req.actor?.via!=='session')return reply.redirect(req.url==='/quests'?'/login':'/login?next='+encodeURIComponent(req.url));
+      if (path==='/viewer') reply.header('Content-Security-Policy', "frame-ancestors 'self'");
       const areaHome=path==='/app'&&req.query.project==='wasserstadt';
       reply.header('Cache-Control','private, no-store');
-      return reply.type('text/html; charset=utf-8').send(campusPage(page(areaHome?'projects.html':file),req.actor,areaHome?'watercity':section));
+      const current = path==='/quests' && req.query.plan==='1' ? 'plan' : section;
+      return reply.type('text/html; charset=utf-8').send(campusPage(page(areaHome?'projects.html':file),req.actor,areaHome?'watercity':current));
     });
   }
+  workspacePage('/quests','quests.html','quests');
+  registerQuests(app,campus);
   workspacePage('/app','app.html','orders');
   workspacePage('/erebor/dashboard','erebor-dashboard.html','dashboard');
   workspacePage('/projects','projects.html','projects');
@@ -138,7 +146,10 @@ export async function buildServer(config = defaultConfig) {
   });
   app.get('/erebor/bauzaehler',async(req,reply)=>reply.redirect(req.actor?.via==='session'?'/erebor/dashboard':'/login'));
   app.get('/docs', async (req, reply) => html(reply, campusPage(page('docs.html'), req.actor, 'docs')));
-  app.get('/viewer', async (req, reply) => (req.actor?.via === 'session' ? html(reply, page('viewer/index.html')) : reply.redirect('/login')));
+  workspacePage('/viewer', 'viewer/index.html', 'viewer');
+  for (const legacy of ['/viewer/', '/viewer/index.html']) {
+    app.get(legacy, async (req,reply)=>reply.redirect('/viewer'+req.url.slice(legacy.length)));
+  }
   app.get('/healthz', async () => ({ ok: true, version, time: now(), live: campus.latestSnapshot('live')?.capturedAt ?? null }));
   app.get('/api/openapi.json', async () => openapi(config.publicUrl));
 
@@ -156,9 +167,10 @@ export async function buildServer(config = defaultConfig) {
   // ---------- status ----------
   app.get('/api/status', async (req, reply) => {
     requireActor(req, 'read');
+    const status = await campus.currentStatus();
     const entry = campus.hub
-      ? campus.hub.cachedSync('campus-status', ['blueprints', 'snapshots'], () => campus.status(), { extraStamp: String(dbChangesStmt.get().c), ttlMs: 5000 })
-      : campus.status();
+      ? campus.hub.cachedSync('campus-status', ['blueprints', 'snapshots'], () => status, { extraStamp: status.edition.versionsKey, ttlMs: 5000 })
+      : status;
     return sendCachedJson(req, reply, entry);
   });
   app.get('/api/activity', async (req, reply) => {
@@ -270,7 +282,7 @@ export async function buildServer(config = defaultConfig) {
   app.get('/api/viewer/scene', async req => { requireActor(req, 'read'); return sceneJson(campus, snapParam(req.query), req.query.project); });
   app.get('/api/viewer/blueprints.bin', async (req, reply) => {
     requireActor(req, 'read');
-    const bin = blueprintsBinary(campus, snapParam(req.query), req.query.project);
+    const bin = await blueprintsBinary(campus, snapParam(req.query), req.query.project);
     reply.header('ETag', bin.etag).header('Cache-Control', 'private, no-cache').type('application/octet-stream');
     if (req.headers['if-none-match'] === bin.etag) return reply.code(304).send();
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return reply.header('Content-Encoding', 'gzip').send(bin.gzip);
@@ -332,7 +344,7 @@ export function startScheduler(app, config) {
       lastCaptureAt = Date.now();
       const r = await app.campus.capture({ source: 'live' });
       if (!r.skipped) app.log.info({ snapshot: r.snapshot.id }, 'live snapshot captured');
-      app.campus.status(); // warm analyses
+      await app.campus.currentStatus();
     } catch (e) { app.log.warn({ err: e.message }, 'live snapshot failed'); }
     finally { running = false; }
   };

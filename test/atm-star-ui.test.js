@@ -219,8 +219,8 @@ test('page preserves Diamond Blocks panel, Fehlt-first columns, and unified ATM1
   assert.doesNotMatch(html, /Nether-Stern-Kompression/);
   assert.doesNotMatch(html, /app\.css/);
   assert.doesNotMatch(html, /revision=/);
-  assert.match(html, /atm-star\.css\?v=20261207-atm10-v1/);
-  assert.match(html, /atm-star\.js\?v=20261207-atm10-v1/);
+  assert.match(html, /atm-star\.css\?v=20261214-hive-1/);
+  assert.match(html, /atm-star\.js\?v=20261214-hive-1/);
   const cols = html.slice(html.indexOf('class="star-columns"'), html.indexOf('id="parts"'));
   assert.ok(cols.indexOf('Fehlt') < cols.indexOf('Bauteil'), 'Fehlt must remain the first column');
 });

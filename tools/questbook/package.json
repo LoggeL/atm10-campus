@@ -1,0 +1,10 @@
+{
+  "name": "campus-questbook-import",
+  "private": true,
+  "description": "Offline import of a locally installed ATM10 pack. Never deployed to the site.",
+  "type": "module",
+  "dependencies": {
+    "fflate": "0.8.4",
+    "sharp": "0.35.6"
+  }
+}

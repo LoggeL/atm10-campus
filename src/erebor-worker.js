@@ -1,3 +1,4 @@
+import {serializeCachedJson} from './http-cache.js';
 import {parentPort,workerData as d} from 'node:worker_threads';
 import {compileErebor} from './erebor-tiles.js';
 import {architecturePackage} from './erebor-export.js';
@@ -32,5 +33,9 @@ try{if(d.rollbackSources){
  if(d.preview)result=ereborMesh(scene,d.project.plan,d.preview,d.cut,d.navigation);
  else if(d.package){const p=scene.packages.find(p=>p.id===d.package);if(!p)throw Error('Unbekanntes Architekturpaket');result=architecturePackage(scene,p,d.worldDir,d.project);}
  else result={revision:scene.revision,features:scene.design.features,palette:scene.palette,packages:[...scene.packages,...(extra?.packages||[])].map(({tiles,...p})=>({...p,tiles:tiles.length})),tileCount:scene.tiles.size+(extra?.tiles.size||0),rooms:scene.design.rooms};
+ if(d.preview && d.serialize) {
+   const {json,etag,gzip}=serializeCachedJson({baseVersion:d.project.version,...result});
+   result={json,etag,gzip};
+ }
  parentPort.postMessage({ok:true,result});}
 }catch(e){parentPort.postMessage({ok:false,error:e.message});}

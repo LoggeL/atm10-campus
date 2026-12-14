@@ -1,15 +1,15 @@
 // ATM-Star-Checkliste controller: event-driven SSE + ETag live sync, filters, exports, drawer, keyboard shortcuts.
-import { api, createEtagFetcher } from './campus-client.js?v=20261207-atm10-v1';
-import { ago, fmt, fmtDateTime } from './format.js?v=20261207-atm10-v1';
-import { connectLiveSync } from './live-updates.js?v=20261207-atm10-v1';
-import { copyText, toast, updateSyncPill } from './ui.js?v=20261207-atm10-v1';
+import { api, createEtagFetcher } from './campus-client.js?v=20261214-hive-1';
+import { ago, fmt, fmtDateTime } from './format.js?v=20261214-hive-1';
+import { connectLiveSync } from './live-updates.js?v=20261214-hive-1';
+import { copyText, toast, updateSyncPill } from './ui.js?v=20261214-hive-1';
 import {
   activeMilestone, buildShoppingCsv, buildShoppingMarkdown, createInitialState,
   diffStockCounts, filteredShoppingItems, findPart, selectPartEntries,
-} from './atm-star-state.js?v=20261207-atm10-v1';
-import { renderActionDeckView, renderDiamondPanelView, renderHeroView } from './atm-star-panels.js?v=20261207-atm10-v1';
-import { renderPartsHtml, renderRoadmapHtml, renderShoppingHtml } from './atm-star-views.js?v=20261207-atm10-v1';
-import { renderInspectorView } from './atm-star-drawer.js?v=20261207-atm10-v1';
+} from './atm-star-state.js?v=20261214-hive-1';
+import { renderActionDeckView, renderDiamondPanelView, renderHeroView } from './atm-star-panels.js?v=20261214-hive-1';
+import { renderPartsHtml, renderRoadmapHtml, renderShoppingHtml } from './atm-star-views.js?v=20261214-hive-1';
+import { renderInspectorView } from './atm-star-drawer.js?v=20261214-hive-1';
 
 const FILTER_LABELS = { all: 'Alle', open: 'Offen', craftable: 'Craftbar', done: 'Gedeckt', nbt: 'Sonder-NBT' };
 const EL_IDS = [
@@ -57,7 +57,7 @@ export function mountAtmStar({
 
   function renderStatus(syncState = lastSyncState) {
     lastSyncState = syncState;
-    if (el.syncPill && syncState) updateSyncPill(el.syncPill, syncState, { freshLabel: 'SSE LIVE' });
+    if (el.syncPill && syncState) updateSyncPill(el.syncPill, syncState, { freshLabel: 'Live' });
     const busy = syncState?.phase === 'refreshing';
     if (el.refresh) { el.refresh.disabled = busy; el.refresh.classList?.toggle('is-spinning', busy); }
     const plan = state.plan;

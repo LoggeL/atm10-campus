@@ -100,7 +100,15 @@ export class VoxelRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.lastPosition = new THREE.Vector3();
+    this.lastRotation = new THREE.Quaternion();
+    this.lastFrame = -Infinity;
+    this.dirty = true;
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    for (const event of ['input','change','click','keydown','pointerup']) {
+      document.addEventListener(event, () => { this.dirty = true; }, { capture: true, passive: true });
+    }
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
@@ -116,7 +124,8 @@ export class VoxelRenderer {
     this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x3a3020, 1.1);
     this.sun = new THREE.DirectionalLight(0xffffff, 2.4);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
+    const shadowSize = matchMedia('(max-width: 860px)').matches ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.hemi, this.sun, this.sun.target);
@@ -162,8 +171,13 @@ export class VoxelRenderer {
       fragmentShader: `uniform vec3 uTop, uHorizon, uSunDir, uSunColor; uniform float uNight; varying vec3 vDir;
         float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
         void main(){
-          float h = clamp(vDir.y, -0.2, 1.0);
+          float h = clamp(vDir.y, -1.0, 1.0);
           vec3 c = mix(uHorizon, uTop, pow(max(h, 0.0), 0.55));
+          // A dark drafting surface under the model keeps the outlines of
+          // transparent floors visible. Above the horizon use the time of day.
+          float below = smoothstep(0.0,0.28,-h);
+          vec3 ground = mix(vec3(0.066,0.058,0.103),vec3(0.012,0.009,0.026),smoothstep(0.12,1.,-h));
+          c = mix(c,ground,below);
           float s = max(dot(vDir, uSunDir), 0.0);
           c += uSunColor * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.35);
           vec3 cell = floor(vDir * 420.0);
@@ -213,7 +227,7 @@ export class VoxelRenderer {
     this.camera.updateProjectionMatrix();
     this.sky.scale.setScalar(Math.max(1, span / 300));
     this.grid.geometry.dispose();
-    const g = new THREE.GridHelper(Math.ceil(span / 16) * 16 + 64, Math.ceil(span / 16) + 4, 0x3c6f7a, 0x22414a);
+    const g = new THREE.GridHelper(Math.ceil(span / 16) * 16 + 64, Math.ceil(span / 16) + 4, 0xc49953, 0x79718e);
     this.grid.geometry = g.geometry;
     this.grid.position.set(this.center.x, 63.01, this.center.z);
     const cam = this.sun.shadow.camera, half = span * 0.62;
@@ -268,7 +282,7 @@ export class VoxelRenderer {
     this.markShadows();
   }
 
-  markShadows() { this.renderer.shadowMap.needsUpdate = true; }
+  markShadows() { this.dirty = true; this.renderer.shadowMap.needsUpdate = true; }
 
   setShadows(on) {
     this.sun.castShadow = on;
@@ -284,6 +298,7 @@ export class VoxelRenderer {
   resize() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
+    this.dirty = true;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
     this.camera.aspect = w / h;
@@ -292,6 +307,15 @@ export class VoxelRenderer {
 
   render(dt) {
     SHARED.uTime.value += dt;
+    // Keep orbit/fly controls fluid, but don't redraw millions of static
+    // triangles at the display refresh rate when nobody is interacting.
+    const now = performance.now();
+    if (dt && !this.dirty && this.lastPosition.equals(this.camera.position) &&
+      this.lastRotation.equals(this.camera.quaternion) && now - this.lastFrame < (this.reducedMotion.matches ? 1000 : 240)) return;
+    this.lastFrame = now;
+    this.lastPosition.copy(this.camera.position);
+    this.lastRotation.copy(this.camera.quaternion);
+    this.dirty = false;
     if (this.bloomEnabled) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }

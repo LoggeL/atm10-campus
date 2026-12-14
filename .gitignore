@@ -5,3 +5,7 @@ data/
 .claude/launch.json
 __pycache__/
 *.pyc
+# Private pack exports and world previews
+**/pack.json.gz
+**/icons-????????????????-*.webp
+world-previews/

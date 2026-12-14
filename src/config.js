@@ -21,6 +21,7 @@ export const config = {
   // Private, read-only prepared artifact; no bundled sample or runtime activation.
   placementDraftPath: process.env.PLACEMENT_DRAFT_PATH ? resolve(process.env.PLACEMENT_DRAFT_PATH) : '',
   worldSources: sources,
+  questTeam: process.env.QUEST_TEAM || '',
   contextOrigin: triple(process.env.CONTEXT_ORIGIN, [-64, 48, -96]),
   contextSize: triple(process.env.CONTEXT_SIZE, [288, 272, 320]),
   snapshotIntervalMin: Number(process.env.SNAPSHOT_INTERVAL_MIN || 10),

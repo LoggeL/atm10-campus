@@ -1,63 +1,55 @@
 <header class="campus-head">
   <div class="campus-head-inner">
-    <a class="campus-brand" href="/erebor/dashboard">
-      <svg class="campus-brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-        <polygon points="12,1.5 21.5,7 12,12.5 2.5,7" fill="#ffd166"/>
-        <polygon points="2.5,7 12,12.5 12,22.5 2.5,17" fill="#c98a1e"/>
-        <polygon points="21.5,7 12,12.5 12,22.5 21.5,17" fill="#8f5d0f"/>
-        <polygon points="12,7 15.5,9 12,11 8.5,9" fill="#38d9f5"/>
-        <path d="M12 1.5L21.5 7v10L12 22.5 2.5 17V7z" fill="none" stroke="#ffe49e" stroke-opacity=".45" stroke-width="1"/>
-      </svg>
-      <span class="campus-brand-copy"><strong class="campus-brand-atm">ATM10</strong> <span>Campus</span></span>
+    <a class="campus-brand" href="/quests" aria-label="ATM10 Campus">
+      <img src="/assets/hive.svg?v=20261214-hive-1" width="34" height="34" alt="">
+      <span>ATM<span>10</span> <b>Campus</b></span>
     </a>
-    <a class="campus-mobile-current" href="/erebor/dashboard" hidden></a>
-    <button type="button" class="campus-menu-toggle" aria-expanded="false" aria-controls="campusNav" aria-label="Navigation öffnen">
-      <span class="campus-menu-bars" aria-hidden="true"></span>
-      <span>Menü</span>
-    </button>
     <nav id="campusNav" class="campus-nav" aria-label="Campus">
       <div class="campus-nav-primary">
-        <a href="/erebor/dashboard" data-section="dashboard">Dashboard</a>
-        <a href="/atm-star" data-section="atm-star" class="campus-nav-star">
-          <svg class="campus-star-glyph" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-            <path fill="currentColor" d="M8 1.2l1.85 4.45 4.8.45-3.65 3.15 1.1 4.75L8 11.45 3.9 14l1.1-4.75L1.35 6.1l4.8-.45L8 1.2z"/>
-          </svg>
-          <span>ATM Star</span>
+        <a href="/quests" data-section="quests">
+          <svg viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14"/></svg>
+          <span>Questbuch</span>
         </a>
-        <a href="/app#overview" data-section="orders" data-tab="overview">Bauaufträge</a>
-        <a href="/app#cannons" data-section="tech" data-tab="cannons">Stationstechnik</a>
-        <a href="/projects" data-section="projects">Bauprojekte</a>
+        <a href="/quests?plan=1" data-section="plan">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1m0-16a4 4 0 0 1 0 8m2 2c3 .6 4 2.8 4 6"/></svg>
+          <span>Teamplan</span>
+        </a>
+        <a href="/projects" data-section="build">
+          <svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+          <span>Bauwelt</span>
+        </a>
+      </div>
+      <details class="campus-more">
+        <summary aria-label="Werkzeuge und Konto">
+          <span class="campus-avatar"><!-- campus-avatar --></span>
+          <span class="campus-user"><!-- campus-username --></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="campus-more-panel">
+          <div class="campus-more-group">
+            <span class="campus-more-label">Werkzeuge</span>
+            <a href="/atm-star" data-section="atm-star">ATM-Star-Rechner</a>
+            <a href="/api/materials?format=html" data-section="materials">Materialliste</a>
+            <a href="/app#snapshots" data-tab="snapshots">Weltaufnahmen</a>
+            <a href="/app#activity" data-tab="activity">Aktivität</a>
+          </div>
+          <div class="campus-more-group">
+            <span class="campus-more-label">Konto und API</span>
+            <a href="/app#agent" data-tab="agent">Agent-Zugang</a>
+            <!-- campus-admin -->
+            <a href="/docs" data-section="docs">API-Dokumentation</a>
+            <!-- campus-session -->
+          </div>
+        </div>
+      </details>
+      <div class="campus-building">
+        <a href="/projects" data-section="projects" id="project-link">Projekte</a>
+        <a href="/viewer?project=erebor" data-section="viewer" id="viewerLink">3D-Ansicht</a>
+        <a href="/erebor/dashboard" data-section="dashboard">Fortschritt</a>
+        <a href="/app#overview" data-section="orders" data-tab="overview" id="blueprints-link">Bauaufträge</a>
+        <a href="/app#cannons" data-section="tech" data-tab="cannons">Stationen</a>
         <a href="/erebor/aufstellung" data-section="placement">Aufstellung</a>
         <a href="/erebor/wasserstadt" data-section="watercity">Wasserstadt</a>
-      </div>
-      <div class="campus-nav-utility">
-        <a id="viewerLink" class="campus-viewer-btn" href="/viewer?project=erebor">
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-            <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M8 1.6L14 5v6L8 14.4 2 11V5l6-3.4zM2 5l6 3.4L14 5M8 8.4v6"/>
-          </svg>
-          <span>3D-Viewer</span>
-        </a>
-        <details class="campus-more">
-          <summary>Werkzeuge</summary>
-          <div class="campus-more-panel">
-            <div class="campus-more-group">
-              <span class="campus-more-label">Daten &amp; Protokolle</span>
-              <a href="/api/materials?format=html" data-section="materials">Materialliste</a>
-              <a href="/app#snapshots" data-tab="snapshots">Weltaufnahmen</a>
-              <a href="/app#activity" data-tab="activity">Aktivität</a>
-            </div>
-            <div class="campus-more-group">
-              <span class="campus-more-label">System &amp; API</span>
-              <a href="/app#agent" data-tab="agent">Agent-Zugang</a>
-              <!-- campus-admin -->
-              <a href="/docs" data-section="docs">API-Dokumentation</a>
-            </div>
-            <div class="campus-more-group campus-more-account">
-              <span class="campus-more-label">Konto</span>
-              <!-- campus-session -->
-            </div>
-          </div>
-        </details>
       </div>
     </nav>
   </div>

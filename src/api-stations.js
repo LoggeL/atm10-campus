@@ -538,7 +538,7 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
 
   // ---------- ME stock ----------
   // Item ids the campus still needs (plus gunpowder for the cannons): computers only report these.
-  let wantedCache = null;
+  let wantedCache = null, projectItems = null;
   const ereborReports = `FROM project_architecture_packages a JOIN build_projects p
     ON p.id=a.project_id AND p.current_version=a.base_version
     WHERE p.id='erebor' AND a.revision=?`;
@@ -550,19 +550,26 @@ export function registerStationRoutes(app, campus, mat, alignment, schematics) {
     const surface=db.prepare(`SELECT s.v,s.r,count(*) AS parts,sum(s.version) AS versions FROM erebor_surface_parts s
       JOIN build_projects p ON p.id='erebor' AND p.current_version=s.v
       JOIN erebor_landscape l ON l.project_version=s.v AND l.revision=s.r GROUP BY s.v,s.r`).get();
-    const key = [snap.id,bps.map(b => b.current?.id).join(','),revision.n,revision.latest,revision.version,surface?.v,surface?.r,surface?.parts,surface?.versions].join(':');
+    const projectKey = [revision.n,revision.latest,revision.version,surface?.v,surface?.r,surface?.parts,surface?.versions].join(':');
+    const key = [snap.id,bps.map(b => b.current?.id).join(','),projectKey].join(':');
     if (wantedCache?.key !== key) {
-      const merged = mat.aggregate(bps, snap);
-      const items = [...merged.items].filter(([, e]) => e.needed > 0).map(([item]) => item);
-      const architecture=db.prepare(`SELECT DISTINCT material.key AS item
+      if (projectItems?.key !== projectKey) {
+        const architecture=db.prepare(`SELECT DISTINCT material.key AS item
         FROM project_architecture_packages a JOIN build_projects p ON p.id=a.project_id AND p.current_version=a.base_version,
         json_each(a.report_json,'$.materials') material
         WHERE p.id='erebor' AND a.revision=? AND material.value>0`).all(DESIGN_REVISION);
-      for(const {item} of architecture)if(!items.includes(item))items.push(item);
-      if(surface){
-        const materials=new Set(landscapeFiles(db,surface.v,surface.r).flatMap(f=>Object.keys(f.materials)));
-        for(const item of materials)if(!items.includes(item))items.push(item);
+        const items = new Set(architecture.map(row => row.item));
+        if (surface) {
+          for (const file of landscapeFiles(db, surface.v, surface.r)) {
+            for (const item of Object.keys(file.materials)) items.add(item);
+          }
+        }
+        projectItems = { key: projectKey, items };
       }
+      const planned = projectItems.items;
+      const merged = await mat.aggregate(bps, snap);
+      const needs = [...merged.items].filter(([, e]) => e.needed > 0).map(([item]) => item);
+      const items = [...new Set([...needs, ...planned])];
       if (!items.includes('minecraft:gunpowder')) items.push('minecraft:gunpowder');
       if (items.includes('minecraft:coarse_dirt')) {
         for (const input of ['minecraft:dirt','minecraft:gravel']) {

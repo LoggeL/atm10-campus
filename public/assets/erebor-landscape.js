@@ -1,4 +1,4 @@
-import { esc } from './format.js?v=20261207-atm10-v1';
+import { esc } from './format.js?v=20261214-hive-1';
 
 export function landscapeView({ draft: d, profile }) {
   if (!d) return '<p class="muted">Für diese Bergversion ist noch kein Landschaftsentwurf gespeichert.</p>';

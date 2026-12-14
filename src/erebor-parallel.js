@@ -1,4 +1,5 @@
 import {groupSites,slotsFor} from './erebor-groups.js';
+import {setImmediate as yieldToRequests} from 'node:timers/promises';
 import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual as same} from 'node:util';
 import {cannonReset,emptyStopped} from './alignment.js';
@@ -340,6 +341,9 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
     await startFueledExtras(p,report,enabled,read,current);
     for(const pair of parallelLayout.sites){
       for(const slot of slotsFor(pair.site).slice(1)){
+        // A chain of already-resolved promises can monopolize the HTTP loop.
+        // Yield before rechecking the lease, age and live state of this slot.
+        await yieldToRequests();
         if(!current())return;
         if(Date.now()-report.at>=12000&&refresh){
           report=await refresh();

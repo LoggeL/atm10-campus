@@ -1,7 +1,7 @@
-import { renderWatercity } from './watercity-view.js?v=20261207-atm10-v1';
-import { createEtagFetcher } from './campus-client.js?v=20261207-atm10-v1';
-import { connectLiveSync } from './live-updates.js?v=20261207-atm10-v1';
-import { updateSyncPill } from './ui.js?v=20261207-atm10-v1';
+import { renderWatercity } from './watercity-view.js?v=20261214-hive-1';
+import { createEtagFetcher } from './campus-client.js?v=20261214-hive-1';
+import { connectLiveSync } from './live-updates.js?v=20261214-hive-1';
+import { updateSyncPill } from './ui.js?v=20261214-hive-1';
 
 // Shared home mounts the existing read-only fleet via event-driven SSE push + conditional ETag fallback.
 export function mountWatercity({ fleet, status, button, syncEl = null, initial = null }) {
@@ -114,7 +114,7 @@ export function mountWatercity({ fleet, status, button, syncEl = null, initial =
     onState(state) {
       if (syncEl) {
         updateSyncPill(syncEl, state, {
-          freshLabel: 'SSE LIVE',
+          freshLabel: 'Live',
           staleLabel: 'PAUSIERT',
           errorLabel: 'OFFLINE',
         });

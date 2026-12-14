@@ -16,7 +16,7 @@ test('Bauzähler page and read API retain authentication and never contact the c
   const login=await app.inject({method:'POST',url:'/api/auth/register',payload:{code:'counter-bootstrap',username:'counter',password:'counter-test-password'}});
   assert.equal(login.statusCode,200);
   const headers={cookie:login.headers['set-cookie'].split(';')[0]};
-  assert.equal((await app.inject({url:'/',headers})).headers.location,'/erebor/dashboard');
+  assert.equal((await app.inject({url:'/',headers})).headers.location,'/quests');
   const publicDocs=await app.inject('/docs');
   assert.equal(publicDocs.statusCode,200);assert.doesNotMatch(publicDocs.body,/data-tab="admin"|data-logout/);
   app.campus.db.prepare("INSERT INTO snapshots(source,label,captured_at,world_stamp,dir,summary_json) VALUES('live','fixture',?,0,?,'{}')").run(new Date().toISOString(),dir);

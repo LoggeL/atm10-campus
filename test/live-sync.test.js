@@ -279,13 +279,18 @@ test('world-watcher debounces burst .mca saves into a single callback', async t 
   t.after(() => watcher.close());
   assert.equal(watcher.active, true);
 
+  // Give the native directory subscription a turn to start (FSEvents on macOS).
+  await new Promise(resolve => setTimeout(resolve, 50));
   writeFileSync(join(regionDir, 'r.0.0.mca'), 'a');
   writeFileSync(join(regionDir, 'r.0.1.mca'), 'b');
   writeFileSync(join(regionDir, 'ignore.txt'), 'c');
 
-  await new Promise(resolve => setTimeout(resolve, 140));
+  const deadline = Date.now() + 2000;
+  while (!saves.length && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+  await new Promise(resolve => setTimeout(resolve, 120));
   assert.equal(saves.length, 1, 'rapid saves must debounce to one callback');
   assert.ok(saves[0].files.includes('r.0.0.mca'));
+  assert.ok(saves[0].files.includes('r.0.1.mca'));
   assert.ok(!saves[0].files.includes('ignore.txt'));
 });
 
