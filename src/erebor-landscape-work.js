@@ -25,6 +25,30 @@ export function readySurface(job,report,key){
 }
 
 const catalogs=new WeakMap();
+// The Homebox derives a surface upload from the coordinates and the actual
+// NBT hash. Keep the two archive names separate for dispatch and receipts.
+function coordinateName(pos){
+ const [x,y,z]=pos;
+ return 'EREBOR_HAUT_R'+(x>>9)+'_'+(z>>9)+'_X'+x+'_Y'+y+'_Z'+z;
+}
+export function surfaceTransport(args){
+ const d=args?.desired;
+ if(args?.kind!=='surface'||args.version!==12||!Array.isArray(d?.anchor)||
+    !/_[AB]$/.test(d.blueprint))return args;
+ const name=coordinateName(d.anchor);
+ if(![name+'_A',name+'_B'].includes(d.blueprint)||d.file!==ereborUploadName(name+'.nbt',d.sha256))
+  throw Error('Außenhaut-Teilplan und Druckeranker weichen ab.');
+ return {...args,desired:{...d,blueprint:name}};
+}
+export function rejectedSplit(job){
+ const d=job?.desired,s=job?.source;
+ if(!job?.surface||job.loaded||job.started||job.startPending||job.placed||job.seen||job.tainted||
+    job.selection||d?.version!==12||d.owner!=='Erebor'||s?.r!==2||!Array.isArray(d.anchor)||
+    !same(d.options,{replace_mode:0,replace_block_entities:false,skip_missing:false}))return false;
+ const name=coordinateName(d.anchor);
+ return [name+'_A',name+'_B'].includes(d.blueprint)&&s.fileName===d.blueprint+'.nbt'&&
+  s.sha256===d.sha256&&d.file===ereborUploadName(s.fileName,d.sha256);
+}
 // These particular inputs were removed before Create could issue a finish receipt.
 const releasedSurfaceJobs=new Map([
  ['K20A','EREBOR_HAUT_R-3_-20_X-1312_Y64_Z-9792'],
@@ -98,7 +122,8 @@ export function landscapeQueue(db){
   }
   if(!f)throw Error('Veröffentlichter Landschaftsplan hat sich geändert.');
   if(!bytes||createHash('sha256').update(bytes).digest('hex')!==f.sha256)throw Error('Landschaftsdatei stimmt nicht mit dem Paket überein.');
-  const desired={file:ereborUploadName(f.fileName,f.sha256),blueprint:f.fileName.slice(0,-4),sha256:f.sha256,anchor:f.origin,version:v,owner:'Erebor',mirror:'none',rotation:'none',options:{replace_mode:0,replace_block_entities:false,skip_missing:false}};
+  if(f.splitFrom&&f.splitFrom!==coordinateName(f.origin)+'.nbt')throw Error('Außenhaut-Ursprung geändert.');
+  const desired={file:ereborUploadName(f.splitFrom??f.fileName,f.sha256),blueprint:f.fileName.slice(0,-4),sha256:f.sha256,anchor:f.origin,version:v,owner:'Erebor',mirror:'none',rotation:'none',options:{replace_mode:0,replace_block_entities:false,skip_missing:false}};
   return {bytes,job:{desired,size:[32,32,32],blocks:f.blocks,materials:f.materials,source,phase:'build',surface:true,loaded:false,seen:0}};
  }
  const deferred=new Map();

@@ -8,7 +8,7 @@ import {publishedPlan,unstarted} from './erebor-selection.js';
 import {ereborUploadName} from './erebor-file.js';
 import {tx} from './db.js';
 import {witnessedUrn} from './erebor-manual-urn.js';
-import {readySurface,oldTreeInput} from './erebor-landscape-work.js';
+import {readySurface,oldTreeInput,rejectedSplit} from './erebor-landscape-work.js';
 import {isRavenhillRepair} from './erebor-ravenhill.js';
 import {templeMainOnly} from './erebor-temple.js';
 
@@ -48,6 +48,18 @@ export function parallelFleet(db,production,choices,request,recordedFinish,resum
     const row=lookup.get(v,site,slot);
     let job=row?.job&&JSON.parse(row.job);
     if(!signal?.state||(!job&&(!signal.ready||!enabled()||signal.upload||signal.state!=='STOPPED')))return;
+    if(rejectedSplit(job)&&signal.ready&&signal.empty&&!signal.upload&&signal.state==='STOPPED'&&
+       enabled()&&current()&&Date.now()-at<15000){
+      const {observed}=await request('erebor-inspect',{site:key,version:v});
+      if(current()&&enabled()&&emptyStopped(observed)&&Date.now()-at<15000&&lookup.get(v,site,slot)?.job===row.job){
+        tx(db,()=>{
+          interior.landscape.releasePrevious(v,site,slot,job);
+          db.prepare('UPDATE erebor_helpers SET name=NULL,job=NULL,message=? WHERE version=? AND site=? AND slot=?')
+            .run('Teilplan wird für den Außenhautdrucker neu geprüft',v,site,slot);
+        });
+      }
+      return;
+    }
     // The installed bridge rejected these specific new revisions before
     // insertion. Release only an untouched reservation on a proven empty slot.
     const temple=templeMainOnly(v,site,job?.source?.part,row?.name)&&job?.phase==='clear'&&

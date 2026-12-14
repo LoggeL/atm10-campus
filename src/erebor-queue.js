@@ -3,7 +3,7 @@ import {setImmediate as yieldToRequests} from 'node:timers/promises';
 import {templePackage,templeMainOnly} from './erebor-temple.js';
 import {rollbackPackage,watchPackage,isRavenhillRepair} from './erebor-ravenhill.js';
 import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,ravenhillSurveyHold,terrainWork} from './erebor-interior.js';
-import {landscapeQueue,readySurface,releasedSurface,oldTreeInput} from './erebor-landscape-work.js';
+import {landscapeQueue,readySurface,releasedSurface,oldTreeInput,rejectedSplit,surfaceTransport} from './erebor-landscape-work.js';
 import {mountainTop} from './project-stone.js';
 import {groupOf,slotsFor} from './erebor-groups.js';
 import {cannonProgressRows} from './cannon-progress-rows.js';
@@ -91,7 +91,7 @@ export function registerEreborQueue(app,campus){
   if((action==='erebor-prepare'||action==='erebor-start')&&args.version===12&&
      /^EREBOR_E27_REST_BAU_.*_R10$/.test(args.desired?.blueprint)&&!ravenhillCleared(12))
    throw Error('Die neue Wacht wartet auf den quittierten Rabenberg-Rückbau.');
-  const result=await transport(action,args);
+  const result=await transport(action,surfaceTransport(args));
   if(action!=='erebor-prepare'||!result?.urnWarming||result.applied!==false||
      !args.desired?.blueprint?.includes('_URN_'))return result;
   // The tracker reads its target registry every 40 game ticks. Finish this
@@ -465,6 +465,14 @@ export function registerEreborQueue(app,campus){
   const o=sample&&sample.at>=s.job.seen?sample:(await request('erebor-inspect',data)).observed;
   if(!current(c.version))return;
   const old=s.job;
+  if(!choice&&automatic()&&rejectedSplit(old)&&emptyStopped(o)&&!s.inserted&&
+     read(site).job?.desired.file===old.desired.file){
+   tx(db,()=>{
+    landscape.releasePrevious(c.version,site,'A',old);
+    s.job=null;s.status='Teilplan wird für den Außenhautdrucker neu geprüft';persist(site,s);
+   });
+   return;
+  }
   const aligned=old&&!verifyAlignment(old.desired,o,old.desired)&&same(o.components?.['create:schematic_bounds'],old.size);
   // The old tracker could taint the initial input before its first shot.
   // Clear that historical flag only after the native printer proves it is still at its initial cursor.

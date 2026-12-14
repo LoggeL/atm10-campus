@@ -6,9 +6,33 @@ import {parseStructure} from '../src/nbt.js';
 import {tileNBT} from '../src/erebor-tiles.js';
 import {splitSurface} from '../src/erebor-surface-split.js';
 import {interiorWorldCheck} from '../src/erebor-interior.js';
+import {surfaceTransport,rejectedSplit} from '../src/erebor-landscape-work.js';
+import {ereborUploadName} from '../src/erebor-file.js';
 import {storedZipEntry,zipStore} from '../src/zip.js';
 
 const name='EREBOR_HAUT_R0_0_X0_Y64_Z0.nbt';
+test('Homebox sees the original coordinate key and distinct hashes without merging receipts',()=>{
+ const prefix='EREBOR_HAUT_R-2_-21_X-992_Y64_Z-10752';
+ const hashes=['a'.repeat(64),'b'.repeat(64)];
+ const files=hashes.map((sha256,i)=>{
+  const blueprint=prefix+(i?'_B':'_A'),fileName=blueprint+'.nbt';
+  const desired={blueprint,anchor:[-992,64,-10752],sha256,version:12,owner:'Erebor',
+    options:{replace_mode:0,replace_block_entities:false,skip_missing:false},file:ereborUploadName(fileName,sha256)};
+  const job={surface:true,desired,source:{r:2,sha256,fileName}};
+  assert.ok(rejectedSplit(job));
+  for(const prop of ['loaded','started','placed','tainted','startPending'])assert.ok(!rejectedSplit({...job,[prop]:true}));
+  const args={kind:'surface',version:12,desired};
+  assert.throws(()=>surfaceTransport(args));
+  desired.file=ereborUploadName(prefix+'.nbt',sha256);
+  assert.ok(!rejectedSplit(job));
+  const sent=surfaceTransport(args);
+  assert.equal(sent.desired.blueprint,prefix);
+  assert.equal(job.desired.blueprint,blueprint);
+  assert.equal(sent.desired.sha256,sha256);
+  return sent.desired.file;
+ });
+ assert.notEqual(files[0],files[1]);
+});
 function sample(){
  const cells=new Uint16Array(32**3);
  for(const x of [1,5,6,24]){cells[x]=1;cells[x+1024]=2;}
