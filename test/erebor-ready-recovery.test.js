@@ -92,7 +92,7 @@ function fixture(t,{phase='build',site='K23',slot='C',loaded=false,surface=false
     insideMassif:()=>false,mountainTop:()=>null,parallelLayout,helpers,read:()=>({}),choices:{waiting:()=>[]},project:()=>p,
     published:(_p,_site,e)=>publishedPlan(db,_p,{...e,version:12,site:_site,file:e.name+'.nbt'}),
     generate:async(_p,input)=>{state.world.push(input);await state.afterWorld?.();return state.worldOK;},current:()=>true,liveCache:report,
-    sectionBlockers:()=>state.predecessors,landscape:landscape??{},hallParents,hasHallSplit:()=>false,isRetired:()=>false,gateTerrainEligible,same};
+    sectionBlockers:()=>state.predecessors,landscape:landscape??{},hallParents,hasHallSplit:()=>false,isRetired:()=>false,partBlocked:()=>false,gateTerrainEligible,same};
    const run=Function(...Object.keys(deps),candidateBody+';return typeof validateReady==="function"?validateReady:async()=>false;')(...Object.values(deps));
    validate=(...args)=>run(...args);
   },

@@ -45,6 +45,8 @@ export function interiorFrontier(open,taken,allArchitecture=false,slot='A'){
    if(entries.some(e=>taken.has(e.name)))continue;
    const released=entries.filter(e=>!ravenhillSurveyHold(e.sourceVersion,e.name));
    const base=released.filter(e=>!e.finishing),phase=base.length?base:released;
+   // A checked partial tile runs before its still open parent at this level.
+   if(phase.some(e=>e.assists))phase.sort((a,b)=>Number(!!b.assists)-Number(!!a.assists));
    const first=phase.find(e=>e.part==='E27_908'&&e.stage==='clear')??phase.find(e=>e.part===templePackage&&e.stage==='clear')??phase.find(e=>e.stage==='clear')??(y===lowest&&phase.find(e=>e.stage==='build'));
    if(first)candidates.push(first);
   }

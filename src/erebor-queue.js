@@ -31,6 +31,7 @@ import {logActivity,tx} from './db.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
 import {replacementFor,replacementParents,gateTerrainEligible,neighborPack} from './erebor-dispatch-repair.js';
 import {gateInRange} from './erebor-gate-range.js';
+import {workPart,workParent} from './erebor-work-parts.js';
 import {sendCachedJson} from './http-cache.js';
 
 const layout=JSON.parse(readFileSync(new URL('./erebor-fleet/stations.json',import.meta.url)));
@@ -144,6 +145,7 @@ export function registerEreborQueue(app,campus){
   }
   const checks=new Map();let worldChecks=0;
   for(const e of interiorFrontier(open,taken,projectWork||slot==='A',slot)){
+   if(partBlocked(p,e.name,e.part)){explain('Teilabschnitt und Original getrennt bearbeiten',e.name);continue;}
    if(ravenhillSurveyHold(v,e.name)){explain('Rabenberg: Steig über dem Tal ungestützt',e.name);continue;}
    if(slot!=='A'&&isRavenhillRepair(e.part)){explain('Rabenberg-Umbau über die Hauptkanone',e.name);continue;}
    if(slot!=='A'&&templeMainOnly(v,site,e.part,e.name)){explain('Tempelreste über K37A',e.name);continue;}
@@ -189,6 +191,7 @@ export function registerEreborQueue(app,campus){
     return pkg; // Validation only; keep the existing reservation/column locks.
    }
    return {...pkg,entry:e,job:{...pkg.job,interior:true,source:e},release:()=>{
+    if(partBlocked(p,e.name,e.part))throw Error('Teilabschnitt oder Original inzwischen vergeben.');
     if(hallParents.includes(e.name)&&hasHallSplit(v))throw Error('Der ursprüngliche Aushub wurde aufgeteilt.');
     if(isRetired(v,e.name))throw Error('Plan wurde zwischenzeitlich ersetzt.');
     releases.mark(v,cols);
@@ -250,6 +253,44 @@ export function registerEreborQueue(app,campus){
   const id=replacementFor(name);
   return id&&!!db.prepare("SELECT 1 FROM project_architecture_packages WHERE project_id='erebor' AND base_version=? AND revision=? AND package_id=?").get(v,DESIGN_REVISION,id);
  }
+ function activeNames(v,site){
+  return new Set([read(site).job?.desired.blueprint,...helpers.reserved(v,site),...choices.waiting(v).map(q=>q.name)]);
+ }
+ function partBlocked(p,name,part){
+  const v=p.current_version;
+  if(v!==12)return false;
+  const child=workPart(part);
+  if(child)return name!==child.child||activeNames(v,child.from).has(child.source)||
+   !production.ordered(p,child.from).open.some(e=>e.name===child.source&&e.sha256===child.sha256);
+  const s=workParent(name);
+  return !!s&&production.ordered(p,s.to).open.some(e=>e.name===s.child);
+ }
+ campus.checkWorkPart=(v,id)=>{
+  const s=workPart(id),p=project(),c=cfg(),r=liveCache;
+  if(!s||v!==12||DESIGN_REVISION!==5||p?.current_version!==v||c?.version!==v||!c.enabled||c.phase!=='stone'||
+     !massif.enabled(v)||!helpers.isEnabled(v)||![s.from,s.to].every(k=>production.mode(v,k).enabled))
+   throw new HttpError(409,'Baufolge, Standort oder Version nicht freigegeben.');
+  if(!r||r.version!==v||Math.abs(Date.now()-r.at)>=45000||r.ereborProjectWork!==1)
+   throw new HttpError(409,'Aktueller Kanonenbericht fehlt.');
+  const src=production.ordered(p,s.from).open,taken=activeNames(v,s.from);
+  const e=interiorFrontier(src,taken,true).find(f=>f.name===s.source&&f.part===s.part&&f.sha256===s.sha256&&!f.finishing);
+  if(!e||isRetired(v,s.source)||taken.has(s.source)||taken.has(s.child))throw new HttpError(409,'Dieser Auftrag ist vergeben, abgeschlossen oder zurückgestellt.');
+  const dest=parallelLayout.sites.find(k=>k.site===s.to);
+  if(s.to!==s.from&&production.ordered(p,s.to).open.some(t=>t.origin?.[0]===e.origin[0]&&t.origin[2]===e.origin[2]&&['clear','build'].includes(t.stage)))
+   throw new HttpError(409,'Die Zielstation bearbeitet diese Spalte bereits.');
+  const free=slotsFor(s.to).some(slot=>{
+   const signal=r.stations?.[slot==='A'?s.to:s.to+slot];
+   return signal?.empty===true&&signal.state==='STOPPED'&&['idle','finished'].includes(signal.status)&&
+    !(slot==='A'?read(s.to).job:helpers.jobAt(v,s.to,slot))&&gateInRange(e,dest[slot==='A'?'main':slot],()=>published(p,s.from,e).bytes);
+  });
+  if(!free)throw new HttpError(409,'Keine freie erreichbare Kanone bei '+s.to);
+  const plan=JSON.parse(p.plan_json),base=plan.mountainFill.bounds[0],outside=!insideMassif(plan,e.origin,e.size);
+  const cols=sectionColumns(e,plan,base,outside),busy=releases.busy(v,base);
+  if(!releases.allows(v,cols)||cols.some(k=>busy.has(k.join(',')))||
+     plan.mountainFill.protectedBoxes.some(({bounds:[lo,hi]})=>lo.every((n,i)=>e.origin[i]+e.size[i]>n&&e.origin[i]<hi[i])))
+   throw new HttpError(409,'Geschützte oder noch nicht freigegebene Spalte.');
+  return dest.main;
+ };
  campus.checkDispatchRepair=(v,id)=>{
   const nearby=neighborPack(id),p=project(),names=replacementParents(id),site=nearby?.from??(id==='E36_903'?'K15':'K10'),target=nearby?.to??(site==='K15'?'K22':site);
   if(!names.length||p?.current_version!==v||cfg()?.version!==v||cfg()?.phase!=='stone')throw new HttpError(409,'Bauphase oder Version hat sich geändert.');
@@ -1234,6 +1275,7 @@ export function registerEreborQueue(app,campus){
   if(req.headers.origin&&req.headers.origin!==config.publicUrl)throw new HttpError(403,'Fremder Origin.');
   if(!p||!sites.includes(b?.site)||b.version!==layout.version||b.version!==p.current_version)throw new HttpError(409,'Kanonenplatz oder Projektversion nicht aktuell.');
   const {job,bytes}=publishedPlan(db,p,b);
+  if(partBlocked(p,job.desired.blueprint,b.part)||workPart(b.part))throw new HttpError(409,'Teilflächen erfordern die automatische Weltprüfung.');
   if(isRetired(b.version,job.desired.blueprint))throw new HttpError(409,'Dieser Originalplan wurde ersetzt.');
   if(b.part===hallPackage||(hallParents.includes(job.desired.blueprint)&&hasHallSplit(b.version)))throw new HttpError(409,'Dieser Aushub ist den fünf Zusatzkanonen zugeordnet.');
   if(job.phase==='stone'&&blockedStone(p)({stage:'stone',origin:job.desired.anchor}))throw new HttpError(409,'Diese Spalte ist bereits an den Innenausbau übergeben.');

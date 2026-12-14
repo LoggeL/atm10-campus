@@ -10,6 +10,7 @@ import {DESIGN_REVISION} from './erebor-design.js';
 import {ereborViewTarget} from './erebor-view-target.js';
 import {sendPackagePreview} from './preview/service.js';
 import {hallPackage,hallParents} from './erebor-hall-split.js';
+import {workPart,workPackage} from './erebor-work-parts.js';
 import {dispatchRepair,replacementParents,neighborPack} from './erebor-dispatch-repair.js';
 import {sendCachedJson} from './http-cache.js';
 import {gateRepairId,gateSources} from './erebor-gate-repair.js';
@@ -98,6 +99,18 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
   const guard=()=>{if(split||parents.length){if(split||!b.dryRun)requireActor(req,'admin');if(p.version!==12||DESIGN_REVISION!==5)throw new HttpError(409,'Standort oder Entwurf geändert.');}};
   guard();
   const prepare=async()=>{
+   const spec=workPart(b.package);
+   if(spec){
+    const position=campus.checkWorkPart(p.version,b.package);
+    const source=row(p,spec.part),f=source&&JSON.parse(source.report_json).files.find(t=>t.id===spec.source&&t.sha256===spec.sha256);
+    if(!f)throw new HttpError(409,'Originalplan geändert.');
+    const out=workPackage(b.package,f,storedZipEntry(source.zip,f.fileName),position);
+    const t=out.report.files[0],bytes=storedZipEntry(out.bytes,t.fileName);
+    const [check]=await run({worldDir:campus.config.worldSources.live,
+     transferChecks:[{bytes,name:t.id,anchor:t.origin,kind:t.kind,details:true}]});
+    if(check.result!==true)throw new HttpError(409,'Weltprüfung: '+check.result);
+    return out;
+   }
    if(b.package===rollbackPackage){
     const sources=[];
     for(const id of ['E27_001','E27_002','E27_003','E03_001']){
@@ -160,7 +173,7 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
    const stamp=regionMtime(worldDir,...r.region);
    return r.changedDuringRead || (stamp?new Date(stamp).toISOString():null)!==r.savedAt;
   });
-  if(refresh||neighborPack(b.package)){
+  if(refresh||neighborPack(b.package)||workPart(b.package)){
    // Repeat protection, terrain and chunk-coverage checks from fresh region
    // buffers. Never publish a preview if any resulting NBT differs.
    const current=await prepare();
@@ -169,6 +182,7 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
   }
   return tx(db,()=>{if(project(req).version!==p.version||row(p,b.package)?.sha256!==v.previousSha)throw new HttpError(409,'Projekt oder Paket inzwischen geändert');const at=new Date().toISOString();
    if(split)campus.checkHallSplit(p.version);
+   if(workPart(b.package))campus.checkWorkPart(p.version,b.package);
    if(parents.length){
     const current=campus.checkDispatchRepair(p.version,b.package);
     if(current.entries.some((e,i)=>e.sha256!==v.report.sourceHashes[i])||
@@ -178,7 +192,7 @@ export function registerEreborArchitectureRoutes(app,campus,blueprintPreviews){c
     if(v.previousSha!==b.previousSha||v.report.clearBlocks||v.report.unknownCells||v.report.protectedCells)throw new HttpError(409,'Stand oder Bauzellen der Hanggruppen prüfen.');
     db.prepare('UPDATE project_architecture_packages SET sha256=?,zip=?,report_json=?,saved_at=?,user_id=? WHERE project_id=? AND base_version=? AND revision=? AND package_id=? AND sha256=?').run(v.sha256,v.bytes,JSON.stringify(v.report),at,actor.user.id,p.id,p.version,DESIGN_REVISION,b.package,b.previousSha);
    }else db.prepare('INSERT INTO project_architecture_packages VALUES(?,?,?,?,?,?,?,?,?)').run(p.id,p.version,DESIGN_REVISION,b.package,v.sha256,v.bytes,JSON.stringify(v.report),at,actor.user.id);
-   logActivity(db,actor,'project.architecture.prepare',p.id,{baseVersion:p.version,revision:DESIGN_REVISION,package:b.package,files:v.report.files.length,blocks:v.report.blocks});previews.delete(b.preview);if(split||parents.length)campus.hallSplitPublished();campus.hub?.bump('erebor.catalog');return{saved:true,package:summary(row(p,b.package)),worldPlacement:false};});
+   logActivity(db,actor,'project.architecture.prepare',p.id,{baseVersion:p.version,revision:DESIGN_REVISION,package:b.package,files:v.report.files.length,blocks:v.report.blocks});previews.delete(b.preview);if(split||parents.length||workPart(b.package))campus.hallSplitPublished();campus.hub?.bump('erebor.catalog');return{saved:true,package:summary(row(p,b.package)),worldPlacement:false};});
  });
  const downloadRow=req=>{const p=project(req),revision=Number(req.query.revision),version=Number(req.query.version);if(!Number.isSafeInteger(revision)||!Number.isSafeInteger(version))throw new HttpError(400,'version und revision fehlen');const r=row(p,req.params.package,revision,version);if(!r)throw new HttpError(404,'Architekturpaket nicht veröffentlicht');return r;};
  app.get('/api/projects/:id/architecture/:package/:file/preview.png',async(req,reply)=>{

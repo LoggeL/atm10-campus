@@ -1,0 +1,142 @@
+{
+  "E17_920": {
+    "part": "E17_001",
+    "source": "EREBOR_E17_BAU_K14_X192_Y32_Z-10304_R5",
+    "sha256": "2cb20225824c39992f8bc4016e710f2b836ae2ff0dfc0000ba0847e14718b3e0",
+    "from": "K14",
+    "to": "K14",
+    "child": "EREBOR_E17_BAU_K14_X192_Y32_Z-10304_R11",
+    "columns": "//8fAP//HwD//x8A//8fAD8AHgA/AP77PwD+/z8A/v8/AP7/PwD+/z8A/vs/AP77PwD+/z8A/v8/AP7///////////v////7//////////////////////////v////7//////////////////////////v//x8A//8fAP//HwA=",
+    "count": 7217
+  },
+  "E17_921": {
+    "part": "E17_002",
+    "source": "EREBOR_E17_BAU_K18_X192_Y32_Z-10208_R5",
+    "sha256": "a1e2f973382c2677f144b3c0978edcb873855d08b99f5239ad15ce3585851021",
+    "from": "K18",
+    "to": "K19",
+    "child": "EREBOR_E17_BAU_K19_X192_Y32_Z-10208_R11",
+    "columns": "//8fAP//HwD//x8A////+//////////////////////////7////+//////////////////////////7////+//////////////////////////7////+//////////////////////////7//8fAP//HwD//x8A//8fAP//HwA=",
+    "count": 8093
+  },
+  "E10_922": {
+    "part": "E10_013",
+    "source": "EREBOR_E10_AUSHUB_K22_X-672_Y32_Z-9920_R5",
+    "sha256": "664d8355afb81434dbec9a7556699d17926d5ba4c2e3e188c616f3c02bf5dbc1",
+    "from": "K22",
+    "to": "K17",
+    "child": "EREBOR_E10_AUSHUB_K17_X-672_Y32_Z-9920_R11",
+    "columns": "/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wDg/////////wfA//8HAP//BwD//wcA//8HAP//BwD//wcA//8HAP//BwD//wcA//8HAP///wD///8A////AP///wD///8A//////////////////////////8=",
+    "count": 18265
+  },
+  "E37_923": {
+    "part": "E37_001",
+    "source": "EREBOR_E37_BAU_K15_X-1024_Y64_Z-10048_R5",
+    "sha256": "c5c713b661755972af61296c0d8d9b2d76e8ff3a6158bc53ebcaef48d8698895",
+    "from": "K15",
+    "to": "K20",
+    "child": "EREBOR_E37_BAU_K20_X-1024_Y64_Z-10048_R11",
+    "columns": "////A////wP///8D////A////wP///8D////A////wP///8D////BwCA//8AgP//AID//wCA//8AgP//AID//wCA//8AgP//AID//wCA//8AgP//D4D//w+A//8PgP////////////////////////////////////////////8=",
+    "count": 3044
+  },
+  "E37_924": {
+    "part": "E37_001",
+    "source": "EREBOR_E37_BAU_K15_X-1024_Y64_Z-10080_R5",
+    "sha256": "35605767c966c606ace5632d79ccb03ab4298d9813e03c18d3575b187ee75eda",
+    "from": "K15",
+    "to": "K20",
+    "child": "EREBOR_E37_BAU_K20_X-1024_Y64_Z-10080_R11",
+    "columns": "//////////n/////////////////////////////////////////////////////////////////////////////////D4D//w+A//8PgP//D4D//w+AB/8PgAf/D4AH/w+AB/8PgAf/D4AD/w+AA////wP///8D////A////wM=",
+    "count": 3495
+  },
+  "E37_925": {
+    "part": "E37_001",
+    "source": "EREBOR_E37_BAU_K15_X-992_Y64_Z-10048_R5",
+    "sha256": "2786a2dec6b8afa9485228cda5ec78631814909e272daebd76a0b07525e733da",
+    "from": "K15",
+    "to": "K15",
+    "child": "EREBOR_E37_BAU_K15_X-992_Y64_Z-10048_R11",
+    "columns": "AAD+/wAA/v8AAP7/AAD+/wAA/v8AAP7/AAD+/wAA/v8AAP7/AAD+/w8A/v8PAP7/PwD+//////////////////////////////////////////////////////////////////////////////////////////////////////8=",
+    "count": 3236
+  },
+  "E37_926": {
+    "part": "E37_001",
+    "source": "EREBOR_E37_BAU_K15_X-992_Y64_Z-10080_R5",
+    "sha256": "a730ed606d6661f935d863c86fcfbfedf9bb3629081d0c47eb72f8b03a863704",
+    "from": "K15",
+    "to": "K15",
+    "child": "EREBOR_E37_BAU_K15_X-992_Y64_Z-10080_R11",
+    "columns": "//////////////////////////////////////////8PgP//D4D//w+A//8PgP//D4D//w+A//8PgP//D4D//w+A//8PgP//D4D/////////////APz//wD8//8A8P//AOD//wDA//8AgB//AICP/wCA//8AgP//AID//wCA//8=",
+    "count": 2900
+  },
+  "E10_927": {
+    "part": "E10_016",
+    "source": "EREBOR_E10_AUSHUB_K17_X-576_Y64_Z-10016_R5",
+    "sha256": "4c69f0c4282dabaa7ba72e09cceec47c60a9fb1e9913b30e36d9cf7343fceff3",
+    "from": "K17",
+    "to": "K22",
+    "child": "EREBOR_E10_AUSHUB_K22_X-576_Y64_Z-10016_R11",
+    "columns": "////D////w////8P////D////w////8P////D////w////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=",
+    "count": 14208
+  },
+  "E10_928": {
+    "part": "E10_016",
+    "source": "EREBOR_E10_AUSHUB_K17_X-544_Y64_Z-10016_R5",
+    "sha256": "e007f35aaa58fb6caab378d1385b9336b2d7958805f56377614125f986c7ae9a",
+    "from": "K17",
+    "to": "K16",
+    "child": "EREBOR_E10_AUSHUB_K16_X-544_Y64_Z-10016_R11",
+    "columns": "gA+A/4APgP+AD4D/gA+A/4APgP+AD4D/gP///4D///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=",
+    "count": 12799
+  },
+  "E10_929": {
+    "part": "E10_016",
+    "source": "EREBOR_E10_AUSHUB_K17_X-544_Y64_Z-10048_R5",
+    "sha256": "84705dc312df821ded9440743dc3d0ad746288c532c99f59d26b3682ff3af4fe",
+    "from": "K17",
+    "to": "K16",
+    "child": "EREBOR_E10_AUSHUB_K16_X-544_Y64_Z-10048_R11",
+    "columns": "//////////////////////////////////////////////////////j///+A////gP///4D///+A////gP///4D///+A////gP///4D///+A////gP///4D///+A/////////////////////w+A//8PgP+AD4D/gA+A/4APgP8=",
+    "count": 12186
+  },
+  "E10_930": {
+    "part": "E10_016",
+    "source": "EREBOR_E10_AUSHUB_K17_X-576_Y64_Z-10048_R5",
+    "sha256": "c19d9b27599e4f5aee32fda7c811645fd781b2c296733f5fd621a8a60de737f2",
+    "from": "K17",
+    "to": "K17",
+    "child": "EREBOR_E10_AUSHUB_K17_X-576_Y64_Z-10048_R11",
+    "columns": "/////////////////////////////////////////////////////////wD///8A////AP///wD///8A////AP///wD///8A////AP///wD///8A////A////wP///8H//////////////////////////////8P////D////w8=",
+    "count": 12952
+  },
+  "E06_931": {
+    "part": "E06_017",
+    "source": "EREBOR_E06_AUSHUB_K24_X-160_Y96_Z-9952_R5",
+    "sha256": "c61c5d46126b372e0ca12dfaf0074fe24c1e0c7b4c42fff367b83957281f03be",
+    "from": "K24",
+    "to": "K24",
+    "child": "EREBOR_E06_AUSHUB_K24_X-160_Y96_Z-9952_R11",
+    "columns": "APj//wD4//8A+P//APj//wD4//8A+P//APz//wD+//8A////4P///+D///////////////////////////////////////////////////////////////////////////////////////////////////////////////////8=",
+    "count": 29466
+  },
+  "E06_932": {
+    "part": "E06_016",
+    "source": "EREBOR_E06_AUSHUB_K24_X-192_Y96_Z-9952_R5",
+    "sha256": "bc6917fecf09abc5635c8f01870df388fdb6f46236532e46b923ba0d33b38564",
+    "from": "K24",
+    "to": "K24",
+    "child": "EREBOR_E06_AUSHUB_K24_X-192_Y96_Z-9952_R11",
+    "columns": "//8/AP//PwD//z8A//8/AP//PwD//z8A//8/AP//PwD//z8A//8/AP//PwD///////////////////////////////////////////////////////////////////////////////////////////////////////////////8=",
+    "count": 28480
+  },
+  "E06_933": {
+    "part": "E06_016",
+    "source": "EREBOR_E06_AUSHUB_K24_X-192_Y96_Z-9984_R5",
+    "sha256": "b5792ea6eda792060d02819855ea706948b60983001822019168483d3fe20015",
+    "from": "K24",
+    "to": "K24",
+    "child": "EREBOR_E06_AUSHUB_K24_X-192_Y96_Z-9984_R11",
+    "columns": "////////////////////////////////////////////////////////////////////////////////////////////////8P////D////w////8P////D/fwDw/z8A8P8/APD/PwDw/z8A8P8/APD/PwDw/z8A8P8/APj/PwA=",
+    "count": 27237
+  }
+}

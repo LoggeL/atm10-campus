@@ -33,10 +33,16 @@ function fixture(change={}){
    const pkg={bytes:Buffer.from('published surface'),job:{desired:{anchor:[544,256,-9312]}}};
    return await verify(pkg)===true?pkg:null;
   }},
-  hallParents,hasHallSplit:()=>false,dispatchChecks:new Map(),isRetired:()=>false,gateTerrainEligible};
+  hallParents,hasHallSplit:()=>false,dispatchChecks:new Map(),isRetired:()=>false,partBlocked:()=>!!change.partBusy,gateTerrainEligible};
  const run=Function(...Object.keys(deps),body+';return interiorCandidate;')(...Object.values(deps));
  return {entry,calls,get published(){return published;},get marked(){return marked;},run:()=>run(p,'K35',change.position??[324,144,-9314],new Set(change.taken??[]),true)};
 }
+test('active work on a related tile blocks a second dispatch before building',async()=>{
+ const f=fixture({partBusy:true});
+ assert.equal(await f.run(),null);
+ assert.equal(f.published,0);
+ assert.equal(f.calls.length,0);
+});
 test('surface waits for local published or unpublished predecessors',async()=>{
  for(const predecessor of ['open-clear','unpublished-E08_001']){
   const f=fixture({surface:true,open:[],predecessors:[predecessor]});
