@@ -1,5 +1,5 @@
 // Material lists (what is still missing, as items) and "remaining" structures (only what still has to be built).
-import { AIR_NAMES, nbtList } from './nbt.js';
+import { AIR_NAMES, nbtList, decodeMaybeCompressed, parseNBT } from './nbt.js';
 import { gridLookup, cellStatus, CELL } from './analysis.js';
 
 const VOID = 'minecraft:structure_void';
@@ -77,9 +77,37 @@ export function stackSize(item) {
 
 const isAir = name => AIR_NAMES.has(name);
 
-// One blueprint version (as editable model) against a live grid (+ optional planning base).
-// skipCells: world keys "x,y,z" another selected blueprint already accounts for (shared walls count once).
-export function blueprintMaterials(model, origin, liveSnap, baseSnap, skipCells = null) {
+// Versions were validated on import. Material checks only need positions and
+// palette states, not the editable NBT tree, entities or a string per position.
+export function materialPlan(bytes) {
+  const { size, palette, palettes, blocks } = parseNBT(decodeMaybeCompressed(bytes)).value;
+  const states = (palette ?? palettes[0]).map(({ Name: name, Properties }) => {
+    const props = Object.fromEntries(Object.entries(Properties ?? {}).map(([k, v]) => [k, String(v)]));
+    return { name: isAir(name) ? AIR : name, items: itemsFor(name, props) };
+  });
+  // Same insertion order and last-write-wins semantics as loadModel. Each
+  // dimension is at most 8192, so the linear position fits in a safe integer.
+  const [sx, , sz] = size;
+  const positions = new Map();
+  for (const { pos: [x, y, z], state } of blocks) {
+    const key = (y * sz + z) * sx + x;
+    // Void padding can span almost the whole NBT bounding box.
+    if (states[state].name === VOID) positions.delete(key);
+    else positions.set(key, state);
+  }
+  const cells = new Uint32Array(positions.size * 4);
+  let i = 0;
+  for (const [pos, state] of positions) {
+    cells[i++] = pos % sx;
+    cells[i++] = Math.floor(pos / (sx * sz));
+    cells[i++] = Math.floor(pos / sx) % sz;
+    cells[i++] = state;
+  }
+  return { states, cells };
+}
+
+// skipCells holds offsets in the immutable plan for walls owned by an earlier selection.
+export function blueprintMaterials({ cells, states }, origin, liveSnap, baseSnap, skipCells = null) {
   const live = gridLookup(liveSnap), base = gridLookup(baseSnap);
   const items = new Map(), removed = new Map();
   const counts = { cells: 0, done: 0, missing: 0, blocked: 0, changed: 0, unknown: 0, clearOpen: 0 };
@@ -88,11 +116,10 @@ export function blueprintMaterials(model, origin, liveSnap, baseSnap, skipCells 
     if (!e) { e = { needed: 0, planned: 0, built: 0 }; map.set(key, e); }
     e[field] += n;
   };
-  for (const [k, cell] of model.cells) {
-    if (SKIP.has(cell.name)) continue;
-    const [x, y, z] = k.split(',').map(Number), wx = origin[0] + x, wy = origin[1] + y, wz = origin[2] + z;
-    if (skipCells && skipCells.has(wx + ',' + wy + ',' + wz)) continue;
-    const want = isAir(cell.name) ? AIR : cell.name;
+  for (let i = 0; i < cells.length; i += 4) {
+    const { name: want, items: its } = states[cells[i + 3]];
+    if (SKIP.has(want) || skipCells?.has(i)) continue;
+    const wx = origin[0] + cells[i], wy = origin[1] + cells[i + 1], wz = origin[2] + cells[i + 2];
     const s = live ? cellStatus(live, base, wx, wy, wz, want) : CELL.UNKNOWN;
     counts.cells++;
     const now = live && live.inside(wx, wy, wz) ? live.name(wx, wy, wz) : null;
@@ -100,7 +127,6 @@ export function blueprintMaterials(model, origin, liveSnap, baseSnap, skipCells 
       if (s !== CELL.DONE && now && now !== AIR) { counts.clearOpen++; add(removed, now, 'needed', 1); }
       continue;
     }
-    const its = itemsFor(cell.name, cell.props);
     for (const [item, n] of its) add(items, item, 'planned', n);
     if (s === CELL.DONE) { counts.done++; for (const [item, n] of its) add(items, item, 'built', n); continue; }
     counts.missing++;

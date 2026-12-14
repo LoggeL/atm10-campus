@@ -1,6 +1,6 @@
 // Material lists and "remaining" NBTs (only what is still missing) for one or many blueprints.
 import { loadModel, serializeModel } from './structure-edit.js';
-import { blueprintMaterials, mergeMaterials, materialsReport, materialsText, materialsCsv, remainingModel, remainingItems, withStock } from './materials.js';
+import { materialPlan, blueprintMaterials, mergeMaterials, materialsReport, materialsText, materialsCsv, remainingModel, remainingItems, withStock } from './materials.js';
 import { latestStock } from './me-stock.js';
 import { requireActor, HttpError } from './auth.js';
 import { zipStore } from './zip.js';
@@ -43,24 +43,42 @@ export function createMaterialEngine(campus) {
   // Base grids first by id, so the small grid LRU loads each planning snapshot only once per request.
   const byBase = bps => [...bps].sort((a, b) => (a.current.baseSnapshotId ?? 0) - (b.current.baseSnapshotId ?? 0));
 
+  // A new world snapshot only changes cell status, not the blueprint palette.
+  // Cap both coordinates and the number of retained versions after large edits.
+  const plans = new Map();
+  let planBytes = 0;
+  const planOf = (bp, v) => {
+    if (plans.has(v.id)) return plans.get(v.id);
+    const plan = materialPlan(campus.readVersionBytes(bp.id, v.version));
+    plans.set(v.id, plan);
+    planBytes += plan.cells.byteLength;
+    while (plans.size > 200 || planBytes > 16 * 1024 * 1024) {
+      const oldest = plans.keys().next().value;
+      planBytes -= plans.get(oldest).cells.byteLength;
+      plans.delete(oldest);
+    }
+    return plan;
+  };
   const materialsOf = (bp, v, snap, skip = null) => {
-    const run = () => blueprintMaterials(model(bp, v), v.origin, campus.grid(snap.id), baseGrid(v, snap.id), skip);
+    const run = () => blueprintMaterials(planOf(bp, v), v.origin, campus.grid(snap.id), baseGrid(v, snap.id), skip);
     return skip ? run() : remember(campus.materialsCache, `${v.id}:${snap.id}`, 300, run);
   };
 
   // World cells planned by several selected blueprints (shared walls) are counted once, for the first one.
+  let shared;
   const sharedCells = bps => {
+    const key = bps.map(b => b.current.id).join(',');
+    if (shared?.key === key) return shared.skips;
     const owner = new Map(), skips = new Map();
     for (const b of bps) {
-      const st = campus.structureFor(b.id, b.current), [ox, oy, oz] = b.current.origin;
-      const visit = (x, y, z) => {
-        const k = (ox + x) + ',' + (oy + y) + ',' + (oz + z), o = owner.get(k);
+      const { cells } = planOf(b, b.current), [ox, oy, oz] = b.current.origin;
+      for (let i = 0; i < cells.length; i += 4) {
+        const k = (ox + cells[i]) + ',' + (oy + cells[i + 1]) + ',' + (oz + cells[i + 2]), o = owner.get(k);
         if (o === undefined) owner.set(k, b.id);
-        else if (o !== b.id) { if (!skips.has(b.id)) skips.set(b.id, new Set()); skips.get(b.id).add(k); }
-      };
-      for (const c of st.placed) visit(c.x, c.y, c.z);
-      for (let i = 0; i < st.clear.length; i += 3) visit(st.clear[i], st.clear[i + 1], st.clear[i + 2]);
+        else if (o !== b.id) { if (!skips.has(b.id)) skips.set(b.id, new Set()); skips.get(b.id).add(i); }
+      }
     }
+    shared = { key, skips };
     return skips;
   };
 
