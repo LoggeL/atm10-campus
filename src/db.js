@@ -177,6 +177,8 @@ CREATE TABLE IF NOT EXISTS cannons (
   last_seen_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_versions_bp ON blueprint_versions(blueprint_id, version);
+-- The package ZIP precedes saved_at. Keep periodic metadata checks off SQLite overflow pages.
+CREATE INDEX IF NOT EXISTS idx_stone_stamp ON project_stone_packages(project_id, cannon, saved_at);
 CREATE INDEX IF NOT EXISTS idx_activity_at ON activity(at);
 CREATE INDEX IF NOT EXISTS idx_atm_star_history_rev_id ON atm_star_stock_history(revision, id);
 `;

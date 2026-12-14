@@ -23,6 +23,7 @@ export function surfaceOverview(db,project){
 export function registerSurface(app,campus){
  const {db,config}=campus,path='/api/projects/erebor/landschaft/bauplaene';
  db.exec('CREATE TABLE IF NOT EXISTS erebor_surface_parts(v INTEGER,r INTEGER,id TEXT,version INTEGER,summary TEXT,report TEXT,zip BLOB,PRIMARY KEY(v,r,id))');
+ db.exec('CREATE INDEX IF NOT EXISTS idx_surface_stamp ON erebor_surface_parts(v,r,id,version)');
  const select=(fields)=>db.prepare('SELECT '+fields+' FROM erebor_surface_parts WHERE v=? AND r=? AND id=?');
  const summary=select('version,summary'),detail=select('report'),download=select('zip');
  function source(){
