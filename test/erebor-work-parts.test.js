@@ -36,3 +36,18 @@ test('an assist cannot release a parent early, preempt an excavation or compete 
  assert.deepEqual(front([a,b],['free']),[]);
  assert.deepEqual(front([a]),['base']);
 });
+test('lower E10 finishing does not deadlock upper rough work in the same column',()=>{
+ const a={name:'rough',origin:[-640,64,-10016],size:[32,32,32],stage:'build',group:'E10'};
+ const f={...a,name:'finish',origin:[-640,-32,-10016],finishing:true};
+ const g={...f,name:'finish-cut',stage:'clear'};
+ const b={...a,name:'higher',origin:[-640,96,-10016]};
+ const next=(open,taken=[])=>interiorFrontier(open,new Set(taken),true).map(e=>e.name);
+ assert.deepEqual(next([f,a,b]),['rough']);
+ assert.deepEqual(next([f,a,b,g]),['finish-cut','rough']);
+ assert.deepEqual(next([f,a,b,g],['finish-cut']),[]);
+ assert.deepEqual(next([f,a,b],['finish']),[]);
+ assert.deepEqual(next([f,b]),['higher']);
+ assert.deepEqual(next([f]),['finish']);
+ assert.deepEqual(next([f,{...a,group:'E39'}]),['finish']);
+ assert.deepEqual(next([f,a,{...a,name:'excavate',stage:'clear'}]),['excavate']);
+});

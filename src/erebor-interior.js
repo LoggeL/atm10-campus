@@ -32,7 +32,16 @@ export function interiorFrontier(open,taken,allArchitecture=false,slot='A'){
   levels.get(y).push(entry);
  }
  for(const levels of columns.values()){
-  const lowest=Math.min(...[...levels].filter(([,entries])=>entries.some(e=>!ravenhillSurveyHold(e.sourceVersion,e.name))).map(([y])=>y));
+  // A finishing pass is gated on all rough work in its own room/column.
+  // Counting that same pass as the lowest pending floor deadlocks the two.
+  // Keep unrelated rooms and any already assigned work as real dependencies.
+  const rough=new Set();
+  for(const entries of levels.values())for(const e of entries){
+   if(!e.finishing&&!ravenhillSurveyHold(e.sourceVersion,e.name))rough.add(e.group);
+  }
+  const countsAsFloor=e=>!ravenhillSurveyHold(e.sourceVersion,e.name)&&
+    (!e.finishing||!rough.has(e.group)||taken.has(e.name));
+  const lowest=Math.min(...[...levels].filter(([,entries])=>entries.some(countsAsFloor)).map(([y])=>y));
   for(const [y,entries] of levels){
    const split=entries.filter(e=>e.parent&&e.slot&&e.stage==='clear');
    if(split.length){
