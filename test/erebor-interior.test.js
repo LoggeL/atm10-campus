@@ -5,6 +5,38 @@ import {tileNBT} from '../src/erebor-tiles.js';
 import {interiorColumns,inRange,interiorFrontier,interiorGroup,interiorWorldCheck,ravenhillSurveyHold,terrainWork} from '../src/erebor-interior.js';
 import {templeCells,templeTiles,decorationPack} from '../src/erebor-temple.js';
 import {storedZipEntry} from '../src/zip.js';
+import {roughFloorFor} from '../src/erebor-interior.js';
+test('only the single matching finished rough tile from the same room can authorize a floor update',()=>{
+ const origin=[-640,-32,-10016],size=[32,32,32];
+ const floor={name:'EREBOR_E10_BAU_K16_X-640_Y-32_Z-10016_R5',origin,size,sourceVersion:12,revision:5,stage:'build',group:'E10'};
+ const finish={...floor,name:floor.name.replace('_BAU_','_AUSBAU_AUSHUB_'),stage:'clear',finishing:true};
+ const read=()=>({job:{phase:'build',desired:{anchor:origin},size},bytes:'checked'});
+ const test=(e,files,done=true)=>roughFloorFor(e,files,n=>done&&n===floor.name,read);
+ assert.equal(test(finish,[finish,floor]),'checked');
+ assert.equal(test(finish,[floor],false),undefined);
+ assert.equal(test(finish,[floor,floor]),undefined);
+ assert.equal(test(floor,[floor]),undefined);
+ for(const change of [{origin:[-640,0,-10016]},{sourceVersion:11},{group:'E12'},{finishing:true},{assists:'part'},{revision:4}]){
+  assert.equal(test(finish,[{...floor,...change}]),undefined);
+ }
+});
+test('floor conversion checks old block at each target and preserves entity protection and completion checks',t=>{
+ let block='rechiseled:blackstone_tiles_connecting',be=[];
+ t.mock.method(Region,'open',()=>({chunk:(x,z)=>({xPos:x,zPos:z,Status:'full',
+  sections:[{Y:0,block_states:{palette:[{Name:block}]}}],block_entities:be})}));
+ const bytes=(name,index=0)=>{
+  const cells=new Int16Array(32**3).fill(-1);cells[index]=name?1:0;
+  return tileNBT([{name:'minecraft:air'},{name}],cells,name?'build':'clear').bytes;
+ };
+ const cfg={kind:'clear',anchor:[0,0,0],bytes:bytes(),roughFloor:bytes(block),publishedMountainWork:true};
+ assert.equal(interiorWorldCheck('.',cfg),true);
+ assert.equal(interiorWorldCheck('.',{...cfg,kind:'build',bytes:bytes('minecraft:gold_block')}),true);
+ for(const change of [{completed:true},{publishedMountainWork:false},{roughFloor:undefined},{roughFloor:bytes(block,1)}])
+  assert.equal(interiorWorldCheck('.',{...cfg,...change}),false);
+ be=[{x:4,y:0,z:0,id:'minecraft:chest'}];assert.equal(interiorWorldCheck('.',cfg),false);
+ be=[];block='minecraft:stone_bricks';assert.equal(interiorWorldCheck('.',cfg),false);
+ block='ae2:controller';assert.equal(interiorWorldCheck('.',{...cfg,roughFloor:bytes(block)}),false);
+});
 test('temple cleanup accepts only the surveyed material at the surveyed coordinate',t=>{
  const [key,expected]=templeCells.entries().next().value;
  const pos=key.split(',').map(Number),origin=pos.map(n=>Math.floor(n/32)*32);

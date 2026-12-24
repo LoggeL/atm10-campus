@@ -2,7 +2,7 @@ import {sectionScope} from './erebor-section-scope.js';
 import {setImmediate as yieldToRequests} from 'node:timers/promises';
 import {templePackage,templeMainOnly} from './erebor-temple.js';
 import {rollbackPackage,watchPackage,isRavenhillRepair} from './erebor-ravenhill.js';
-import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,ravenhillSurveyHold,terrainWork} from './erebor-interior.js';
+import {interiorColumns,interiorFrontier,interiorGroup,interiorRelease,insideMassif,ravenhillSurveyHold,terrainWork,roughFloorFor} from './erebor-interior.js';
 import {landscapeQueue,readySurface,releasedSurface,oldTreeInput,rejectedSplit,surfaceTransport} from './erebor-landscape-work.js';
 import {mountainTop} from './project-stone.js';
 import {groupOf,slotsFor} from './erebor-groups.js';
@@ -174,7 +174,9 @@ export function registerEreborQueue(app,campus){
    const pkg=published(p,site,e);
    if(retained&&(!same(pkg.job.desired,retained.desired)||!same(pkg.job.size,retained.size)||pkg.job.phase!==retained.phase||
       pkg.job.blocks!==retained.blocks||!same(pkg.job.materials,retained.materials)))return null;
-   const check=await generate(p,{interiorCheck:{bytes:pkg.bytes,anchor:e.origin,kind:e.stage,outdoor:outdoors,
+   const roughFloor=e.finishing?roughFloorFor(e,production.catalog(p,site),
+    name=>production.done(v,site,name),f=>published(p,site,f)):undefined;
+   const check=await generate(p,{interiorCheck:{bytes:pkg.bytes,anchor:e.origin,kind:e.stage,outdoor:outdoors,roughFloor,
     ravenhill:v===12?e.part:null,templeCleanup:v===12&&e.part===templePackage,publishedMountainWork:v===12&&e.revision===5,gateTerrain:gateTerrainEligible(v,e),terrainWorkGroup:terrainWork(v,site,e),details:true}});
    if(check!==true){
     const reason=typeof check==='string'?check:'NBT- oder Weltprüfung nicht bestanden';

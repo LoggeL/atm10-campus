@@ -95,7 +95,22 @@ export function terrainWork(version,site,e){
  const [x,y,z]=e.origin,phase=e.stage==='clear'?'AUSHUB':'BAU';
  return e.name===`EREBOR_${e.group}_${phase}_${site}_X${x}_Y${y}_Z${z}_R5`?e.group:null;
 }
-export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false,ravenhillCheck=null},blockedColumns){
+// A published finish is an intentional second pass through the original floor.
+// Only the matching, receipted rough tile can attest to the previous cells.
+export function roughFloorFor(entry,files,finished,read){
+ if(!entry.finishing||entry.sourceVersion!==12||entry.revision!==5||
+    !['E07','E10','E12','E19'].includes(entry.group)||!['build','clear'].includes(entry.stage)||
+    !entry.name.startsWith('EREBOR_'+entry.group+'_AUSBAU_')||String(entry.size)!=='32,32,32')return;
+ const matches=files.filter(f=>!f.finishing&&!f.assists&&f.stage==='build'&&f.group===entry.group&&
+   f.sourceVersion===entry.sourceVersion&&f.revision===entry.revision&&f.name.startsWith('EREBOR_'+entry.group+'_BAU_')&&
+   String(f.origin)===String(entry.origin)&&String(f.size)===String(entry.size)&&finished(f.name));
+ if(matches.length!==1)return;
+ const {job,bytes}=read(matches[0]);
+ if(job.phase==='build'&&String(job.desired.anchor)===String(entry.origin)&&String(job.size)===String(entry.size))return bytes;
+}
+const floorStone=new Set(['minecraft:stone_bricks','create:polished_cut_tuff',
+ 'create:polished_cut_deepslate','rechiseled:blackstone_tiles_connecting']);
+export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,minimumSave=0,outdoor=false,details=false,resumeSurface=false,watercity=false,gateTerrain=false,terrainWorkGroup=null,publishedMountainWork=false,templeCleanup=false,ravenhillCheck=null,roughFloor},blockedColumns){
  const rejected=reason=>details?reason:false;
  const plan=parseStructure(bytes,completed);
  if(plan.entities||plan.blockEntities||!['build','clear','surface'].includes(kind))return false;
@@ -121,6 +136,12 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
   for(const b of chunk.block_entities||[])if(b.y>=oy-4&&b.y<oy+sy+4)tech.push(b);
  }
  const index=pt=>pt.x+sx*(pt.z+sz*pt.y);
+ let previous;
+ if(roughFloor&&publishedMountainWork&&!completed&&!watercity&&!templeCleanup&&!ravenhillCheck&&kind!=='surface'){
+  const rough=parseStructure(roughFloor,true);
+  if(rough.entities||rough.blockEntities||rough.clear.length||String(rough.size)!==String(plan.size))return rejected('Rohbau passt nicht zum Ausbau');
+  previous=new Map(rough.placed.filter(pt=>floorStone.has(pt.name)).map(pt=>[index(pt),pt]));
+ }
  const planned=kind==='surface'?new Map(points.map(pt=>[index(pt),pt.name])):null;
  function checkPoint(pt){
   const x=pt.x+anchor[0],y=pt.y+anchor[1],z=pt.z+anchor[2],cx=x>>4,cz=z>>4,key=cx+','+cz;
@@ -159,6 +180,9 @@ export function interiorWorldCheck(world,{bytes,anchor,kind,completed=false,mini
    if(!matches&&!dirtAndGrass&&!thinSnow&&!air(name))return rejected([x,y,z].join(' / ')+': '+name+' vorhanden, '+pt.name+' geplant');
    if(sapling&&!grown&&!saplingSoil(planned.get(index(pt)-sx*sz)??at(x,y-1,z).Name))return rejected('Pflanzboden fehlt bei '+[x,y,z].join(' / '));
    if(!pt.name.endsWith('_leaves')&&!planned.has(index(pt)-sx*sz)&&air(at(x,y-1,z).Name))return rejected('Untergrund fehlt bei '+[x,y,z].join(' / '));
+  }else if(previous?.has(index(pt))&&previous.get(index(pt)).name===name&&
+    Object.entries(previous.get(index(pt)).properties??{}).every(([k,v])=>state.Properties?.[k]===v)){
+   return;
   }else if(!matches&&!air(name)&&name!=='minecraft:stone'&&!(watercity&&isPublishedTerrain(name))&&
     !ravenhillCheck&&!templeCleanup&&!(publishedMountainWork&&isEreborGround(name))&&
     !(gateSnow&&name==='minecraft:snow')&&

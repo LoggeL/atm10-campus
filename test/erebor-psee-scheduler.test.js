@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {ravenhillSurveyHold,terrainWork} from '../src/erebor-interior.js';
+import {ravenhillSurveyHold,terrainWork,roughFloorFor} from '../src/erebor-interior.js';
 import {templePackage,templeMainOnly} from '../src/erebor-temple.js';
 import {watchPackage,isRavenhillRepair} from '../src/erebor-ravenhill.js';
 import {gateInRange} from '../src/erebor-gate-range.js';
@@ -21,11 +21,11 @@ function fixture(change={}){
  const plan={mountainFill:{bounds:[[0,0,-9600],[128,256,-9400]],protectedBoxes:boxes}};
  const p={current_version:12,plan_json:JSON.stringify(plan)},calls=[];
  let published=0,marked=0;
- const deps={ravenhillSurveyHold,terrainWork,templePackage,templeMainOnly,watchPackage,isRavenhillRepair,gateInRange,
-    config:{worldSources:{live:'fixture-only'}},massif:{enabled:()=>change.enabled!==false},production:{ordered:()=>({open:change.open??[entry]})},
+ const deps={ravenhillSurveyHold,terrainWork,roughFloorFor,templePackage,templeMainOnly,watchPackage,isRavenhillRepair,gateInRange,
+    config:{worldSources:{live:'fixture-only'}},massif:{enabled:()=>change.enabled!==false},production:{ordered:()=>({open:change.open??[entry]}),catalog:()=>change.catalog??[entry],done:()=>!!change.receipt},
   releases:{busy:()=>new Set(change.busy??[]),allows:()=>change.allowed!==false,mark:()=>marked++},deferredInterior:new Map(),
   interiorFrontier,interiorColumns,inRange,interiorGroup,insideMassif:()=>false,mountainTop:()=>change.columns?200:null,
-  published:()=>{published++;if(change.untrusted)throw Error('Untrusted published file');return {bytes:Buffer.from('exact-published-bytes'),job:{desired:{anchor:entry.origin}}};},
+  published:(_p,_site,f)=>{published++;if(change.untrusted)throw Error('Untrusted published file');return {bytes:Buffer.from(f===change.catalog?.[0]?'floor':'exact-published-bytes'),job:{desired:{anchor:entry.origin},phase:f.stage,size:f.size}};},
   generate:async(_p,input)=>{calls.push(input);return change.worldOK!==false;},current:()=>change.current!==false,
   liveCache:change.surface?{surfaceModeTracker:1}:null,
   sectionBlockers:()=>change.predecessors??[],
@@ -37,6 +37,15 @@ function fixture(change={}){
  const run=Function(...Object.keys(deps),body+';return interiorCandidate;')(...Object.values(deps));
  return {entry,calls,get published(){return published;},get marked(){return marked;},run:()=>run(p,'K35',change.position??[324,144,-9314],new Set(change.taken??[]),true)};
 }
+test('scheduler sends the worker a verified predecessor only after its completion receipt',async()=>{
+ const prev={name:'EREBOR_E10_BAU_K35_X544_Y128_Z-9312_R5',origin:[544,128,-9312],size:[32,32,32],stage:'build',group:'E10',sourceVersion:12,revision:5};
+ const entry={...prev,finishing:true,stage:'clear',name:prev.name.replace('_BAU_', '_AUSBAU_AUSHUB_')};
+ for(const receipt of [true,false]){
+  const f=fixture({entry,catalog:[prev,entry],receipt});
+  assert.ok(await f.run());
+  assert.equal(f.calls[0].interiorCheck.roughFloor?.toString(),receipt?'floor':undefined);
+ }
+});
 test('active work on a related tile blocks a second dispatch before building',async()=>{
  const f=fixture({partBusy:true});
  assert.equal(await f.run(),null);
